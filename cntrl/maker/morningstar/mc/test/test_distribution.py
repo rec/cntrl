@@ -12,6 +12,34 @@ from cntrl.patch_chooser import compiler_inputs, transport
 from cntrl.patch_chooser.setup_sync_store import write_record
 
 
+@pytest.fixture(autouse=True)
+def isolate_flash_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(flash_target, 'FLASH_LOCK_DIRECTORY', tmp_path / 'flash-lock')
+
+
+def test_concurrent_flash_stops_before_preparation_and_failure_releases_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = flash_target.Flash(directory=tmp_path / 'first', serial='123')
+    second = flash_target.Flash(directory=tmp_path / 'second', serial='456')
+
+    def prepare(resources: Path, directory: Path) -> None:
+        if directory == first.directory:
+            with pytest.raises(flash_target.FlashError, match='flash is in progress'):
+                flash_target.run(second)
+        raise ValueError('test preparation failure')
+
+    mocked_prepare = Mock(side_effect=prepare)
+    monkeypatch.setattr(release, 'prepare', mocked_prepare)
+    with pytest.raises(ValueError, match='test preparation failure'):
+        flash_target.run(first)
+    mocked_prepare.assert_called_once()
+    assert not second.directory.exists()
+    with pytest.raises(ValueError, match='test preparation failure'):
+        flash_target.run(second)
+    assert mocked_prepare.call_count == 2
+
+
 @pytest.mark.parametrize(
     'options',
     [

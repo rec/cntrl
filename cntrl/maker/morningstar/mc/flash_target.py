@@ -15,6 +15,7 @@ import tomlkit
 import tyro
 from pydantic import BaseModel, Field
 
+from ....file_lock import WriterLockError, WriterLockHeld, writer_lock
 from ....firmware.intel_hex import read_hex
 from ....patch_chooser import (
     backups,
@@ -51,6 +52,17 @@ def run(
     command: Flash,
     *,
     connection_factory: Callable[[Path], transport.SerialConnection] | None = None,
+) -> None:
+    try:
+        with writer_lock(FLASH_LOCK_DIRECTORY, operation='CNTRL flash'):
+            _run_locked(command, connection_factory)
+    except (WriterLockError, WriterLockHeld) as error:
+        raise FlashError(str(error)) from error
+
+
+def _run_locked(
+    command: Flash,
+    connection_factory: Callable[[Path], transport.SerialConnection] | None,
 ) -> None:
     if connection_factory is not None and (command.first_install or command.legacy_usb):
         raise ValueError('recorded connections require an existing cntrl installation')
@@ -561,6 +573,7 @@ def main() -> None:
         sys.exit(str(error))
 
 
+FLASH_LOCK_DIRECTORY = Path.home() / '.cntrl' / 'flash'
 RETRY_DELAYS = (0.1, 0.2, 0.3, 1, 2)
 STORAGE_RECOVERY = 'CNTRL ERROR deployment-recovery'
 LEGACY_STORAGE_RECOVERY = (

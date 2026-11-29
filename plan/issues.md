@@ -12,6 +12,10 @@ timeout. The earlier description of item 2 overstated the exception path.
 The uploader already converted enumeration exceptions into results. It now
 distinguishes transient enumeration failures from invalid images.
 
+For item 6, the flash installer now takes one per-account lock before
+preparation and holds it through backup, upload, recovery, and verification.
+Concurrent invocations exit before starting a second installation.
+
 For stock rollback, the selected pedal's Morningstar USB identity stops further
 writes. A nonzero uploader exit leaves the exact stock version unverified.
 MIDI disconnect sends a bounded set of note and pedal releases and sends All

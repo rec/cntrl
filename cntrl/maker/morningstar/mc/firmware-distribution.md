@@ -20,6 +20,11 @@ stock file to be present already.
 If a restricted environment blocks USB access, approve the specific
 `cntrl flash` invocation or run that command from your Terminal.
 
+CNTRL holds an exclusive lock at `~/.cntrl/flash/writer.lock` from preparation
+through final verification. A second invocation under the same account exits
+immediately, even if it selects a different pedal or output directory. The
+operating system releases the lock when the flashing process exits.
+
 ## First installation from Morningstar firmware
 
 1. Use Morningstar's updater to upgrade an older stock version to the pinned
