@@ -454,7 +454,7 @@ struct Actions {
     bool midi_reserved() const { return board.panic_owns_midi; }
     bool time(unsigned i,uint8_t events,uint32_t now) { return board.time_button(i,events,now); }
     bool monitor(unsigned i,bool pressed) { return board.monitor_button(i,pressed); }
-    bool looper(unsigned i,bool pressed) { return board.looper_button(i,pressed); }
+    bool page_button(unsigned i,bool pressed) { return board.page_button(i,pressed); }
     bool has_controller() const { return board.app->visible(); }
     void controller(unsigned i,bool pressed,uint32_t now) { board.app->controller().button(i,pressed,now); }
     void tap(uint32_t now) { board.tap_tempo(now); }

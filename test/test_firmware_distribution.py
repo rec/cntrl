@@ -26,9 +26,9 @@ def test_verified_stock_is_reused_without_a_network_request(
 ) -> None:
     download = Mock(return_value=BytesIO(b'verified stock'))
     monkeypatch.setattr(distribution, 'urlopen', download)
-    path = distribution.cached_stock(stock, tmp_path / 'cache')
+    path = distribution.cached_stock(stock, tmp_path / 'cache', max_bytes=64)
     assert path.name == stock.filename and path.read_bytes() == b'verified stock'
-    assert distribution.cached_stock(stock, tmp_path / 'cache') == path
+    assert distribution.cached_stock(stock, tmp_path / 'cache', max_bytes=64) == path
     download.assert_called_once_with(stock.url, timeout=60)
 
 
@@ -38,12 +38,12 @@ def test_changed_stock_is_never_published_or_silently_downloaded_again(
     download = Mock(return_value=BytesIO(b'changed bytes at same URL'))
     monkeypatch.setattr(distribution, 'urlopen', download)
     with pytest.raises(ValueError, match='downloaded stock checksum mismatch'):
-        distribution.cached_stock(stock, tmp_path)
+        distribution.cached_stock(stock, tmp_path, max_bytes=64)
     assert list(tmp_path.iterdir()) == []
     path = tmp_path / stock.filename
     path.write_bytes(b'corrupt cache')
     with pytest.raises(ValueError, match='Remove the corrupt cache file explicitly'):
-        distribution.cached_stock(stock, tmp_path)
+        distribution.cached_stock(stock, tmp_path, max_bytes=64)
     assert download.call_count == 1
     assert path.read_bytes() == b'corrupt cache'
 
@@ -57,7 +57,7 @@ def test_interrupted_download_does_not_leave_a_cache_entry(
     stream.read.side_effect = [b'partial bytes', OSError('interrupted')]
     monkeypatch.setattr(distribution, 'urlopen', Mock(return_value=stream))
     with pytest.raises(OSError, match='interrupted'):
-        distribution.cached_stock(stock, tmp_path)
+        distribution.cached_stock(stock, tmp_path, max_bytes=64)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -105,3 +105,28 @@ def test_all_packaged_resources_are_verified_before_use(resources: Path) -> None
 def test_resources_cannot_escape_the_package(resources: Path, name: str) -> None:
     with pytest.raises(ValueError, match='inside its directory'):
         distribution.resource(resources, name)
+
+
+def test_oversized_download_leaves_no_stock_file(
+    stock: distribution.Stock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(distribution, 'urlopen', Mock(return_value=BytesIO(b'12345')))
+    with pytest.raises(ValueError, match='exceeds 4 bytes'):
+        distribution.cached_stock(stock, tmp_path, max_bytes=4)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_controller_lookup_ignores_build_exports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = tmp_path / 'cntrl'
+    monkeypatch.setattr(
+        distribution, '__file__', str(package / 'firmware/distribution.py')
+    )
+    adapter = package / 'maker/vendor/model'
+    packaged = adapter / 'distribution'
+    nested_export = adapter / 'firmware/build/export/distribution'
+    for path in (packaged, nested_export):
+        path.mkdir(parents=True)
+        (path / 'manifest.toml').write_text('controller = "model"')
+    assert distribution.controller_directory('model') == packaged

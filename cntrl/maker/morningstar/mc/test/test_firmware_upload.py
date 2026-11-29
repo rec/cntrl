@@ -335,10 +335,19 @@ def test_upload_uses_snapshot_and_only_the_expected_halfkay(
     snapshots: list[Path] = []
 
     def run(
-        command: list[str], *, capture_output: bool, text: bool, check: bool
+        command: list[str],
+        *,
+        capture_output: bool,
+        text: bool,
+        check: bool,
+        timeout: int,
     ) -> subprocess.CompletedProcess[str]:
         calls.append(command)
-        assert capture_output and text and not check
+        assert capture_output and text
+        assert check == (command[1] == 'list')
+        assert timeout == (
+            firmware_upload.BOARD_TIMEOUT if check else firmware_upload.UPLOAD_TIMEOUT
+        )
         assert command[0] == str(updater)
         if command[1] == 'list':
             boards = [
@@ -360,6 +369,8 @@ def test_upload_uses_snapshot_and_only_the_expected_halfkay(
         assert snapshot.read_bytes() == original
         if len(snapshots) == 2:
             return subprocess.CompletedProcess(command, 0, 'reset', '')
+        if len(snapshots) == 3:
+            raise subprocess.TimeoutExpired(command, timeout)
         return subprocess.CompletedProcess(
             command,
             7,
@@ -388,9 +399,16 @@ def test_upload_uses_snapshot_and_only_the_expected_halfkay(
         firmware_path.write_bytes(original)
         retry = firmware_upload.upload_image(request)
         assert retry.returncode == 0
+        firmware_path.write_bytes(original)
+        stalled = firmware_upload.upload_image(request)
+        assert stalled.returncode != 0 and stalled.attempt is not None
+        assert 'timed out' in stalled.output
         entries = record.read_text()
-        assert entries.count('\n## ') == 2
-        assert entries.count(digest) == 2
+        assert entries.count('\n## ') == 3
+        assert entries.count(digest) == 3
+        for upload in (result, retry, stalled):
+            assert upload.attempt is not None
+            assert f'[Upload attempt](#attempt-{upload.attempt.id.hex})' in entries
         assert entries.index('Failed (uploader exit 7)') < entries.index('Succeeded')
         assert "I/O error while writing to 'IOService:/…'" in entries
         assert '/private/device' not in entries

@@ -56,7 +56,7 @@ struct Actions {
     bool midi_reserved() const { return reserved; }
     bool time(unsigned, uint8_t, uint32_t) { return false; }
     bool monitor(unsigned, bool pressed) { if (monitoring) actions.push_back(pressed ? 91 : 92); return monitoring; }
-    bool looper(unsigned, bool) { return false; }
+    bool page_button(unsigned, bool) { return false; }
     bool has_controller() const { return true; }
     void controller(unsigned i, bool pressed, uint32_t) { actions.push_back(40 + i * 2 + !pressed); }
     void tap(uint32_t) { actions.push_back(90); }

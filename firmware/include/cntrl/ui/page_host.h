@@ -77,9 +77,9 @@ public:
         return action == 5 && files.load_loop(filename);
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(looper_button)
+    CNTRL_FLASH_ROUTINE(page_button)
 #endif
-    bool looper_button(unsigned input, bool pressed) {
+    bool page_button(unsigned input, bool pressed) {
         if (pages_.page() == Pages::Page::memon) {
             if (!pressed) return true;
             const char *label = platform_.input_label(input);
@@ -317,7 +317,7 @@ public:
         }
         if (pages_.page() == Pages::Page::pong) pages_.pong.clock(platform_.milliseconds());
         if (pages_.page() == Pages::Page::memon) {
-            memon_save_attempted_ = 0;
+            memon_save_failed_ = false;
             if (!memon_score_.load()) error("Memon high score could not be loaded");
         }
         expression_bank_ = nullptr;
@@ -747,18 +747,21 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_host_save_memon_score)
 #endif
-    void save_memon_score() {
+    void save_memon_score(bool leaving = false) {
         memon_score_.observe(memon_.score());
-        if (memon_score_.high() <= memon_save_attempted_) return;
-        memon_save_attempted_ = memon_score_.high();
-        if (!memon_score_.save()) error("Memon high score could not be saved");
+        const uint32_t now = platform_.milliseconds();
+        if (!leaving && memon_save_failed_ && now - memon_save_at_ < 1000) return;
+        const bool failed = !memon_score_.save();
+        if (failed && !memon_save_failed_) error("Memon high score could not be saved");
+        memon_save_failed_ = failed;
+        memon_save_at_ = now;
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_host_finish_memon)
 #endif
     void finish_memon() {
         memon_.leave(platform_.milliseconds(), platform_);
-        if (!documents_.busy()) save_memon_score();
+        if (!documents_.busy()) save_memon_score(true);
     }
     void cancel_focus() {
         contact_tap_ = false;
@@ -779,7 +782,8 @@ private:
     Memon memon_;
     MemonArtwork memon_artwork_;
     MemonScore memon_score_;
-    unsigned memon_save_attempted_ = 0;
+    uint32_t memon_save_at_ = 0;
+    bool memon_save_failed_ = false;
     LooperMenu looper_menu_ = LooperMenu::none;
     unsigned looper_choice_ = 0;
     uint32_t contact_released_at_ = 0;

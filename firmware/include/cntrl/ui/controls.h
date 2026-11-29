@@ -58,7 +58,7 @@ public:
                     else if (i == controls_.back) services.invoke(Operation::setup_back);
                 }
             } else {
-                if (!services.midi_reserved() && (press || release) && services.looper(i, press)) continue;
+                if (!services.midi_reserved() && (press || release) && services.page_button(i, press)) continue;
                 if (song_gestures && i == controls_.back) continue;
                 if ((!performing && i == controls_.back) || (i == controls_.next_page && !(assigned_pages & 1))) {
                     if (press) services.browse(!(assigned_pages & 2) && controls_.reverse_page < 64

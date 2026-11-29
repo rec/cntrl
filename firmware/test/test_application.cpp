@@ -168,16 +168,16 @@ static void pong_keeps_navigation_until_serve(cntrl::Documents &documents, cntrl
     cntrl::ui::PageHost<PagePlatform> host(platform, app, documents, display, fonts, renderer, {0,1,2,3,4,5,5,3,2,bindings,6});
     auto view = host.pages_.save_view(); view.page = cntrl::ui::Pages::Page::pong; host.pages_.restore_view(view);
     host.enter_page();
-    assert(!host.looper_button(3, true) && !host.looper_button(5, true));
-    assert(!host.looper_button(3, false) && !host.looper_button(5, false));
-    assert(host.looper_button(1, true));
+    assert(!host.page_button(3, true) && !host.page_button(5, true));
+    assert(!host.page_button(3, false) && !host.page_button(5, false));
+    assert(host.page_button(1, true));
     assert(host.pages_.pong.state == cntrl::ui::Pong::State::playing);
-    assert(host.looper_button(3, true) && host.looper_button(5, true));
+    assert(host.page_button(3, true) && host.page_button(5, true));
     const float left = host.pages_.pong.left, right = host.pages_.pong.right;
     host.pages_.pong.advance(20);
     assert(host.pages_.pong.left < left && host.pages_.pong.right < right);
     host.leave_page(); host.enter_page();
-    assert(!host.looper_button(3, true) && !host.looper_button(5, true));
+    assert(!host.page_button(3, true) && !host.page_button(5, true));
 }
 static void keyboard_actions_survive_page_changes_and_panic_releases_keys(cntrl::Documents &documents, cntrl::ui::Application &app) {
     PagePlatform platform; PageFonts fonts; PageDisplay display;
@@ -266,20 +266,20 @@ static void looper_page_confirms_clear_but_explicit_bindings_execute_immediately
     };
     take();
     files.looper.stop(); files.looper.poll({Loop::beat * 2,1,true},true,1,sink);
-    assert(host.looper_button(4,true) && host.looper_button(0,true));
+    assert(host.page_button(4,true) && host.page_button(0,true));
     assert(!std::strcmp(host.pages_.looper_prompt,"Toggle direction: Confirm"));
-    assert(host.looper_button(2,true) && files.looper.backward());
-    assert(host.looper_button(4,true) && host.looper_button(1,true) && host.looper_button(1,true));
+    assert(host.page_button(2,true) && files.looper.backward());
+    assert(host.page_button(4,true) && host.page_button(1,true) && host.page_button(1,true));
     assert(!std::strcmp(host.pages_.looper_prompt,"Reverse phrase: Confirm"));
-    assert(host.looper_button(2,true));
+    assert(host.page_button(2,true));
     for (unsigned i = 0; i < 16; ++i) files.looper.poll({Loop::beat * 2,1,false},true,1,sink);
     assert(files.looper.state() == Loop::State::stopped && files.looper.undo_available());
     assert(host.looper_action(7,"") && !files.looper.backward());
     assert(host.looper_action(2,"") && !files.looper.undo_available());
-    assert(host.looper_button(3,true));
+    assert(host.page_button(3,true));
     assert(files.looper.unsaved() && std::strcmp(host.pages_.looper_prompt,"Confirm clear?") == 0);
-    assert(host.looper_button(5,true) && files.looper.unsaved());
-    assert(host.looper_button(3,true) && host.looper_button(2,true));
+    assert(host.page_button(5,true) && files.looper.unsaved());
+    assert(host.page_button(3,true) && host.page_button(2,true));
     files.looper.poll({Loop::beat * 2,1,true},true,1,sink);
     assert(files.looper.state() == Loop::State::empty && !files.looper.unsaved());
     take();
@@ -444,7 +444,7 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
         bool midi_reserved() const { return false; }
         bool time(unsigned input, uint8_t events, uint32_t now) { return host.time_button(input, events, now); }
         bool monitor(unsigned input, bool pressed) { return host.monitor_button(input, pressed); }
-        bool looper(unsigned input, bool pressed) { return host.looper_button(input, pressed); }
+        bool page_button(unsigned input, bool pressed) { return host.page_button(input, pressed); }
         bool has_controller() const { return app.visible(); }
         void controller(unsigned input, bool pressed, uint32_t now) { app.controller().button(input, pressed, now); }
         void tap(uint32_t now) { host.tap_tempo(now); }
@@ -822,11 +822,11 @@ static void doom_launches_only_from_its_utility_page(cntrl::Documents &documents
         assert(pane.bitmap.source->read_bitmap(0, source * 2, &expected, 1));
         assert(display.pixels[0][64 * y + x] == expected);
     }
-    assert(!host.looper_button(5, true) && host.looper_button(2, false));
+    assert(!host.page_button(5, true) && host.page_button(2, false));
     assert(platform.doom_launches == 0);
-    assert(host.looper_button(2, true) && platform.doom_launches == 1);
+    assert(host.page_button(2, true) && platform.doom_launches == 1);
     view.page = cntrl::ui::Pages::Page::status; host.pages_.restore_view(view);
-    assert(!host.looper_button(2, true) && platform.doom_launches == 1);
+    assert(!host.page_button(2, true) && platform.doom_launches == 1);
 }
 
 int main(int argc, char **argv) {

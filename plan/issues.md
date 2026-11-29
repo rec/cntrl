@@ -4,6 +4,21 @@
 
 Reviewed the fetched main revision on 2026-11-29. This pass traced firmware installation and recovery, distribution discovery and caching, host MIDI cleanup, emulator audio, embedded timing and score persistence. Findings below come from source inspection unless an observed failure is identified. The earlier inventory follows with its original evidence and revision.
 
+### Resolution
+
+The eleven items below were addressed together. The upload and enumeration calls
+have separate deadlines, and the installer checks pedal state after an upload
+timeout. The earlier description of item 2 overstated the exception path.
+The uploader already converted enumeration exceptions into results. It now
+distinguishes transient enumeration failures from invalid images.
+
+For stock rollback, the selected pedal's Morningstar USB identity stops further
+writes. A nonzero uploader exit leaves the exact stock version unverified.
+MIDI disconnect sends a bounded set of note and pedal releases and sends All
+Sound Off on channels with overlapping outstanding Note Ons. Memon retries
+a failed score save at most once per second during play, plus once on exit if
+the storage path is available.
+
 ### High priority
 
 1. **An updater that stops responding can strand the installation in the bootloader.** Board enumeration and the upload itself use synchronous subprocess calls without timeouts. The reconnect deadline cannot run until these calls return. Bound enumeration and supervise upload progress separately. After an uploader stalls, establish the physical unit’s state before considering another write. Exercise this with a fake uploader that never returns from listing and another that stalls after accepting an image. [Uploader](../cntrl/maker/morningstar/mc/firmware_upload.py#L218) · [Recovery loop](../cntrl/maker/morningstar/mc/flash_target.py#L304)

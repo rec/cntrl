@@ -45,12 +45,15 @@ def test_installation_refuses_to_overwrite_previous_evidence(tmp_path: Path) -> 
         (True, 1, None, '', '', False),
         (True, 6, None, '', '', False),
         (True, None, 2, '', 'Morningstar stock 3.14.0 was restored', False),
+        (True, None, 1, 'late-stock-error', 'Check its version on the pedal', False),
         (True, None, None, '', 'internal PROGRAM button', False),
         (False, 6, None, '', '', False),
         (False, 1, None, ' model=mc6-pro git=123abcd', '', False),
         (False, 1, None, 'legacy', '', False),
         (False, None, None, '', 'could not verify the firmware update', False),
         (False, 1, None, '', '', True),
+        (False, 2, None, 'missing-board', '', False),
+        (False, None, None, '', 'could not verify the firmware update', True),
     ],
 )
 def test_flash_recovers_silently_and_rolls_back_only_first_installs(
@@ -119,9 +122,12 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
     ) -> firmware_upload.UploadResult:
         assert request.serial == '12345'
         uploads.append(request)
+        if recovery_status == 'missing-board' and len(uploads) == 1:
+            return firmware_upload.UploadResult(returncode=1, output='Missing HalfKay')
         return firmware_upload.UploadResult(
             returncode=0
-            if len(uploads) == restored_at or recovery_status == 'legacy'
+            if (len(uploads) == restored_at and recovery_status != 'late-stock-error')
+            or recovery_status == 'legacy'
             else 1,
             output='I/O error while writing',
             attempt=firmware_upload.FlashAttempt(id=uuid4(), record=history),
@@ -145,7 +151,7 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
     )
     ready_status = 'CNTRL READY 48 10 deadbeef model=mc6-pro git=123abcd'
     status = Mock(return_value=ready_status)
-    if recovery_status:
+    if recovery_status == 'legacy' or recovery_status.startswith(' model='):
         fields = '' if recovery_status == 'legacy' else recovery_status
         status.side_effect = [
             transport.UsbReplyError('CNTRL ERROR deployment-recovery' + fields),
@@ -193,8 +199,11 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
         port=None if first_install or recover else port,
     )
     if error:
-        with pytest.raises(flash_target.FlashError, match=error):
+        with pytest.raises(flash_target.FlashError, match=error) as failure:
             flash_target.run(command)
+        if previous is not None:
+            assert str(previous / 'before') in str(failure.value)
+            assert f'--recover-from "{previous}"' in str(failure.value)
     else:
         flash_target.run(command)
         if first_install:
@@ -231,7 +240,7 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
     entries = history.read_text()
     assert entries.count('### Reconnect ') == len(uploads) + (
         recovery_status == 'legacy'
-    )
+    ) - (recovery_status == 'missing-board')
     assert ('Expected build running' in entries) == bool(success_at)
     assert ('Morningstar stock running' in entries) == bool(stock_at)
     assert 'I/O error' not in capsys.readouterr().out

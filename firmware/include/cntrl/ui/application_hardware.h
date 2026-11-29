@@ -44,7 +44,7 @@ public:
     KeyboardDelivery keyboard_action(const KeyboardKeys &keys, bool pressed) override { return presentation().keyboard_action(keys, pressed); }
     bool release_keyboard() override { return presentation().release_keyboard(); }
     bool monitor_button(unsigned input, bool pressed) { return presentation().monitor_button(input, pressed); }
-    bool looper_button(unsigned input, bool pressed) { return presentation().looper_button(input, pressed); }
+    bool page_button(unsigned input, bool pressed) { return presentation().page_button(input, pressed); }
     void poll_keyboard() { presentation().poll_keyboard(); }
     bool time_button(unsigned input, uint8_t events, uint32_t now) { return presentation().time_button(input, events, now); }
     void blank_performance() { presentation().blank_performance(); }

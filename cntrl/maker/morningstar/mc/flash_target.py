@@ -131,6 +131,7 @@ def run(
     expected_commit = manifest.source_commit[:7]
     stock: Path | None = None
     restore: Path | None = None
+    before: Path | None = None
     try:
         updater = firmware_upload.updater_path(provision_missing=True)
         record.update(
@@ -248,6 +249,7 @@ def run(
             stock,
             expected_commit,
             connection_factory,
+            before,
         )
         record['uploader_returncode'] = result.returncode
         record.update(uploader=result.uploader, uploader_sha256=result.uploader_sha256)
@@ -283,7 +285,7 @@ def run(
     except (
         OSError,
         ValueError,
-        subprocess.CalledProcessError,
+        subprocess.SubprocessError,
         EOFError,
         KeyboardInterrupt,
     ) as error:
@@ -306,6 +308,7 @@ def _install_with_recovery(
     stock: Path | None,
     expected: str,
     connection_factory: Callable[[Path], transport.SerialConnection] | None,
+    before: Path | None,
 ) -> tuple[firmware_upload.UploadResult, Path, bool]:
     attempted = False
     for delay in (0, *RETRY_DELAYS):
@@ -314,6 +317,8 @@ def _install_with_recovery(
             if not _recover_halfkay(image.serial):
                 continue
         result = firmware_upload.upload_image(image)
+        if not result.retryable:
+            raise FlashError(result.output.strip())
         attempted = attempted or result.attempt is not None
         port, outcome = _observe_installation(
             image, expected, result, connection_factory
@@ -322,16 +327,19 @@ def _install_with_recovery(
         if port is not None:
             return result, port, outcome == LEGACY_STORAGE_RECOVERY
 
-    if not attempted:
+    if not attempted and before is None:
         raise FlashError(
             f'CNTRL could not start a firmware upload. Check the USB connection. '
             f'{result.output.strip()}'
         )
 
     if stock is None:
+        assert before is not None
         raise FlashError(
-            'CNTRL could not verify the firmware update. Your setup and history backup '
-            f'is saved in {image.image.parent / "before"}.'
+            'CNTRL could not verify the firmware update. '
+            f'Your setup and history backup is saved in {before}. '
+            f'To use it for another recovery, pass --recover-from "{before.parent}" '
+            f'--serial {image.serial}.'
         )
 
     rollback = image.model_copy(update={'image': stock, 'sha256': release.STOCK.sha256})
@@ -343,8 +351,17 @@ def _install_with_recovery(
         result = firmware_upload.upload_image(rollback)
         _, outcome = _observe_installation(rollback, None, result, None)
         firmware_upload.record_reconnect(result, stock_version, outcome)
-        if result.returncode == 0 and outcome == 'Morningstar stock running':
-            raise FlashError(f'CNTRL was not installed. {stock_version} was restored.')
+        if not result.retryable:
+            break
+        if outcome == 'Morningstar stock running':
+            if result.attempt is not None and result.returncode == 0:
+                raise FlashError(
+                    f'CNTRL was not installed. {stock_version} was restored.'
+                )
+            raise FlashError(
+                'CNTRL was not installed. The pedal booted Morningstar stock firmware. '
+                'Check its version on the pedal.'
+            )
 
     raise FlashError(
         'CNTRL could not install or restore Morningstar firmware automatically. '
@@ -371,7 +388,7 @@ def _recover_halfkay(serial: str) -> bool:
             elif any(d.serial == serial for d in devices.connected()):
                 firmware_upload.request_bootloader(serial, quiet=True)
         return wait_halfkay(serial)
-    except (OSError, ValueError, subprocess.CalledProcessError):
+    except (OSError, ValueError, subprocess.SubprocessError):
         return False
 
 
@@ -421,7 +438,9 @@ def _observe_installation(
                     )
                 if _is_halfkay(boards[0], serial):
                     outcome = 'Pedal stayed in HalfKay'
-                    if result.returncode and 'I/O error while writing' in result.output:
+                    if result.attempt is None or (
+                        result.returncode and 'I/O error while writing' in result.output
+                    ):
                         # The confirmed bootloader is safe to retry. Running a
                         # partially written application could strand the pedal.
                         return None, outcome
@@ -429,7 +448,7 @@ def _observe_installation(
             *transport.USB_ERRORS,
             OSError,
             EOFError,
-            subprocess.CalledProcessError,
+            subprocess.SubprocessError,
         ):
             outcome = 'Reconnect could not be verified'
         if time.monotonic() >= deadline:

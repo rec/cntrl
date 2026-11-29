@@ -129,19 +129,20 @@ class HostMidi:
 
     def release_output(self, output: midi.Output) -> None:
         releases = [
-            (bytes((0x80 | channel, note, 0)), count)
-            for (channel, note), count in self.held_notes.items()
+            bytes((0x80 | channel, note, 0)) for channel, note in self.held_notes
         ] + [
-            (bytes((0xB0 | channel, pedal, 0)), 1)
+            bytes((0xB0 | channel, pedal, 0))
             for channel, pedal in sorted(self.held_pedals)
         ]
+        # A channel with overlapping Note Ons may still sound after one
+        # Note Off per key. All Sound Off bounds the cleanup for that channel.
+        overlap_channels = {c for (c, _), count in self.held_notes.items() if count > 1}
+        releases.extend(bytes((0xB0 | c, 120, 0)) for c in sorted(overlap_channels))
         failure: Exception | None = None
-        for packet, count in releases:
-            for _ in range(count):
-                try:
-                    output.send(packet)
-                except MIDI_ERRORS as error:
-                    failure = failure or error
-                    break
+        for packet in releases:
+            try:
+                output.send(packet)
+            except MIDI_ERRORS as error:
+                failure = failure or error
         if failure is not None:
             raise failure

@@ -153,7 +153,9 @@ def export(
 
 def stock_image() -> Path:
     return distribution.cached_stock(
-        STOCK, distribution.cache_directory() / 'cntrl-firmware' / 'mc6-pro'
+        STOCK,
+        distribution.cache_directory() / 'cntrl-firmware' / 'mc6-pro',
+        max_bytes=1_509_450,
     )
 
 

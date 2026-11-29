@@ -66,6 +66,7 @@ class MemonAudio(QtCore.QObject):
         self.synth = MemonSynth(48000)
         self.channels = 1
         self.failed = False
+        self.pending = b''
         self.timer = QtCore.QTimer(self)
         self.timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
         self.timer.setInterval(10)
@@ -94,7 +95,7 @@ class MemonAudio(QtCore.QObject):
         self.synth.note(data, legato)
         if not self.timer.isActive():
             self.pump()
-            if self.synth.tones:
+            if self.synth.tones or self.pending:
                 self.timer.start()
 
     def pump(self) -> None:
@@ -106,16 +107,21 @@ class MemonAudio(QtCore.QObject):
             return
         bytes_per_frame = 2 * self.channels
         frames = min(sink.bytesFree() // bytes_per_frame, self.synth.rate // 50)
-        if frames and self.synth.tones:
-            pcm = self.synth.render(frames, self.channels)
-            if output.write(pcm) != len(pcm):
+        if not self.pending and frames and self.synth.tones:
+            self.pending = self.synth.render(frames, self.channels)
+        if self.pending:
+            written = output.write(self.pending[: sink.bytesFree()])
+            if written < 0:
                 self.fail()
                 return
-        if not self.synth.tones:
+            self.pending = self.pending[written:]
+        if not self.synth.tones and not self.pending:
             self.timer.stop()
 
     def clear(self) -> None:
         self.timer.stop()
+        self.failed = False
+        self.pending = b''
         self.synth.tones.clear()
         if self.sink is not None:
             self.sink.reset()

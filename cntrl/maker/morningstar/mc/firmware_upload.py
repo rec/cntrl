@@ -33,6 +33,7 @@ class UploadResult(BaseModel, frozen=True):
     uploader: str = ''
     uploader_sha256: str = ''
     attempt: FlashAttempt | None = None
+    retryable: bool = True
 
 
 class Board(BaseModel, frozen=True):
@@ -68,6 +69,7 @@ def list_boards() -> list[Board]:
         capture_output=True,
         text=True,
         check=True,
+        timeout=BOARD_TIMEOUT,
     )
     return TypeAdapter(list[Board]).validate_json(result.stdout)
 
@@ -104,6 +106,7 @@ def request_stock_bootloader(board: Board, *, quiet: bool = False) -> bool:
             [str(updater_path()), 'reset', '--bootloader', '--board', board.tag],
             check=True,
             capture_output=quiet,
+            timeout=BOARD_TIMEOUT,
         )
         return True
     return False
@@ -191,7 +194,9 @@ def upload_image(request: Upload) -> UploadResult:
     try:
         return _upload_image(request)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        return UploadResult(returncode=1, output=f'Firmware upload: {error}\n')
+        return UploadResult(
+            returncode=1, output=f'Firmware upload: {error}\n', retryable=False
+        )
 
 
 def _upload_image(request: Upload) -> UploadResult:
@@ -217,17 +222,11 @@ def _upload_image(request: Upload) -> UploadResult:
         if not (request.first_install and image.sha256 == STOCK_SHA256):
             validate_firmware(image)
         updater = str(updater_path())
-        listing = subprocess.run(
-            [updater, 'list', '--verbose', '--output', 'json'],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if listing.returncode:
-            return UploadResult(
-                returncode=listing.returncode, output=listing.stdout + listing.stderr
-            )
-        boards = TypeAdapter(list[Board]).validate_json(listing.stdout)
+        updater_sha256 = hashlib.sha256(Path(updater).read_bytes()).hexdigest()
+        try:
+            boards = list_boards()
+        except (subprocess.SubprocessError, OSError, ValueError) as error:
+            return UploadResult(returncode=1, output=f'Board enumeration: {error}')
         matches = [
             b
             for b in boards
@@ -237,8 +236,9 @@ def _upload_image(request: Upload) -> UploadResult:
             and 'upload' in b.capabilities
         ]
         if len(matches) != 1:
-            raise ValueError(
-                'the expected pedal is not uniquely present in HalfKay mode'
+            return UploadResult(
+                returncode=1,
+                output='The expected pedal is not uniquely present in HalfKay mode.',
             )
         board = matches[0]
         attempt = FlashAttempt(id=uuid4(), record=flash_record_path())
@@ -255,10 +255,22 @@ def _upload_image(request: Upload) -> UploadResult:
                 capture_output=True,
                 text=True,
                 check=False,
+                timeout=UPLOAD_TIMEOUT,
             )
-        except OSError as error:
-            _record_outcome(record, f'- Failed to start uploader: {error.strerror}\n')
-            raise
+        except (OSError, subprocess.TimeoutExpired) as error:
+            message = (
+                f'Uploader timed out after {UPLOAD_TIMEOUT} seconds'
+                if isinstance(error, subprocess.TimeoutExpired)
+                else f'Failed to start uploader: {error.strerror}'
+            )
+            _record_upload_outcome(attempt, message)
+            return UploadResult(
+                returncode=1,
+                output=message,
+                uploader=updater,
+                uploader_sha256=updater_sha256,
+                attempt=attempt,
+            )
         output = result.stdout + result.stderr
         if result.returncode:
             diagnostic = '\n'.join((result.stdout.rstrip(), result.stderr.rstrip()))
@@ -271,18 +283,27 @@ def _upload_image(request: Upload) -> UploadResult:
             details = ''.join(
                 f'      {line}\n' for line in diagnostic.strip().splitlines()
             )
-            _record_outcome(
-                record, f'- Failed (uploader exit {result.returncode})\n\n{details}'
+            _record_upload_outcome(
+                attempt, f'Failed (uploader exit {result.returncode})\n\n{details}'
             )
         else:
-            _record_outcome(record, '- Succeeded (uploader exit 0)\n')
+            _record_upload_outcome(attempt, 'Succeeded (uploader exit 0)')
         return UploadResult(
             returncode=result.returncode,
             output=output,
             uploader=updater,
-            uploader_sha256=hashlib.sha256(Path(updater).read_bytes()).hexdigest(),
+            uploader_sha256=updater_sha256,
             attempt=attempt,
         )
+
+
+def _record_upload_outcome(attempt: FlashAttempt, outcome: str) -> None:
+    _record_outcome(
+        attempt.record,
+        f'\n### Upload result\n\n'
+        f'- [Upload attempt](#attempt-{attempt.id.hex})\n'
+        f'- {outcome.rstrip()}\n',
+    )
 
 
 def _append_flash_record(path: Path, entry: str) -> None:
@@ -305,5 +326,7 @@ def _record_outcome(path: Path, entry: str) -> None:
         )
 
 
+BOARD_TIMEOUT = 5
+UPLOAD_TIMEOUT = 120
 CACHE_DIRECTORY = cache_directory() / 'cntrl-upload'
 FLASH_CONFIG_SHA256 = '65b509525e8b0e6e92e4e6bc8fa39575399b27532e04a55f7a7883212042fe7a'

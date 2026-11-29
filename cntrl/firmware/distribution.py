@@ -89,7 +89,7 @@ def controller_directory(controller: str) -> Path:
         root = Path(__file__).resolve().parents[1]
         matches = [
             p.parent
-            for p in (root / 'maker').glob('**/distribution/manifest.toml')
+            for p in (root / 'maker').glob('*/*/distribution/manifest.toml')
             if tomlkit.parse(p.read_text()).get('controller') == controller
         ]
     except (OSError, ParseError, UnicodeDecodeError) as error:
@@ -101,7 +101,7 @@ def controller_directory(controller: str) -> Path:
     return matches[0]
 
 
-def cached_stock(stock: Stock, directory: Path) -> Path:
+def cached_stock(stock: Stock, directory: Path, *, max_bytes: int) -> Path:
     if (
         '\\' in stock.filename
         or Path(stock.filename).name != stock.filename
@@ -110,7 +110,13 @@ def cached_stock(stock: Stock, directory: Path) -> Path:
         raise ValueError('stock filename must be a plain vendor filename')
     path = directory / stock.filename
     if path.exists():
-        if hashlib.sha256(path.read_bytes()).hexdigest() != stock.sha256:
+        with path.open('rb') as cached:
+            digest = (
+                hashlib.file_digest(cached, 'sha256').hexdigest()
+                if os.fstat(cached.fileno()).st_size <= max_bytes
+                else ''
+            )
+        if digest != stock.sha256:
             raise ValueError(
                 f'{path}: stock checksum mismatch; expected {stock.version} '
                 f'SHA-256 {stock.sha256}. Remove the corrupt cache file explicitly.'
@@ -120,11 +126,19 @@ def cached_stock(stock: Stock, directory: Path) -> Path:
     with NamedTemporaryFile(prefix='download-', dir=directory, delete=False) as stream:
         temporary = Path(stream.name)
         try:
+            digest = hashlib.sha256()
+            size = 0
             with urlopen(stock.url, timeout=60) as response:
                 while chunk := response.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise ValueError(
+                            f'{stock.filename}: stock download exceeds '
+                            f'{max_bytes} bytes'
+                        )
+                    digest.update(chunk)
                     stream.write(chunk)
-            stream.flush()
-            if hashlib.sha256(temporary.read_bytes()).hexdigest() != stock.sha256:
+            if digest.hexdigest() != stock.sha256:
                 raise ValueError(
                     f'{stock.filename}: downloaded stock checksum mismatch; '
                     f'expected {stock.version} SHA-256 {stock.sha256}'
