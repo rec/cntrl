@@ -29,20 +29,7 @@ Expand a selector into ordinary browseable patch entries. Recompiling the
 setup uses the current catalogue and tags. Existing authored lists remain
 available for cycles with a hand-picked order or mixed actions.
 
-## Create with cntrl
-
-Add a `cntrl setup add-cycle SETUP.toml` wizard to the existing setup
-commands. Load instrument definitions, profiles, and tags through the normal
-setup source loader. Show a numbered list of instrument aliases, with the
-entire catalogue as the default after selecting one. Offer its existing tags
-as optional filters.
-
-Show the proposed cycle name and program count before saving. Default the
-name to the instrument alias, with the tag appended for a filtered cycle.
-Suggest an available name if the default is taken. Enter accepts the
-suggestion, and a user can type a name when they want one. Save the selector
-into the setup's local source file. Use the existing compile and copy workflow
-to send that setup to the pedal.
+The desktop wizard and selector format are available in [Patches](../doc/patches.md#create-a-cycle-from-an-instrument).
 
 ## Create on the pedal
 
@@ -77,7 +64,3 @@ and optional tag selector as the desktop wizard.
 - Export and sync a pedal-created cycle, then recompile it after changing its
   source catalogue or tags. Verify that manually authored cycles keep their
   entries and order.
-
-## Additional work beyond the prompt
-
-None.

@@ -19,8 +19,7 @@ messages can pass without a CC table even when memory is exhausted, without an
 allocation attempt after output. NRPN/RPN parameter records remain sparse.
 The existing RAM2-first, reusable-RAM1 fallback policy is unchanged.
 
-The [shared memory report](../../../../plan/dynamic-memory.md#per-channel-controller-tables-2026-11-15)
-records the same native workload before and after: 512 controller events fall
+In the same native workload before and after, 512 controller events fall
 from 29672 to 13544 peak bytes on one output and 55200 to 22944 on two.
 Those totals use the native eight-byte-pointer ABI and include both retained
 destination state and temporary exact-admission requirements.
@@ -53,10 +52,7 @@ firmware was flashed and no physical memory or latency measurement was made.
 ## Compact loops and unified note accounting, 2026-11-15
 
 The compact-loop implementation uses packed MIDI bytes and four-byte musical
-timestamps, with a shared counted output-note ledger. The
-[shared allocation results](../../../../plan/dynamic-memory.md#compact-loop-implementation-results-2026-11-15)
-record reproducible native before/after measurements. Those eight-byte-pointer
-host allocations are not measurements of free RAM on this controller.
+timestamps, with a shared counted output-note ledger. Native measurements use an eight-byte-pointer ABI. Measure free RAM on the controller separately.
 
 The production ARM builds preserve the existing six instruction banks and the
 mandatory 4096-byte instruction-growth reserve:

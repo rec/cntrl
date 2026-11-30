@@ -1,14 +1,5 @@
 # Remaining features
 
-## Explicate how we deal with layout between the let and right pages
-
-
-## Really fix up songs and sets
-
-These have never been examined by a human
-
-## Clarify how the interaction between tap tempo and received tempo works
-
 ## Drone controller
 
 Implement the dedicated drone controller page and controls for starting,
@@ -104,8 +95,7 @@ with an unmistakable display indication.
 
 ### Input, remote UI and display extensions
 
-- Accept a USB typing keyboard for text entry, search and navigation, keeping
-  keyboard drivers in the target adapter and verifying socket power on hardware.
+- Extend USB keyboard input to search and navigation.
 - Provide an optional browser UI over the existing USB serial transport for setup
   transfer, browsing and explicit actions. Detect browser support and keep the
   pedal independent when the browser disconnects. Coordinate this with
@@ -115,7 +105,3 @@ with an unmistakable display indication.
   dismissal must restore the current underlying UI without changing patches.
 - Render the optional image references already retained in styles. Conversion,
   embedding, layout and image loading remain future work.
-
-## Additional work beyond the prompt
-
-None.

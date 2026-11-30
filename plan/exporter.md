@@ -8,28 +8,7 @@ now handles the saved VL70 banks; broader conversion remains planned. Despite th
 requested name, the direction is Morningstar backup to cntrl authoring files.
 Writing stock-firmware backups, uploading, and flashing are outside its scope.
 
-The public examples have been collected under
-[backup_examples](../cntrl/maker/morningstar/mc/backup_examples/README.md).
-The collection contains **19 native JSON backups, one supplementary FootSmart
-authoring example, 73 binary SysEx captures and two upstream licenses**.
-Original bytes are gzip-compressed, without JSON reserialization, in files
-ending in `.backup.gz` or `.sysex.gz`. The collection occupies about 1.7 MiB
-including its metadata; original files total 143,176,885 bytes.
-
-[sources.toml](../cntrl/maker/morningstar/mc/backup_examples/sources.toml)
-pins repositories and revisions.
-[manifest.toml](../cntrl/maker/morningstar/mc/backup_examples/manifest.toml)
-records each original filename, local path, byte count, SHA-256 and Git blob.
-[inventory.toml](../cntrl/maker/morningstar/mc/backup_examples/inventory.toml)
-records per-file message counts, trigger/toggle/channel codes, payload layouts
-and distinct payload counts, representative JSON pointers, field names and
-selected flags. It is reproducible offline using the tracked inventory script.
-
-The first executable milestone is now implemented for the user's bank 0,
-including reachable bank 1, shared PC counters and continuous expression CCs.
-See [the import workflow](../cntrl/maker/morningstar/mc/emulator/importing.md)
-for scope, commands and remaining qualification limits. The broader decoder and
-conversion stages below remain planned.
+Use the [backup fixtures](../cntrl/maker/morningstar/mc/backup_examples/README.md) and the [existing import workflow](../cntrl/maker/morningstar/mc/emulator/importing.md) as the starting point.
 
 ## Sources and model boundaries
 
@@ -226,7 +205,3 @@ device or independently established evidence. Physical 6 Pro qualification does
 not establish 8 or 8 Pro hardware behavior. Keep Linux/Windows host parsing,
 paths and CLI checks in the normal cross-platform workflows; document any
 unqualified device/firmware combination.
-
-## Additional work beyond the prompt
-
-None.
