@@ -101,6 +101,14 @@ def test_all_packaged_resources_are_verified_before_use(resources: Path) -> None
         distribution.read_manifest(resources)
 
 
+def test_manifest_switch_window_accepts_units(resources: Path) -> None:
+    path = resources / 'manifest.toml'
+    manifest = tomlkit.parse(path.read_text())
+    manifest['switch_window_ms'] = '0.05 seconds'
+    path.write_text(tomlkit.dumps(manifest))
+    assert distribution.read_manifest(resources).switch_window_ms == 50
+
+
 @pytest.mark.parametrize('name', ['../outside.bin', '/outside.bin'])
 def test_resources_cannot_escape_the_package(resources: Path, name: str) -> None:
     with pytest.raises(ValueError, match='inside its directory'):

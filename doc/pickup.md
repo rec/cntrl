@@ -42,10 +42,12 @@ through directly.
 
 Paired CC values and NRPN/RPN data entry use all 14 bits when both components
 arrive within `pickup_pairing_ms`. The default window is 2 milliseconds and the
-setting accepts whole milliseconds from 0 through 65535. A lone component waits
-for that window, then uses its 7-bit value. Setting the window to zero processes
-components immediately. MIDI parameter selections stay associated with their
-source, and the stage restores that selection before releasing parameter data.
+setting accepts whole milliseconds from 0 through 65535. Bare numbers are
+milliseconds, and explicit durations such as `'0.002 seconds'` are also accepted.
+A lone component waits for that window, then uses its 7-bit value. A zero window
+processes components immediately. MIDI parameter selections stay associated
+with their source, and the stage restores that selection before releasing
+parameter data.
 An output that temporarily rejects a message retains the pending value; it does
 not acquire pickup until delivery succeeds.
 

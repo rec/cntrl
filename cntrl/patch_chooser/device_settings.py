@@ -95,11 +95,11 @@ def definition(field: int) -> Setting:
 
 def encode_value(field: int, value: object, target: models.Target | None = None) -> int:
     setting = definition(field)
-    if field == 1 and isinstance(value, str):
+    if field in (1, 11) and isinstance(value, str):
         from . import models
 
         value = TypeAdapter(
-            models.Setup.model_fields['screensaver_timeout'].rebuild_annotation()
+            models.Setup.model_fields[setting.name].rebuild_annotation()
         ).validate_python(value)
     if setting.kind == 'boolean':
         if isinstance(value, str) and value in ('true', 'false'):

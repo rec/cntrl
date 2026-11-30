@@ -10,6 +10,7 @@ from urllib.request import urlopen
 
 import tomlkit
 from pydantic import BaseModel, ConfigDict, Field
+from reccy.configuration.units import WholeMilliseconds
 from tomlkit.exceptions import ParseError
 
 from ..target_process import TargetAdapterError
@@ -34,7 +35,7 @@ class Manifest(BaseModel, frozen=True):
     application_entry: int
     hook: str
     stock_reader: int
-    switch_window_ms: int
+    switch_window_ms: WholeMilliseconds
     target: str
     starter: str
     stock: Stock

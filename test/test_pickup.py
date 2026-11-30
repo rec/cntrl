@@ -48,7 +48,7 @@ def test_pickup_policy_round_trips(
     )
     setup = {
         'pickup': False,
-        'pickup_pairing_ms': 7,
+        'pickup_pairing_ms': '0.007 seconds',
         'patches': {
             'inherit': {'patches': [], 'pickup': 'None'},
             'acquire': {'patches': [], 'pickup': True},
@@ -71,7 +71,7 @@ def test_pickup_policy_round_trips(
         )
 
 
-@pytest.mark.parametrize('value', [-1, 65536, True, 1.5])
+@pytest.mark.parametrize('value', [-1, 65536, True, 1.5, '1.5 ms', '66 seconds'])
 def test_pairing_window_requires_whole_milliseconds(value: object) -> None:
     with pytest.raises(ValueError):
         models.Setup.model_validate({'pickup_pairing_ms': value})

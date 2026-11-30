@@ -103,6 +103,7 @@ def test_overrides_map_target_port_names_and_individual_nested_fields(
         ('scrolling.horizontal_duration', '50 ms', 0.05),
         ('scrolling.horizontal_duration', '0.075', 0.075),
         ('screensaver_timeout', '5 seconds', 5),
+        ('pickup_pairing_ms', '0.007 seconds', 7),
         ('trs_ports.1', 'expression', 'expression'),
         ('brightness', None, None),
     ],

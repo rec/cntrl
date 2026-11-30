@@ -1324,7 +1324,9 @@ class Setup(BindingScope, frozen=True):
     pickup: Annotated[
         Annotated[bool, Field(strict=True)] | None, BeforeValidator(parse_pickup)
     ] = None
-    pickup_pairing_ms: Annotated[int, Field(strict=True, ge=0, le=65535)] = 2
+    pickup_pairing_ms: Annotated[
+        int, Field(strict=True, ge=0, le=65535), units.unit_validator('millisecond')
+    ] = 2
     loop_stop_reset_controls: Annotated[bool, Field(strict=True)] = False
     loop_stop_neutral_values: list[
         Annotated[ControlChange | Nrpn | Rpn, Field(discriminator='type')]
