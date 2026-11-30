@@ -52,6 +52,11 @@ def normalize_patch(value: object) -> models.Patch:
     return models.patch_adapter.validate_python(value)
 
 
+def binding_map_path(path: str) -> str:
+    end = max(path.rfind('.bindings.'), path.rfind('.scene.'))
+    return path[:end] if end >= 0 else ''
+
+
 def display_template(text: str, properties: dict[str, str], path: str) -> str:
     if '\uf000' in text or any('\uf000' in v for v in properties.values()):
         raise CompilationError([f'{path}: reserved display character'])
@@ -273,7 +278,9 @@ class PatchCompiler:
         self.nodes.append(b'')
         self.values.append(value)
         self.paths.append(path)
-        if isinstance(value, models.Sequence):
+        if isinstance(value, models.Scene):
+            default_label = 'scene'
+        elif isinstance(value, models.Sequence):
             default_label = 'sequence'
         elif isinstance(value, models.Reference):
             default_label = 'reference'
@@ -313,24 +320,30 @@ class PatchCompiler:
             self.nodes[index] = struct.pack('<BBHH', 12, 0, 2, child)
             self.children[index] = [child]
             return index
-        if value.scene_status is not None and value.bindings is None:
-            raise CompilationError(
-                [f'{path}.scene_status: declare bindings for the scene']
-            )
-        if value.bindings is not None or value.navigation is not None:
+        if isinstance(value, models.Scene) and value.bindings is not None:
+            raise CompilationError([f'{path}: use scene to assign Scene switches'])
+        if (
+            isinstance(value, models.Scene)
+            or value.bindings is not None
+            or value.navigation is not None
+        ):
             if not self.target.max_switches:
                 self.errors.append(f'{path}.bindings: target has no switch engine')
-            child = self.add(
-                value.model_copy(
+            if isinstance(value, models.Scene):
+                entry = models.Sequence(patches=value.patches)
+            else:
+                entry = value.model_copy(
                     update={
                         'bindings': None,
                         'binding_view': None,
                         'navigation': None,
                         'scene_status': None,
                     }
-                ),
+                )
+            child = self.add(
+                entry,
                 path + '.entry',
-                name,
+                self.labels[index] if isinstance(value, models.Scene) else name,
             )
             payload = self.compile_bindings(value, child, path)
             inheritance = list(models.Inherits).index(value.inherits)
@@ -656,6 +669,17 @@ class PatchCompiler:
             'display_name': self.labels[child],
         }
         expressions: dict[str, models.ExpressionAssignment] = {}
+        scene = isinstance(value, models.Scene)
+        assignments = (
+            value.scene if isinstance(value, models.Scene) else value.bindings or {}
+        )
+        scene_buttons = (
+            {v.casefold(): k for k, v in self.target.button_labels.items()}
+            | {b.casefold(): b for b in self.target.buttons}
+            if scene
+            else {}
+        )
+        status_text = value.scene_status
         binding_view = value.binding_view
         if binding_view is None and any(
             isinstance(v, models.SwitchBinding) and v.style and v.style.image
@@ -699,16 +723,24 @@ class PatchCompiler:
                 *(round(getattr(gesture, t) * 1000) for t in GESTURE_TIMINGS),
             )
 
-        for key, raw in (value.bindings or {}).items():
+        for key, raw in assignments.items():
             binding = models.parse_binding(raw)
-            context = f'{path}.bindings.{key}'
+            context = f'{path}.{"scene" if scene else "bindings"}.{key}'
             if isinstance(binding, models.ExpressionAssignment):
                 expressions[key] = binding
                 continue
+            switch = (
+                key
+                if key in self.target.buttons
+                else scene_buttons.get(key.casefold(), key)
+            )
             try:
-                button = inputs.index(key, self.show, self.target)
+                button = inputs.index(switch, self.show, self.target)
             except ValueError as error:
                 self.errors.append(f'{context}: {error}')
+                continue
+            if scene and any(r[0] == button for r in records):
+                self.errors.append(f'{context}: switch {switch!r} is already assigned')
                 continue
             action = (
                 binding
@@ -716,7 +748,7 @@ class PatchCompiler:
                 else models.SwitchBinding(on=binding)
             )
             assignment = models.SwitchAssignment(
-                button=key, **action.model_dump(exclude_unset=True)
+                button=switch, **action.model_dump(exclude_unset=True)
             )
             on = self.add(action.on, context + '.on')
             off = (
@@ -732,6 +764,8 @@ class PatchCompiler:
                     subject = resolve_derivation(
                         normalize_patch(definition), self.show.patches, context
                     )
+            if scene and status_text is None:
+                status_text = subject.scene_status
             properties = {
                 'name': getattr(action.on, 'name', None)
                 or subject.name
@@ -838,16 +872,14 @@ class PatchCompiler:
         visual = b''
         status = (
             fixed_text(
-                display_template(
-                    value.scene_status, scene_properties, path + '.scene_status'
-                ),
+                display_template(status_text, scene_properties, path + '.scene_status'),
                 64,
                 self.target,
                 path + '.scene_status',
                 self.errors,
                 unicode=True,
             ).ljust(64, b'\0')
-            if value.scene_status is not None
+            if status_text is not None
             else b''
         )
         if view := binding_view:
@@ -891,6 +923,7 @@ class PatchCompiler:
                 len(records),
                 (4 if navigation else 0)
                 | (8 if status else 0)
+                | (16 if scene else 0)
                 | (
                     1
                     if binding_view is not None
@@ -1491,10 +1524,7 @@ class PatchCompiler:
                     else:
                         resources.add((output, 0, -1))
             for previous, mode, other in ownership:
-                if (
-                    key.rsplit('.bindings.', 1)[:-1]
-                    != previous.rsplit('.bindings.', 1)[:-1]
-                ):
+                if binding_map_path(key) != binding_map_path(previous):
                     continue
                 if key == previous or assignment.mode == mode == 'press':
                     continue
@@ -1743,6 +1773,11 @@ class PatchCompiler:
                     }
                 }
                 if p.bindings is not None and self.nodes[i][0] == 10
+                else {}
+            )
+            | (
+                {'scene': p.scene}
+                if isinstance(p, models.Scene) and self.nodes[i][0] == 10
                 else {}
             )
             | (

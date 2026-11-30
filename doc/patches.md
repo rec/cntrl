@@ -102,9 +102,10 @@ downloading and recompiling preserves the appearance. Set
 
 ## Automatic song styles
 
-To start a song with reusable scenes, run
-`cntrl songs new "First Light.toml" --scenes Verse Chorus Verse`.
-Put each scene's entry actions and button bindings in its named patch.
+Run `cntrl songs new "First Light.toml"` to start with one Scene named `Verse`.
+Use `--scenes Verse Chorus Verse` to specify the steps.
+Assign each Scene's switches to named patches in its `scene` table.
+Use `patches` for actions to run when entering it.
 See [Create a song from scenes](control-bindings.md#create-a-song-from-scenes).
 
 Song libraries also accept `fill_in_styles`, `seed` and `background_color`.
@@ -407,8 +408,8 @@ rejected rather than resolved by field order. Presentation fields such as
 `name`, `display_name`, `tags` and `style` work with implied types.
 
 Inference applies in named patches, patch cycles, sequences, switch assignments
-and song positions. Tables with `parent`, `patch`, `patches`, `operation` or
-`duration` keep their existing meanings. Downloads use the named MIDI types.
+and song positions. Tables with `parent`, `patch`, `patches`, `operation`,
+`duration` or `scene` select their respective patch forms. Downloads use the named MIDI types.
 
 ## Patch types
 
@@ -432,6 +433,7 @@ above.
 | `song-select` | `output`, `song` (0..127) | None |
 | `tune-request`, `timing-clock`, `start`, `continue`, `stop`, `active-sensing`, `system-reset` | `output` | None |
 | Controller action (omit `type`) | `operation` and the fields below | None |
+| Scene (omit `type`) | `scene`, a table mapping switch names to named patches | Entry actions in `patches` |
 | Sequence (omit `type`) | `patches`, a list of patches, including string references | None |
 | Named reference (omit `type`) | A string containing the stable key, or a table with `patch` | `document`, presentation fields in a table |
 

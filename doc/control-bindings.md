@@ -48,12 +48,18 @@ advance one step or double-click F to go back.
 
 ## Create a song from scenes
 
-Run `cntrl songs new "First Light.toml" --scenes Verse Chorus Verse`.
-This creates a song with three steps and two editable scene definitions.
-In each definition, put the entry actions in `patches` and assign buttons in
-`bindings`. An empty action list lets you change controls without sending MIDI.
+Run `cntrl songs new "First Light.toml"` to create a song with one Scene named
+`Verse`. Use `--scenes Verse Chorus Verse` to create three steps with two
+reusable Scene definitions.
+In each definition, use a `scene` table to map switch names to named patches.
+Add `patches` to run actions when entering the Scene.
 The [worked song library](../examples/patch-chooser/scenes.toml) gives Verse
 and Chorus different sounds and different actions for the same button.
+
+The same Scene can appear in `patch_cycles`. Activating it from Patch Chooser
+opens the Scene across all displays. The browser reserves Back, which returns
+to the same cycle and selection. In songs and setlists, navigation controls
+take priority and the parent supplies the song and setlist display areas.
 
 On a three-display controller the middle bands show the scene, song and
 active setlist from left to right. The upper and lower bands hold the switch
@@ -257,15 +263,15 @@ default. `{tempo}` reads the shared clock, rounded to whole BPM, and shows
 [patches.tap]
 name = 'Tap'
 operation = 'tap-tempo'
+scene_status = '{tempo} BPM'
 # The default switch_label for tap-tempo is 'Tempo {tempo}'.
 
-[patches.verse]
-patches = []
-bindings = {a = 'tap'}
-scene_status = '{a.name}: {tempo} BPM'
+[patches.verse.scene]
+a = 'tap'
 ```
 
-`scene_status` appears in the scene's middle band in setlist mode. It can
+`scene_status` appears in the Scene's middle band. A status on the Scene takes
+priority, followed by the first switch's action patch that supplies one. It can
 read the scene's own names or the names of its bindings, using the authored
 input ID as in `{a.name}`. On a single display it shares the scene title line.
 The switch and scene texts read the current values independently. Use

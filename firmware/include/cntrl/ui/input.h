@@ -34,15 +34,16 @@ public:
         if (!application_.setups.open()) application_.song_ui.poll(pressed);
         if (!pressed) application_.controls_locked = false;
         if (auto *visit = services.visit()) { visit->poll(!pressed); consumed = consumed || visit->busy(); }
-        consumed = route_settings(events, pressed, now, consumed || services.actions().midi_reserved()) || consumed;
+        const bool performing = application_.song_navigation_active();
+        const bool browser_scene = application_services_.scene_active() && !performing;
+        consumed = route_settings(events, pressed, now, consumed || browser_scene || services.actions().midi_reserved()) || consumed;
         // The performance switch map samples held inputs as well as edges.
         // Keep a deferred press out of that sample until its edge is routed.
         const uint8_t hidden = settings_swallowed_ ? controls_.settings_mask()
             : settings_edge_ ? uint8_t(1u << settings_button_) : 0;
         application_.held &= ~uint64_t(hidden);
-        const bool performing = application_.song_navigation_active();
         uint8_t assigned_pages = 0;
-        const auto *setup = application_.layout.navigation();
+        const auto *setup = browser_scene ? nullptr : application_.layout.navigation();
         const bool song_gestures = performing && !setup && controls_.back < controls_.count;
         route_chords(services, events, pressed, performing, consumed, assigned_pages, setup);
         route_song_gestures(services.actions(), events, song_gestures && !consumed, assigned_pages);

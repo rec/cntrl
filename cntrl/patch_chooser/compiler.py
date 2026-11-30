@@ -51,7 +51,7 @@ from .compiler_wire import (
     pack_document,
     pack_name,
 )
-from .patch_graph import PatchCompiler
+from .patch_graph import PatchCompiler, binding_map_path
 
 
 def compile_show(
@@ -872,7 +872,7 @@ def warn_fast_switches(
     visited: set[int] = set()
     binding_actions: dict[str, set[int]] = {}
     for path, _, on, off in compiler.binding_assignments:
-        scope, _, _ = path.rpartition('.bindings.')
+        scope = binding_map_path(path)
         binding_actions.setdefault(scope, set()).update(
             n for n in (on, off) if n != 65535
         )

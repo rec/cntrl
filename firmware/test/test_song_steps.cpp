@@ -22,6 +22,8 @@ struct Board : TestPatchHardware, cntrl::Replies, cntrl::ui::ApplicationServices
     unsigned displays = 3;
     unsigned available_memory = TestPatchHardware::memory_capacity();
     bool follow_setup_pages = false;
+    bool browser_scene_test = false;
+    unsigned tempo = 100;
     unsigned memory_capacity() const override { return available_memory; }
     unsigned display_count() const override { return displays; }
     unsigned display_pixels() const override { return displays * 160 * 128; }
@@ -29,6 +31,7 @@ struct Board : TestPatchHardware, cntrl::Replies, cntrl::ui::ApplicationServices
     unsigned switch_capacity() const override { return 5; }
     const char *input_label(unsigned input) const override { static const char *labels[] = {"A", "B", "C", "D", "E", "F"}; return labels[input]; }
     const char *control_label(cntrl::ControlRole role) const override { return input_label(unsigned(role)); }
+    unsigned control_input(cntrl::ControlRole role) const override { return unsigned(role); }
     unsigned display_width() const override { return 160; }
     unsigned display_height() const override { return 128; }
     bool supports(const char *) const override { return true; }
@@ -45,11 +48,14 @@ struct Board : TestPatchHardware, cntrl::Replies, cntrl::ui::ApplicationServices
     void reply(const char *) override {}
     void data(const uint8_t *, unsigned) override { assert(false); }
     uint32_t application_time() const override { return now; }
+    bool tap_clock() override { ++tempo; return true; }
+    unsigned display_tempo() const override { return tempo; }
     void blank_performance() override {}
     bool output_idle() const override { return true; }
     bool song_transfer_busy() const override { return false; }
     bool switch_editor_open() const override { return switches.open(); }
     bool switch_performance_active() const override { return switches.performance(); }
+    bool scene_active() const override { return switches.scene_active(); }
     void open_switch_editor(const cntrl::Document &d, uint64_t held) override { assert(switches.enter(d, uint32_t(held))); }
     bool shift_switch_editor(bool backwards) override { return switches.shift(backwards); }
     bool state(unsigned operation, uint32_t value) override { return app->state(operation, value, *this); }
@@ -82,8 +88,8 @@ struct Actions {
     bool time(unsigned, uint8_t, uint32_t) { return false; }
     bool monitor(unsigned, bool) { return false; }
     bool page_button(unsigned, bool) { return false; }
-    bool has_controller() const { return false; }
-    void controller(unsigned, bool, uint32_t) { assert(false); }
+    bool has_controller() const { return board.browser_scene_test; }
+    void controller(unsigned input, bool down, uint32_t now) { board.app->controller().button(input, down, now); }
     void tap(uint32_t) {}
     bool leave_switches() { return true; }
     bool abandoned() const { return board.switches.abandoned(); }
@@ -172,6 +178,39 @@ int main(int argc, char **argv) {
     auto previous = [&]() { click(); click(); };
     auto hold = [&]() { press(5); wait(8); release(5); };
     auto tap = [&](unsigned button) { press(button); release(button); };
+    if (argc == 4 && !std::strcmp(argv[3], "--browser-scene")) {
+        board.browser_scene_test = true;
+        tap(1);
+        const unsigned selection = primary.selected_patch();
+        assert(selection == 1);
+        tap(2);
+        assert(board.switches.performance());
+        for (const auto &pane : board.panes) assert(pane.scene);
+        assert(!std::strcmp(board.panes[0].lines[1].text, "verse"));
+        assert(!std::strcmp(board.panes[0].lines[2].text, "Tempo 100"));
+        assert(!std::strcmp(board.panes[0].lines[3].text, "100 BPM"));
+        assert(!std::strcmp(board.panes[2].lines[0].text, cntrl::ui::i18n::text(cntrl::ui::i18n::Message::back)));
+        tap(0);
+        assert(!std::strcmp(board.panes[0].lines[2].text, "Tempo 101"));
+        click();
+        assert(!board.switches.open() && board.sent.empty());
+        assert(primary.selected_patch() == selection);
+        tap(2);
+        assert(board.switches.performance());
+        click();
+        assert(!board.switches.open());
+
+        songs.choose("Set"); app.song_ui.perform();
+        next();
+        assert(board.switches.performance());
+        assert(!std::strcmp(board.panes[1].lines[1].text, "Song"));
+        assert(!std::strcmp(board.panes[2].lines[1].text, "Set"));
+        tap(0);
+        assert(!std::strcmp(board.panes[0].lines[2].text, "Tempo 102"));
+        next();
+        assert(songs.boundary() && board.sent.empty());
+        return 0;
+    }
     auto settings = [&]() {
         sample(1u << 2, 20);
         sample((1u << 2) | (1u << 5));

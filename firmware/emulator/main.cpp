@@ -257,6 +257,7 @@ public:
     bool song_transfer_busy() const override { return false; }
     bool switch_editor_open() const override { return switches && switches->open(); }
     bool switch_performance_active() const override { return switches && switches->performance(); }
+    bool scene_active() const override { return switches && switches->scene_active(); }
     uint8_t scene_page_chord(unsigned i) const override { return switches ? switches->page_chord(i) : 0; }
     void refresh_switches() override { if (switches && switches->open()) switches->refresh(); }
     void open_switch_editor(const Document &d,uint64_t held_inputs) override { switches->enter(d,uint32_t(held_inputs)); }

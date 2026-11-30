@@ -17,6 +17,50 @@ from cntrl.patch_chooser import (
 from scripts.native_tests import NativePrograms
 
 
+def test_scene_opens_from_browser_and_plays_in_songs(
+    tmp_path: Path, native_programs: NativePrograms
+) -> None:
+    target = models.Target.model_validate(
+        compiler_inputs.read_document(Path('firmware/test/target.json'))
+    )
+    patches = {
+        'tap': {'operation': 'tap-tempo', 'scene_status': '{tempo} BPM'},
+        'accent': {'controller': 7, 'value': 100},
+        'verse': {'scene': {'a': 'tap', 'f': 'accent'}},
+    }
+    instruments = {'synth': {'output': 'din', 'channel': 1}}
+    library = songs.Library(
+        instruments=instruments,
+        patches=patches,
+        songs=[songs.Song(name='Song', patches=['verse'])],
+        setlists=[songs.Setlist(name='Set', songs=['Song'])],
+    )
+    encoded = songs.encode(library, target)
+    assert songs.decode(encoded).patches['verse']['scene'] == patches['verse']['scene']
+    fixture = tmp_path / 'songs.bin'
+    fixture.write_bytes(encoded)
+    setup = tmp_path / 'setup.bin'
+    compiled = compiler.compile_show(
+        {
+            'instruments': instruments,
+            'patches': patches,
+            'patch_cycles': {'Live': ['accent', 'verse']},
+            'pages': {'Live': {'type': 'patch-chooser'}},
+        },
+        {},
+        [],
+        target,
+    )
+    exported = tomlkit.parse(resolved.export(compiled)).unwrap()
+    assert exported['patches']['verse']['scene'] == patches['verse']['scene']
+    assert compiler.compile_show(exported, {}, [], target) == compiled
+    setup.write_bytes(compiled)
+    runner = native_programs.build('test/test_song_steps.cpp')
+    subprocess.run(
+        [str(runner), str(fixture), str(setup), '--browser-scene'], check=True
+    )
+
+
 def test_song_step_navigation_and_boundaries(
     tmp_path: Path, native_programs: NativePrograms
 ) -> None:

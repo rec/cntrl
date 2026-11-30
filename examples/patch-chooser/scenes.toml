@@ -4,13 +4,13 @@ channel = 1
 
 [patches.verse]
 name = 'Verse'
-program = 1
-bindings = { A = 'soft' }
+patches = [{ program = 1 }]
+scene = { A = 'soft' }
 
 [patches.chorus]
 name = 'Chorus'
-program = 2
-bindings = { A = 'loud' }
+patches = [{ program = 2 }]
+scene = { A = 'loud' }
 
 [patches.soft]
 name = 'Soft'

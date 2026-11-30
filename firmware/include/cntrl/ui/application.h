@@ -21,6 +21,7 @@ struct ApplicationServices {
     virtual bool song_transfer_busy() const = 0;
     virtual bool switch_editor_open() const = 0;
     virtual bool switch_performance_active() const { return false; }
+    virtual bool scene_active() const { return false; }
     virtual uint8_t scene_page_chord(unsigned) const { return 0; }
     virtual void refresh_switches() {}
     virtual void open_switch_editor(const Document &, uint64_t held) = 0;

@@ -76,7 +76,15 @@ def infer_patch_type(value: object) -> object:
         return {'patch': value}
     if not isinstance(value, dict) or any(
         k in value
-        for k in ('type', 'parent', 'patch', 'patches', 'operation', 'duration')
+        for k in (
+            'type',
+            'parent',
+            'patch',
+            'patches',
+            'operation',
+            'duration',
+            'scene',
+        )
     ):
         return value
     if ('bindings' in value or 'midi' in value) and not any(
@@ -583,6 +591,11 @@ class Sequence(Presentation, frozen=True):
     patches: list['Patch']
 
 
+class Scene(Sequence, frozen=True):
+    scene: dict[str, StrictStr]
+    patches: list['Patch'] = Field(default_factory=list)
+
+
 class Reference(Presentation, frozen=True):
     patch: str
     document: str | None = None
@@ -626,6 +639,7 @@ ConcretePatch = (
     Delay
     | Reference
     | Sequence
+    | Scene
     | Annotated[
         Brightness
         | UsbMidiInterface

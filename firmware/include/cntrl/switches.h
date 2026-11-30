@@ -19,6 +19,7 @@ public:
     bool open() const { return open_ || pending_invocation_; }
     void language_changed() { if (open_) render(); }
     bool performance() const { return bool(bindings_); }
+    bool scene_active() const { return open_ && bindings_.scene(); }
     unsigned revision() const { return revision_; }
     ExpressionAssignment expression(unsigned input) const { return resolved_ ? resolved_->expressions[input] : ExpressionAssignment{}; }
     bool binding_context(const Document *document = nullptr, unsigned song = ~0u) {
@@ -264,6 +265,12 @@ public:
         if (!open_ || button >= 32 || (!bindings_ && button >= document_.inputs())) return;
         unsigned bit = 1u << button;
         if (bool(held_ & bit) == down) return;
+        if (bindings_.scene() && !outputs_.song_navigation_active() && button == hardware_.control_input(ControlRole::back)) {
+            held_ = down ? held_ | bit : held_ & ~bit;
+            if (!down) disarmed_ &= ~bit;
+            else if (!(disarmed_ & bit) && !closing_) close();
+            return;
+        }
         if (down) {
             for (unsigned i = 0; i < count_; ++i) {
                 auto &state = states_[i];
@@ -688,7 +695,8 @@ private:
         if (!rendering_) return;
         if (outputs_.song_boundary() || (bindings_ && !outputs_.show_switch_performance())) { dirty_ = false; return; }
         if (bindings_) {
-            if (outputs_.song_navigation_active()) { render_scene(); dirty_ = false; return; }
+            const bool song_active = outputs_.song_navigation_active();
+            if (song_active || bindings_.scene()) { render_scene(song_active); dirty_ = false; return; }
             Pane panes[3];
             if (const uint8_t *view = count_ <= 6 ? bindings_.view() : nullptr) {
                 for (auto &pane : panes) {
@@ -782,14 +790,14 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(switches_render_scene)
 #endif
-    void render_scene() {
+    void render_scene(bool song_active) {
         const unsigned displays = hardware_.display_count();
         const auto *view = bindings_.view();
         auto base = bindings_.style() ? styled_graphics(bindings_.style()) : document_.graphics(1);
         if (!bindings_.style()) outputs_.song_style(base);
         ScenePanel scene, song, setlist;
         std::snprintf(scene.title.text, sizeof(scene.title.text), "%s", bindings_.title());
-        outputs_.scene_panels(scene, song, setlist, document_, bindings_.data - 4);
+        if (song_active) outputs_.scene_panels(scene, song, setlist, document_, bindings_.data - 4);
         char status[64] = {};
         if (const char *text = bindings_.scene_status())
             document_.counter_text(status, sizeof(status), text, hardware_.counters, -1, -1, int(tempo_));
@@ -807,7 +815,7 @@ private:
             auto &middle = pane.lines[1];
             if (!w) {
                 middle = scene.title; pane.bitmap = scene.bitmap;
-                if (displays == 1) {
+                if (displays == 1 && song_active) {
                     pane.split_middle = true; pane.second_bitmap = song.bitmap; pane.lines[3] = song.title;
                     if (*status) {
                         char title[sizeof(middle.text)];
@@ -822,8 +830,8 @@ private:
                     auto &caption = pane.lines[3];
                     std::snprintf(caption.text, sizeof(caption.text), "%s", status);
                 }
-            } else if (w == 1) { middle = song.title; pane.bitmap = song.bitmap; }
-            else if (w == displays - 1) { middle = setlist.title; pane.bitmap = setlist.bitmap; }
+            } else if (song_active && w == 1) { middle = song.title; pane.bitmap = song.bitmap; }
+            else if (song_active && w == displays - 1) { middle = setlist.title; pane.bitmap = setlist.bitmap; }
             for (auto &line : pane.lines) {
                 const auto graphics = line.graphics;
                 line.graphics = base; line.centered = true;
@@ -851,7 +859,9 @@ private:
                 if (input >= hardware_.input_count()) continue;
                 auto &line = pane.lines[row ? 0 : 2];
                 const auto back = hardware_.control_input(ControlRole::back);
-                if (!navigation && input == back) {
+                if (!song_active) {
+                    if (input == back) ui::copy_caption(line, ui::i18n::text(ui::i18n::Message::back));
+                } else if (!navigation && input == back) {
                     ui::copy_caption(line, ui::i18n::text(ui::i18n::Message::next));
                 } else {
                     unsigned masks[4] = {back < 8 ? 1u << back : 0, 0, page_chord(0), page_chord(1)};

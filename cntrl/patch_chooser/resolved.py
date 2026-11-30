@@ -1297,6 +1297,8 @@ def _patch(
             ancestors | {index},
             labels,
         )
+        if data[cursor + 67] & 16:
+            return entry | value
         bindings = page_settings.unpack_expression(
             data,
             cursor + 68,

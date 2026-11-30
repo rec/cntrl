@@ -49,6 +49,17 @@ def test_automatic_title_color_uses_the_pixels_under_the_letters(
     )
 
 
+def test_new_song_starts_with_a_scene_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / 'First Light.toml'
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'songs', 'new', str(path)])
+    cli.main()
+    document = compiler_inputs.read_document(path)
+    assert document['patches'] == {'Verse': {'display_name': 'Verse', 'scene': {}}}
+    assert document['songs'] == [{'name': 'First Light', 'patches': ['Verse']}]
+
+
 def test_new_song_reuses_scene_definitions(
     tmp_path: Path, target: models.Target
 ) -> None:
@@ -57,6 +68,7 @@ def test_new_song_reuses_scene_definitions(
     songs.run(command)
     library = songs.Library.model_validate(compiler_inputs.read_document(path))
     assert list(library.patches) == ['Verse', 'Chorus']
+    assert library.patches['Verse'] == {'display_name': 'Verse', 'scene': {}}
     restored = songs.decode(songs.encode(library, target))
     assert restored.songs[0].patches[0] == restored.songs[0].patches[2]
     with pytest.raises(songs.SongLibraryError, match='exists'):

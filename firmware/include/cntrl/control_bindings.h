@@ -13,6 +13,7 @@ struct ControlBindings {
     const uint8_t *record(unsigned slot) const { return data + 220 + slot * binding_record_size; }
     const uint8_t *view() const { return (data[67] & 3) == 1 ? record(count()) : nullptr; }
     const uint8_t *style() const { return (data[67] & 3) ? record(count()) : nullptr; }
+    bool scene() const { return data && (data[67] & 16); }
     uint8_t page_chord(unsigned direction) const { return data && (data[67] & 4) ? data[u16(data - 2) - 2 + direction] : 0; }
     const char *scene_status() const {
         return data && (data[67] & 8)

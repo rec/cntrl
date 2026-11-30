@@ -188,7 +188,8 @@ includes switches and bit one includes expression assignments. The default is
 2. The low two bits of payload byte 67 select no display metadata (0), the
 three-band binding view (1), or a single 16-byte default style after the switch
 records (2). Bit 3 adds a 64-byte scene status after the display metadata and
-before optional navigation. A switch record value of 65534 at offset 70
+before optional navigation. Bit 4 marks a Scene patch, which uses scene
+presentation even when activated from Patch Chooser. A switch record value of 65534 at offset 70
 identifies an expanded switch label. Compiled labels and scene status represent
 the live tempo with U+F000. State operation 19 registers a tap on the shared clock.
 In binding

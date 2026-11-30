@@ -306,8 +306,10 @@ def encode(
         while pending:
             value = pending.pop()
             if isinstance(value, dict):
-                bindings = value.get('bindings')
-                if isinstance(bindings, dict):
+                for field in ('bindings', 'scene'):
+                    bindings = value.get(field)
+                    if not isinstance(bindings, dict):
+                        continue
                     for key, binding in bindings.items():
                         if key not in target.buttons and key in inputs.labels(target):
                             port, contact = key.rsplit('.', 1)
@@ -1221,8 +1223,7 @@ def run(command: New | Copy | Download) -> None:
         source = tomlkit.dumps(
             {
                 'patches': {
-                    s: {'display_name': s, 'patches': [], 'bindings': {}}
-                    for s in command.scenes
+                    s: {'display_name': s, 'scene': {}} for s in command.scenes
                 },
                 'songs': [{'name': name, 'patches': command.scenes}],
             }
