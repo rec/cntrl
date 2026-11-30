@@ -15,7 +15,7 @@ defines these bytes. The current header is exactly 20 bytes.
 | Offset | Size | Meaning |
 | --- | --- | --- |
 | 0 | 4 | ASCII `CNBF` |
-| 4 | 2 | Format identifier, currently `0x802d` |
+| 4 | 2 | Format identifier, currently `0x802e` |
 | 6 | 2 | Artifact kind |
 | 8 | 2 | Header length, currently 20 |
 | 10 | 2 | Reserved flags, zero |

@@ -57,11 +57,3 @@ The target pauses ordinary bridging while Panic owns the ports, then restores
 the setup's bridge setting when sending finishes or the page is left. Messages go directly to bounded transmitter
 buffers rather than building up a software backlog after release. Bytes already
 accepted by a transmitter finish transmitting.
-
-## Verification
-
-Native tests cover the quiet/held/released page layout, full controller and Note Off sequences on all
-outputs/channels, repetition, tap/hold/release, brightness restoration, retry,
-disconnection, cancellation, re-entry, playback cancellation and a quick tap
-waiting for MIDI cleanup. Physical message capture and visible
-hold feedback require pedal verification.

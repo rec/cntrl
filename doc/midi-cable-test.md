@@ -44,12 +44,3 @@ C stops testing and F leaves the page. Test messages go directly to bounded
 physical output buffers, so no test backlog survives stopping. Bytes already
 handed to the UART finish transmitting. Stopping restores the setup's bridge
 setting. Leaving performance mode also stops the test.
-
-## Verification
-
-Portable native tests cover Off on entry, channel/controller/output selection,
-straight and crossed routing, independent input source colors, expiry, unrelated
-messages, running status, failed sends,
-re-entry and timestamp wraparound. Firmware builds must succeed with the tester
-included and excluded. Physical loopback and display behavior require separate
-pedal verification.

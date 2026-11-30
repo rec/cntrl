@@ -12,7 +12,7 @@ controls are hold F to browse utility pages forward, or click F and hold the
 second press to browse backward.
 Page and region names contain 1 to 31 printable ASCII characters.
 
-The default utility pages for testing are Status, MIDI Cable Test, Panic,
+The default utility pages are Status, MIDI Cable Test, Panic,
 MIDI Monitor, MIDI Looper, Arpeggiator, Time, Language, Setups,
 Songs and setlists, Switches, Settings, Calibration, Pong, Doom, and Memon,
 in that order as supported by the target.
@@ -309,11 +309,10 @@ by `[displays.NAME]` through `view = 'NAME'`.
 
 ## Compiled format
 
-Setup format 39 uses `CPAG` version 2, containing target display IDs, named
-page records with minimums, ordered region cycles, allocation direction and
-initial focus. In existing authored setups, rename `[windows.NAME]` to
+Editable exports preserve the compiled region layout. When updating old
+authored setups, rename `[windows.NAME]` to
 `[displays.NAME]`, `give_up_windows` to `give_up_displays`, and `min_windows` to
-`min_displays`. Editable export preserves the compiled region layout.
+`min_displays`.
 
 Upgrading an older layout with one Patch Chooser and multiple displays keeps
 Patch Chooser on the left and its original tool cycle on the right. The tools

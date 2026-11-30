@@ -562,52 +562,16 @@ references still resolve their source setup at playback time.
 
 ## Setup bundles and RAM2
 
-`compile` and `setup copy` collect every requested setup and all transitive
-companions into one bundle, sorted by case-insensitive logical name. Authoring
-and UI retain the original names; executable cross-setup references use uint16
-indices. `setup copy` preserves unrelated pedal setups, relinks the combined
-bundle, and rejects unreconciled pedal edits in replaced setups. Use
-`--overwrite` when replacing existing names. Verified copies establish the
-project-local baseline for [source synchronization](setup-sync.md). Backup
-restore also merges saved setups with the current collection and relinks indices.
+`compile` and `setup copy` collect companion setups into one bundle.
+`setup copy` preserves unrelated pedal setups. Use `--overwrite` to replace
+existing names and [sync pedal edits](setup-sync.md) before replacing a setup
+with unreconciled changes.
 
-The build reports each setup's compiled RAM size and `total_setup_ram`.
-Each app and page declares `ram2_bytes`, defaulting to zero. The planner reserves
-the largest combined app/page total for any one active setup, plus name/table/cache
-metadata and a **288 KiB estimate** for cntrl's fixed and temporary RAM2 use.
-That estimate includes document editing buffers, font and other runtime storage;
-it is not a measured high-water value.
-
-`total_free_ram2() = 524288 - memory_margin - total_ram2_needs()`.
-The build option `--memory-margin` defaults to **16192 bytes** and accepts byte
-quantities. Setup payloads are excluded from `total_ram2_needs()`.
-
-If `total_setup_ram` fits, the bundle's count, offsets and setup bytes are loaded
-into one resident `static_setups` slab with validated document views. Otherwise,
-the same indices address a bounded LRU cache. Its initial contents use an exact
-subset-sum calculation to maximize occupied bytes, rather than a largest-first
-heuristic. A setup larger than the cache is a build error. If all possible
-eviction candidates are pinned, a new acquisition fails without invalidating
-the running patches.
-
-On-pedal saves and per-setup history remain available. Saves build an inactive
-bundle copy; the previous copy remains bootable until validation and completion.
-History stores the name ordering so restoring an older setup translates its
-indices into the current table. Deletes retain an empty index slot until the
-next host rebuild. Captured song sources with runtime references carry a table
-signature: rebuild/copy them again if the table's names change. A stale capture
-fails before sending MIDI rather than addressing a different setup by accident.
-Live song selections continue resolving their authored setup names at activation.
-Saved pedal and host edits are reconciled explicitly with `cntrl setup sync`;
-review and apply are separate from upload. Use the matching compiler and firmware
-when deploying compiled setups.
-
-Song libraries have optional `instruments`, `definitions`, `patches`, `fonts` and
-`tags` context using the same authoring models. Each song's `patches` list
-contains Patch strings or tables. Songs have unique names; setlists contain song
-names, and playback tracks entry and patch indices. A nonempty library is compiled
-with `--target`; companion setups and font assets follow the existing copy/download workflow. Inline captures
-retain their compiled source; live references retain their stable document/key.
+The build reports estimated setup memory. When the bundle fits, the pedal
+keeps it resident. Otherwise it caches setups on demand while retaining
+active ones. A setup that exceeds the cache budget fails at build time.
+After changing the bundle's setup names, rebuild captured song sources
+that refer to companion setups. Live song references resolve by setup name.
 
 ## Completion, failure and stock return
 
@@ -627,35 +591,10 @@ Remaining children finish before a song advances once to its next position.
 Power loss after consumption can leave an operation unexecuted or its result
 unknown, rather than risk sending it twice.
 
-## Required authoring and format changes
-
-Song records use the CSG8 journal and CSP9 core. Setup
-display graphics and page references use physical left-to-right order:
-next (0), sent (1), undo (2). Recompile and
-upload matching setup and song documents together before using this firmware.
-Existing binary documents are rejected; no migration or dual execution path is
-provided. Keep backups before replacing existing device data.
-Exports of previously edited programs and banks preserve the current MIDI
-values and displayed labels while canonicalizing their source metadata.
-
-- Move the old browser-list dictionary from `patches` to `patch_cycles`.
-  `patches` now holds reusable named Patch tables.
-- Rename `groups` to `patch_cycles`, `group.name` to `patch_cycle.name`, and
-  `categories` membership and style definitions to `tags`. Program catalogues
-  use the same `tags` membership field as patches.
-- Use `operation` for controller actions, `patch` for references, `patches` for
-  sequences and `type` for MIDI messages.
-  Replace delimiter shorthand with explicit program fields.
-- Replace `function = 'stock-firmware'` or `type = 'stock-firmware'` with `operation = 'stock-firmware'`.
-- Replace `actions` with `switches`, and each old command with its complete Patch
-  table. References use stable keys rather than display names. Use `pages.switches`
-  and `switch.*` display fields for switch presentation.
-- Replace song instrument/program references with `document` and `patch`. Inline program
-  selections use the song library's instrument context.
-
-Automated tests and target builds qualify encoding, scheduling, source lifetimes
-and continuation logic. Physical MIDI reception, switch timing and stock-return
-behavior for this format still require separate hardware qualification.
+Use the matching compiler and firmware when deploying setups and songs.
+Keep a backup and use the supported
+[format conversion and recovery commands](binary-format.md#offline-conversion-and-backups)
+when moving older compiled data.
 
 ## Delays between patch operations
 

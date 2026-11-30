@@ -131,7 +131,7 @@ uv run ty check cntrl test
 
 `pytest-xdist` is included in the development dependencies. Four-worker runs use
 `loadscope` to keep each module's or class's tests together. For serial execution,
-use `uv run pytest -n 0`. Qualification commands and measured timings are recorded
+use `uv run pytest -n 0`. Test and profiling commands are documented
 in [native-test-profiling.md](doc/native-test-profiling.md#parallel-test-execution).
 
 Routine interrupted-write tests cover headers, commit markers and representative

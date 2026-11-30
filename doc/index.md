@@ -1,13 +1,9 @@
-# cntrl
+# CNTRL documentation
 
-Hardware-independent descriptions of MIDI controllers
-
-See the [user glossary](glossary.md) for pedal, setlist, MIDI, and setup terms.
-
-Start a setup with `cntrl` or `cntrl setup create`. See the
-[setup and instrument guide](instrument-definitions.md) for the wizard and
-instructions an agent can use to fill in instrument definitions.
-
-See [UI languages](languages.md) to install French and switch language on the pedal.
-
-The API Reference is generated from the Python source code.
+- [How CNTRL works](README.md) and the [user glossary](glossary.md)
+- [Create a setup and define instruments](instrument-definitions.md)
+- [Patches and songs](patches.md), [switch bindings](control-bindings.md), and [pedal pages](pages.md)
+- [MC6 Pro firmware installation](../cntrl/maker/morningstar/mc/firmware-distribution.md)
+- [Back up and reconcile setup edits](setup-sync.md)
+- [Desktop emulator](emulator.md) and [UI languages](languages.md)
+- [Host development](cross-platform.md) and [porting](porting.md)
