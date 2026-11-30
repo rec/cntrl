@@ -12,6 +12,7 @@
   intentional backups. [Sync snapshots](../cntrl/patch_chooser/setup_sync.py)
 - **Scrolling fringe.** Reproduce the leftward artifact on current firmware.
   [Investigation](scrolling-bug.md)
-- **Language-pack lifetime.** Verify that pending draws cannot borrow a released
-  pack across language changes. Use a sanitizer check on the host and verify
-  display DMA on the pedal. [Language activation](../firmware/include/cntrl/ui/languages.h)
+- **Language switch during a physical display transfer.** Verify the on-pedal
+  redraw and DMA timing. The host sanitizer test covers switching during an
+  unfinished redraw and with rendered pixels still queued.
+  [Native language test](../test/test_languages.py)

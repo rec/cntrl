@@ -5,6 +5,8 @@ import subprocess
 from pathlib import Path
 from zlib import crc32
 
+from cntrl.fonts import assets
+from cntrl.localization import catalogue
 from scripts import native_tests
 
 
@@ -34,6 +36,13 @@ def test_language_switch_preserves_the_old_ui_until_assets_are_ready(
     struct.pack_into('<I', legacy, 12, crc32(legacy))
     legacy_path = tmp_path / 'legacy-fr.bin'
     legacy_path.write_bytes(legacy)
+    fonts = root / 'cntrl/maker/morningstar/mc/distribution/fonts'
+    entry, index, pixels = assets.entries((fonts / 'Arimo.cfont').read_bytes())[8]
+    font = assets.HEADER.pack(b'CFN2', 1) + assets.ENTRY.pack(*entry) + index + pixels
+    font_path = tmp_path / 'ui.cfont'
+    font_path.write_bytes(font)
+    localized_path = tmp_path / 'localized-fr.bin'
+    localized_path.write_bytes(catalogue.compile_catalogue('fr', font))
     subprocess.run(
         [
             str(executable),
@@ -42,6 +51,8 @@ def test_language_switch_preserves_the_old_ui_until_assets_are_ready(
             str(packs / 'en.bin'),
             str(root / 'cntrl/fonts/bitmap_samples/TamzenBold7x13.cfont'),
             str(legacy_path),
+            str(font_path),
+            str(localized_path),
         ],
         check=True,
     )
