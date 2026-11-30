@@ -5,9 +5,8 @@
   retention or streaming policy. [Replay recording](../doc/emulator.md#deterministic-replay)
 - **Keyboard overflow.** Verify the on-pedal warning with a USB keyboard under
   concurrent SD and display load. A native regression covers the warning.
-- **Release licensing and vendor image retention.** Establish a first-party
-  license and resolve the stock cache retention policy before publishing.
-  [Package metadata](../pyproject.toml) · [Firmware release](firmware-distribution.md)
+- **Vendor firmware retention.** Resolve retention of the stock cache and
+  locally composed firmware before publishing. [Firmware release](firmware-distribution.md)
 - **Setup snapshot growth.** Measure project disk use during show operation
   before setting retention rules that protect baselines, pending recovery and
   intentional backups. [Sync snapshots](../cntrl/patch_chooser/setup_sync.py)

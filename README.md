@@ -174,3 +174,10 @@ something horrible at the last minute.
 
 (How is that even possible? It turns out that the pedal has a 32 gig SD card in it, most
 of which is empty. It's a really nice piece of gear.)
+
+## License
+
+CNTRL's own code and documentation use the [MIT License](LICENSE), except
+where a file or component states its own terms. The optional
+[Doom adapter](cntrl/maker/morningstar/mc/doom/README.md) and bundled
+third-party assets retain their respective licenses.
