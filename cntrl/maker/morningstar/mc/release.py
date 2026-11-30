@@ -159,7 +159,9 @@ def stock_image() -> Path:
     )
 
 
-def prepare(resources: Path, output: Path) -> distribution.Manifest:
+def prepare(
+    resources: Path, output: Path, *, image_path: Path | None = None
+) -> distribution.Manifest:
     """Compose a package's exact pairing without any build tools or device access."""
     manifest = distribution.read_manifest(resources)
     if manifest.controller != 'mc6-pro' or manifest.stock != STOCK:
@@ -231,12 +233,13 @@ def prepare(resources: Path, output: Path) -> distribution.Manifest:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(distribution.resource(resources, name), destination)
     shutil.copyfile(resources / 'manifest.toml', output / 'manifest.toml')
-    image_path = output / 'firmware.hex'
-    image_path.write_text(encode_hex(combined, 0x60000000, 0x60001000))
-    firmware_upload.validate_firmware(read_hex(image_path))
-    (output / 'build.toml').write_text(
-        tomlkit.dumps({'image': 'firmware.hex', 'target': manifest.target})
-    )
+    destination = image_path if image_path is not None else output / 'firmware.hex'
+    destination.write_text(encode_hex(combined, 0x60000000, 0x60001000))
+    firmware_upload.validate_firmware(read_hex(destination))
+    if image_path is None:
+        (output / 'build.toml').write_text(
+            tomlkit.dumps({'image': 'firmware.hex', 'target': manifest.target})
+        )
     return manifest
 
 

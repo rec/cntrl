@@ -88,7 +88,9 @@ Add `--legacy-usb` only for the earlier cntrl USB transport.
 
 Every installation uses a fresh `.cntrl-install/<id>/` directory by default.
 `--output PATH` selects another new directory. Keep its `installation.toml`,
-image, `before/` and `restore/` trees for recovery. If retries are exhausted,
+`before/` and `restore/` trees for recovery. CNTRL creates the combined image
+once in a private temporary directory, reuses it for retries, and removes it
+at the end of the run. If retries are exhausted,
 the update reports failure and keeps the backup. Stock rollback applies only
 to first installs. The installation record identifies the source commit,
 stock, component and image hashes, and the uploader.
@@ -98,7 +100,8 @@ If the firmware cannot provide a fresh backup after a failed update, pass
 verified backup. Use the directory from the failed update and the same
 pedal. CNTRL enters HalfKay on the selected unit before attempting recovery.
 
-To populate the cache and inspect an image without opening any device:
+To populate the stock cache and validate a combined image without opening any
+device, use the following command. It retains the installation record and hashes.
 
 ```sh
 cntrl flash --controller mc6-pro --prepare-only

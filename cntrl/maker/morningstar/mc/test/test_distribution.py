@@ -1,10 +1,12 @@
 """First-install gates and device-free preparation of packaged firmware."""
 
+import hashlib
 from pathlib import Path
 from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
+import tomlkit
 
 from cntrl.firmware import distribution
 from cntrl.maker.morningstar.mc import firmware_upload, flash_target, release
@@ -23,7 +25,7 @@ def test_concurrent_flash_stops_before_preparation_and_failure_releases_lock(
     first = flash_target.Flash(directory=tmp_path / 'first', serial='123')
     second = flash_target.Flash(directory=tmp_path / 'second', serial='456')
 
-    def prepare(resources: Path, directory: Path) -> None:
+    def prepare(resources: Path, directory: Path, *, image_path: Path) -> None:
         if directory == first.directory:
             with pytest.raises(flash_target.FlashError, match='flash is in progress'):
                 flash_target.run(second)
@@ -101,6 +103,9 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
     editor_backup.write_bytes(b'editor backup')
     stock = tmp_path / release.STOCK.filename
     uploads: list[firmware_upload.Upload] = []
+    prepared_images: list[Path] = []
+    image_bytes = b'combined firmware'
+    image_sha256 = hashlib.sha256(image_bytes).hexdigest()
     manifest = Mock(
         controller='mc6-pro',
         source_commit='123abcd' + '0' * 33,
@@ -109,17 +114,18 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
         files={},
     )
 
-    def prepare(resources: Path, directory: Path) -> distribution.Manifest:
+    def prepare(
+        resources: Path, directory: Path, *, image_path: Path
+    ) -> distribution.Manifest:
         directory.mkdir()
+        image_path.write_bytes(image_bytes)
+        prepared_images.append(image_path)
         return manifest
 
     target_file = Path(release.__file__).with_name('patch-chooser-target.json')
     monkeypatch.setattr(release, 'prepare', prepare)
     stock_image = Mock(return_value=stock)
     monkeypatch.setattr(release, 'stock_image', stock_image)
-    monkeypatch.setattr(
-        flash_target, 'read_hex', Mock(return_value=Mock(sha256='a' * 64))
-    )
     monkeypatch.setattr(
         flash_target.data_files,
         'load_target',
@@ -149,6 +155,9 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
         request: firmware_upload.Upload,
     ) -> firmware_upload.UploadResult:
         assert request.serial == '12345'
+        if request.image != stock:
+            assert request.image.read_bytes() == image_bytes
+            assert request.sha256 == image_sha256
         uploads.append(request)
         if recovery_status == 'missing-board' and len(uploads) == 1:
             return firmware_upload.UploadResult(returncode=1, output='Missing HalfKay')
@@ -255,9 +264,18 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
     updater_path.assert_called_once_with(provision_missing=True)
     attempts = success_at or 6
     stock_attempts = (stock_at or 5) if first_install and not success_at else 0
+    assert len(prepared_images) == 1
+    image_path = prepared_images[0]
     assert [u.image for u in uploads] == (
-        [destination / 'firmware.hex'] * attempts + [stock] * stock_attempts
+        [image_path] * attempts + [stock] * stock_attempts
     )
+    assert not image_path.is_relative_to(destination)
+    assert not image_path.parent.exists()
+    assert not (destination / 'firmware.hex').exists()
+    receipt = tomlkit.parse((destination / 'installation.toml').read_text())
+    assert receipt['image_sha256'] == image_sha256
+    if not first_install:
+        assert Path(receipt['backup']) == (previous or destination) / 'before'
     assert [u.sha256 for u in uploads[attempts:]] == [
         release.STOCK.sha256
     ] * stock_attempts

@@ -10,13 +10,13 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from importlib.metadata import version
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import tomlkit
 import tyro
 from pydantic import BaseModel, Field
 
 from ....file_lock import WriterLockError, WriterLockHeld, writer_lock
-from ....firmware.intel_hex import read_hex
 from ....patch_chooser import (
     backups,
     data_files,
@@ -54,8 +54,11 @@ def run(
     connection_factory: Callable[[Path], transport.SerialConnection] | None = None,
 ) -> None:
     try:
-        with writer_lock(FLASH_LOCK_DIRECTORY, operation='CNTRL flash'):
-            _run_locked(command, connection_factory)
+        with (
+            writer_lock(FLASH_LOCK_DIRECTORY, operation='CNTRL flash'),
+            TemporaryDirectory(prefix='cntrl-flash-') as temporary,
+        ):
+            _run_locked(command, connection_factory, Path(temporary) / 'firmware.hex')
     except (WriterLockError, WriterLockHeld) as error:
         raise FlashError(str(error)) from error
 
@@ -63,6 +66,7 @@ def run(
 def _run_locked(
     command: Flash,
     connection_factory: Callable[[Path], transport.SerialConnection] | None,
+    source: Path,
 ) -> None:
     if connection_factory is not None and (command.first_install or command.legacy_usb):
         raise ValueError('recorded connections require an existing cntrl installation')
@@ -109,10 +113,12 @@ def _run_locked(
     elif command.stock_version is not None or command.editor_backup is not None:
         raise ValueError('--stock-version and --editor-backup require --first-install')
     manifest = release.prepare(
-        command.resources or Path(__file__).with_name('distribution'), directory
+        command.resources or Path(__file__).with_name('distribution'),
+        directory,
+        image_path=source,
     )
-    source = directory / 'firmware.hex'
-    image = read_hex(source)
+    with source.open('rb') as image:
+        image_sha256 = hashlib.file_digest(image, 'sha256').hexdigest()
     record: dict[str, object] = {
         'controller': manifest.controller,
         'package_version': version('cntrl'),
@@ -120,12 +126,15 @@ def _run_locked(
         'stock_filename': manifest.stock.filename,
         'stock_sha256': manifest.stock.sha256,
         'components': manifest.files,
-        'image_sha256': image.sha256,
+        'image_sha256': image_sha256,
         'first_install': command.first_install,
         'result': 'prepared',
     }
     write_record(directory / 'installation.toml', record)
-    print(f'Prepared firmware source {manifest.source_commit}: {source}', flush=True)
+    print(
+        f'Prepared firmware source {manifest.source_commit}, SHA-256 {image_sha256}',
+        flush=True,
+    )
     if command.prepare_only:
         return
     errors: list[str] = []
@@ -254,7 +263,7 @@ def _run_locked(
         result, port, verify_after_restore = _install_with_recovery(
             firmware_upload.Upload(
                 image=source,
-                sha256=image.sha256,
+                sha256=image_sha256,
                 serial=serial,
                 first_install=command.first_install,
             ),

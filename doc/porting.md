@@ -25,7 +25,8 @@ through the adapter's `distribution/manifest.toml`, then executes its flash entr
 with the selected interpreter. The adapter composes locally, owns backup,
 bootloader entry, upload and post-upload verification, and never builds on this
 path. `--output` selects a new durable installation directory; `--prepare-only`
-validates and composes without opening a device. Maintainers can supply
+validates and composes without opening a device. The MC6 Pro installer retains
+the image hash and uses a temporary combined image. Maintainers can supply
 `--resources build/device/distribution` to use their component export through
 the same path. `--legacy-usb` explicitly selects the earlier cntrl transport.
 The common manifest/cache implementation is `cntrl/firmware/distribution.py`.
