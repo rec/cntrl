@@ -59,7 +59,7 @@ public:
         std::string text = "bits = 12\nsettle_ms = " + std::to_string(settle_ms) + "\n\n";
         for (unsigned i = 0; i < entries_.size(); ++i) {
             const auto &entry = entries_[i];
-            const auto calibration = captures && (*captures)[i].toe_ready ? (*captures)[i].value() : entry.calibration;
+            const auto calibration = captures && (*captures)[i].ready() ? (*captures)[i].value() : entry.calibration;
             const auto &encoded = label && i == renamed ? name : entry.name;
             if (!calibration.valid() && encoded.empty()) continue;
             text += "[configurable-" + std::to_string(i + 1) + "]\n";
@@ -94,7 +94,7 @@ public:
         if (existing) filesystem_.remove(previous);
         if (captures)
             for (unsigned i = 0; i < entries_.size(); ++i)
-                if ((*captures)[i].toe_ready) entries_[i].calibration = (*captures)[i].value();
+                if ((*captures)[i].ready()) entries_[i].calibration = (*captures)[i].value();
         if (label) {
             entries_[renamed].name.swap(name);
             entries_[renamed].label.swap(decoded);
@@ -115,7 +115,8 @@ private:
     static constexpr unsigned maximum = 4096;
     files::FileSystem &filesystem_;
     std::vector<Entry> entries_;
-    unsigned settle_ms_ = 2000;
+    static constexpr unsigned default_settle_ms = 1000;
+    unsigned settle_ms_ = default_settle_ms;
 
     static std::string_view trim(std::string_view text) {
         const auto first = text.find_first_not_of(" \t\r");
@@ -131,7 +132,7 @@ private:
 
     static bool parse(std::string_view text, std::vector<Entry> &entries, unsigned &settle_ms) {
         Entry *entry = nullptr;
-        unsigned bits = 10, delay = 2000;
+        unsigned bits = 10, delay = default_settle_ms;
         bool have_bits = false, have_delay = false;
         while (!text.empty()) {
             const auto end = text.find('\n');

@@ -16,42 +16,39 @@ struct ExpressionCalibration {
 };
 
 struct CalibrationCapture {
-    int heel = -1, toe = -1;
-    bool heel_ready = false, toe_ready = false;
+    void baseline(int raw) { reference_ = raw; }
 
-    void sample(int raw, uint32_t now, uint32_t settle_ms) {
-        if (raw < 0) return;
-        if (start_ < 0) { start_ = heel = raw; return; }
-        if (!direction_) {
-            heel = raw;
-            if (std::abs(raw - start_) < movement) return;
-            direction_ = raw > start_ ? 1 : -1;
-        }
-        const auto farther_heel = direction_ * (raw - heel);
-        if (farther_heel > 0) heel = raw;
-        if (!heel_ready) {
-            if (direction_ * (heel - raw) < movement) return;
-            heel_ready = true;
-            toe = quiet_position_ = raw;
+    // Return true while this jack owns the capture.
+    bool sample(int raw, uint32_t now, uint32_t settle_ms) {
+        if (reference_ < 0) { baseline(raw); return false; }
+        if (std::abs(raw - reference_) >= movement) {
+            if (low_ < 0) low_ = high_ = reference_;
+            moving_ = true;
+            reference_ = raw;
             changed_ = now;
         }
-        if (direction_ * (toe - raw) > 0) toe = raw;
-        if (std::abs(raw - quiet_position_) >= movement) {
-            quiet_position_ = raw;
-            changed_ = now;
+        if (moving_) {
+            low_ = std::min(low_, raw);
+            high_ = std::max(high_, raw);
+            if (uint32_t(now - changed_) >= settle_ms) {
+                toe_high_ = high_ - raw <= raw - low_;
+                moving_ = false;
+            }
         }
-        if (value().valid() && (direction_ * (raw - toe) >= movement || uint32_t(now - changed_) >= settle_ms))
-            toe_ready = true;
+        return moving_;
     }
 
+    bool ready() const { return !moving_ && high_ - low_ >= int(ExpressionCalibration::minimum_travel); }
     ExpressionCalibration value() const {
-        return heel >= 0 && toe >= 0 ? ExpressionCalibration{uint16_t(heel), uint16_t(toe)} : ExpressionCalibration{};
+        if (!ready()) return {};
+        return {uint16_t(toe_high_ ? low_ : high_), uint16_t(toe_high_ ? high_ : low_)};
     }
 
 private:
     static constexpr int movement = 16;
-    int start_ = -1, direction_ = 0, quiet_position_ = -1;
+    int reference_ = -1, low_ = -1, high_ = -1;
     uint32_t changed_ = 0;
+    bool moving_ = false, toe_high_ = false;
 };
 
 enum class ExpressionCurve : uint8_t { linear, slow, fast };

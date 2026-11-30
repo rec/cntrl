@@ -260,8 +260,9 @@ public:
             if (!enabled(jack)) continue;
             const auto saved = pedals.calibration(jack);
             const auto &capture = pedals.capture(jack);
-            const int heel = active && capture.heel >= 0 ? capture.heel : saved.valid() ? int(saved.heel) : -1;
-            const int toe = active && capture.toe >= 0 ? capture.toe : saved.valid() ? int(saved.toe) : -1;
+            const auto calibration = active && capture.ready() ? capture.value() : saved;
+            const int heel = calibration.valid() ? int(calibration.heel) : -1;
+            const int toe = calibration.valid() ? int(calibration.toe) : -1;
             char text[16];
             const auto percent = [&](int value) {
                 if (value < 0) { std::strcpy(text, "--.-"); return; }
@@ -275,8 +276,7 @@ public:
             line(pane, index + 1, text, y, vertical(17), localized_face, false, "100.00%", split, 2 * split, 12, true);
             line(pane, index + 2, pedals.name(jack), y, vertical(17), localized_face, false, nullptr, 2 * split, viewport_.width, 12);
             if (active) {
-                pane.lines[index].graphics.foreground = capture.heel_ready ? green : red;
-                pane.lines[index + 1].graphics.foreground = capture.toe_ready ? green : red;
+                pane.lines[index].graphics.foreground = pane.lines[index + 1].graphics.foreground = capture.ready() ? green : red;
             }
             ++row;
         }

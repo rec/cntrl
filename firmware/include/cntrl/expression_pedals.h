@@ -54,6 +54,7 @@ public:
     bool calibrate() {
         if (!calibrating_) {
             std::fill(captures_.begin(), captures_.end(), CalibrationCapture{});
+            capture_jack_ = no_capture;
             calibrating_ = true;
             return true;
         }
@@ -72,6 +73,7 @@ public:
             if (!enabled(i)) {
                 inputs_[i].reset();
                 delivered_[i] = {-1, -1};
+                if (calibrating_ && !capture_paused_) capture_sample(i, -1, now);
                 continue;
             }
             if (phase_ == 0) { sample(i, phase_); continue; }
@@ -80,8 +82,8 @@ public:
             inputs_[i].sample(low_[i], high, calibrations_.calibration(i));
             if (inputs_[i].position() < 0) delivered_[i] = {-1, -1};
             if (calibrating_) {
-                if (!capture_paused_ && inputs_[i].reading() >= 0)
-                    captures_[i].sample((low_[i] + high + 1) / 2, now, calibrations_.settle_ms());
+                if (!capture_paused_)
+                    capture_sample(i, inputs_[i].reading() >= 0 ? (low_[i] + high + 1) / 2 : -1, now);
                 continue;
             }
             const auto &a = assignments_[i];
@@ -103,7 +105,7 @@ public:
     bool calibrating() const { return calibrating_; }
     void pause_capture(bool paused) { capture_paused_ = paused; }
     bool captured() const {
-        return calibrating_ && std::any_of(captures_.begin(), captures_.end(), [](const auto &capture) { return capture.toe_ready; });
+        return calibrating_ && std::any_of(captures_.begin(), captures_.end(), [](const auto &capture) { return capture.ready(); });
     }
     const CalibrationCapture &capture(unsigned jack) const { return captures_[jack]; }
     ExpressionCalibration calibration(unsigned jack) const { return calibrations_.calibration(jack); }
@@ -114,6 +116,22 @@ public:
     }
 
 private:
+    void capture_sample(unsigned jack, int raw, uint32_t now) {
+        auto &capture = captures_[jack];
+        const unsigned settle_ms = calibrations_.settle_ms();
+        if (raw < 0 && capture_jack_ == jack) {
+            if (uint32_t(now - capture_sampled_) >= settle_ms) {
+                capture = {};
+                capture_jack_ = no_capture;
+            }
+        } else if (raw < 0 || (capture_jack_ != no_capture && capture_jack_ != jack)) {
+            capture.baseline(raw);
+        } else {
+            capture_jack_ = capture.sample(raw, now, settle_ms) ? jack : no_capture;
+            capture_sampled_ = now;
+        }
+    }
+
     struct LegacyRecord {
         uint32_t generation = 0;
         cntrl::ExpressionCalibration cal{};
@@ -133,6 +151,9 @@ private:
     files::FileSystem &filesystem_;
     CalibrationFile calibrations_;
     std::vector<CalibrationCapture> captures_;
+    static constexpr unsigned no_capture = unsigned(-1);
+    unsigned capture_jack_ = no_capture;
+    uint32_t capture_sampled_ = 0;
     bool calibration_ready_ = false;
     bool calibrating_ = false, capture_paused_ = false;
     uint32_t rest_ms_, bias_ms_;

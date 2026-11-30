@@ -65,26 +65,27 @@ int main() {
     }
 
     for (int polarity : {-1, 1}) {
-        CalibrationCapture capture;
         const auto raw = [&](int value) { return polarity > 0 ? value : 4095 - value; };
-        capture.sample(raw(1000), 0, 2000);
-        capture.sample(raw(500), 100, 2000);
-        assert(capture.heel == raw(500) && !capture.heel_ready);
-        capture.sample(raw(800), 200, 2000);
-        assert(capture.heel_ready && !capture.toe_ready);
-        capture.sample(raw(3500), 500, 2000);
-        capture.sample(raw(3502), 2499, 2000);
-        assert(!capture.toe_ready);
-        capture.sample(raw(3501), 2500, 2000);
-        assert(capture.toe_ready);
-        capture.sample(raw(400), 2600, 2000);
-        capture.sample(raw(3900), 2800, 2000);
-        assert(capture.value().heel == raw(400) && capture.value().toe == raw(3900));
+        for (int starting_position : {500, 1500}) {
+            CalibrationCapture capture;
+            capture.sample(raw(starting_position), 0, 1000);
+            capture.sample(raw(500), 100, 1000);
+            capture.sample(raw(3500), 200, 1000);
+            capture.sample(raw(3498), 1199, 1000);
+            assert(!capture.ready());
+            capture.sample(raw(3499), 1200, 1000);
+            assert(capture.ready());
+            assert(capture.value().heel == raw(500) && capture.value().toe == raw(3500));
+        }
     }
-    CalibrationCapture reverse;
-    reverse.sample(1500, 0, 2000);
-    reverse.sample(500, 100, 2000);
-    reverse.sample(3600, 200, 2000);
-    reverse.sample(3500, 300, 2000);
-    assert(reverse.toe_ready && reverse.toe == 3600);
+    CalibrationCapture paused;
+    paused.sample(1500, 0, 1000);
+    paused.sample(500, 100, 1000);
+    paused.sample(500, 1100, 1000);
+    paused.sample(3600, 1200, 1000);
+    paused.sample(3584, 1300, 1000); // Reversal restarts the timer.
+    paused.sample(3600, 2299, 1000);
+    assert(!paused.ready());
+    paused.sample(3600, 3299, 1000);
+    assert(paused.ready() && paused.value().heel == 500 && paused.value().toe == 3600);
 }

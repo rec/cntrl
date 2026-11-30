@@ -33,10 +33,11 @@ page catalogue, include it in the utility region:
 type = 'calibrate'
 ```
 
-Press C to start calibration. Move each pedal toward heel first, then reverse
-toward toe. The pedals can be moved in any order. Heel turns green after
-reversal. Toe turns green after reversing again or settling for two seconds.
-The widest range remains selected across repeated sweeps. Press C again to save
+Press C to start calibration. Move one pedal at a time. Start at heel or move
+there first, then sweep to toe and hold there. Both endpoints turn green when
+the reading settles for one second by default. The endpoint nearest the
+settled reading becomes toe. Continue moving a pedal to update its capture
+before saving, for example if you paused at heel. Press C again to save
 completed ranges. Leaving the page cancels the session. Incomplete ranges leave
 the previous saved values in place. The display shows both endpoints as
 percentages of the 12-bit ADC range.
@@ -48,13 +49,13 @@ on the SD card while the pedal is off.
 
 Open **Settings → Pedal → Calibrate**, then press D for **Options**. Choose a
 jack to edit its name, or choose **Settling time** to set how long the toe reading
-must remain steady to complete capture. The default is 2,000 ms. A/B adjust
+must remain steady to complete capture. The default is 1,000 ms. A/B adjust
 the delay and E changes the step. Review and save the change to apply it to
 all setups. Saving either option preserves the measured endpoints.
 
 ```toml
 bits = 12
-settle_ms = 2000
+settle_ms = 1000
 
 [configurable-1]
 name = "Boss EV-30, left"

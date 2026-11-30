@@ -31,37 +31,47 @@ void test_calibration_survives_reload(TestFileSystem &filesystem) {
     {
         std::ofstream file(filesystem.path(cntrl::CalibrationFile::path));
         file << "settle_ms = 80\n[configurable-1]\nname = \"Boss EV-30, left\"\n"
-            "[configurable-2]\nname = 'Right pedal'\nheel = 900\ntoe = 100\n";
+            "[configurable-2]\nname = 'Right pedal'\n"
+            "[configurable-3]\nheel = 900\ntoe = 100\n";
     }
-    cntrl::ExpressionPedals pedals(2, filesystem, 1, 1);
-    assert(pedals.load_calibrations());
-    cntrl::ExpressionAssignment assignments[2]{};
-    pedals.configure(assignments);
+    cntrl::ExpressionPedals pedals(3, filesystem, 1, 1);
+    assert(pedals.load_calibrations() && pedals.settle_ms() == 80);
+    pedals.configure(nullptr);
     assert(pedals.calibrate());
-    unsigned raw = 2000;
-    auto cycle = [&](uint32_t now) {
-        pedals.poll(now, [](unsigned jack) { return jack == 0; }, [&](unsigned, unsigned) { return int(raw); },
-            [](const char *) { return true; }, [](unsigned, const char *, const uint8_t *) { return true; });
-    };
+    int raw[] = {2000, 800};
     unsigned now = 0;
-    for (unsigned position : {2000, 1300, 600, 1500, 2400, 3250, 3780}) {
-        raw = position;
-        const unsigned end = now + 40;
-        while (now < end) cycle(++now);
+    const auto hold = [&](unsigned duration) {
+        const unsigned end = now + duration;
+        while (now < end) {
+            pedals.poll(++now, [](unsigned jack) { return jack < 2; }, [&](unsigned jack, unsigned) { return raw[jack]; },
+                [](const char *) { return true; }, [](unsigned, const char *, const uint8_t *) { return true; });
+        }
+    };
+    hold(42);
+    raw[0] = 600;
+    hold(42);
+    raw[1] = 3000; // Movement on the second jack during the first capture is ignored.
+    for (int position : {1500, 2400, 3250, 3780}) {
+        raw[0] = position;
+        hold(42);
     }
-    assert(!pedals.capture(0).toe_ready);
-    for (unsigned i = 0; i < 80; ++i) cycle(++now);
-    assert(pedals.capture(0).toe_ready && pedals.calibrate());
+    assert(!pedals.captured());
+    hold(81);
+    assert(pedals.capture(0).ready() && !pedals.capture(1).ready());
+    raw[1] = 700;
+    hold(102);
+    assert(pedals.capture(1).ready() && pedals.calibrate());
     std::ifstream file(filesystem.path(cntrl::CalibrationFile::path));
     std::string text((std::istreambuf_iterator<char>(file)), {});
     assert(text.find("bits = 12\nsettle_ms = 80") == 0);
     assert(text.find("name = \"Boss EV-30, left\"\nheel = 600\ntoe = 3780") != text.npos);
-    cntrl::ExpressionPedals recovered(2, filesystem, 1, 1);
+    cntrl::ExpressionPedals recovered(3, filesystem, 1, 1);
     assert(recovered.load_calibrations());
     assert(!std::strcmp(recovered.name(0), "Boss EV-30, left"));
     assert(recovered.calibration(0).heel == 600 && recovered.calibration(0).toe == 3780);
-    assert(recovered.calibration(1).heel == cntrl::ExpressionCalibration::from_10_bit(900));
-    assert(recovered.calibration(1).toe == cntrl::ExpressionCalibration::from_10_bit(100));
+    assert(recovered.calibration(1).heel == 3000 && recovered.calibration(1).toe == 700);
+    assert(recovered.calibration(2).heel == cntrl::ExpressionCalibration::from_10_bit(900));
+    assert(recovered.calibration(2).toe == cntrl::ExpressionCalibration::from_10_bit(100));
 }
 void test_legacy_calibration_carries_forward(TestFileSystem &filesystem) {
     TestFileSystem legacy(filesystem.path("/legacy"));
@@ -76,7 +86,7 @@ void test_legacy_calibration_carries_forward(TestFileSystem &filesystem) {
     file.close();
 
     cntrl::ExpressionPedals pedals(2, legacy, 1, 1);
-    assert(pedals.load_calibrations());
+    assert(pedals.load_calibrations() && pedals.settle_ms() == 1000);
     assert(pedals.calibration(1).heel == cntrl::ExpressionCalibration::from_10_bit(921));
     assert(pedals.calibration(1).toe == cntrl::ExpressionCalibration::from_10_bit(103));
 }
