@@ -88,7 +88,6 @@ public:
         shortcut_ = has_performance_shortcut() ? Shortcut::performance : Shortcut::setup;
         device_editor_ = Mode::closed;
         resume_editor_ = Mode::closed;
-        setup_brightness_ = false;
         draft_changed_ = false;
         return_from_shortcut_ = false;
         library_request_ = Library::none;
@@ -103,7 +102,6 @@ public:
     bool return_to_performance() {
         if (!settings_ || !open() || docs_.busy() || browsing_ || mode_ == Mode::language_saving) return false;
         if (mode_ == Mode::decision) { return_from_shortcut_ = true; return true; }
-        if (setup_brightness_ && mode_ == Mode::brightness && !stage_brightness()) return true;
         const bool changed = device_editor_ == Mode::contact || device_editor_ == Mode::calibration_name ? text_changed()
             : device_editor_ == Mode::startup_set ? std::strcmp(startup_draft_, docs_.startup_set()) != 0
             : device_editor_ == Mode::brightness ? brightness_changed()
@@ -181,8 +179,15 @@ public:
                 const unsigned count = unsigned(Shortcut::count) - first;
                 shortcut_ = Shortcut(first + (unsigned(shortcut_) - first + count + (button == 0 ? -1 : 1)) % count);
             }
-            const bool instruments = button == 3 && shortcut_ == Shortcut::setup && docs_.document().instruments();
-            if (button == 2 || instruments) {
+            if (shortcut_ == Shortcut::setup) {
+                if (button == 3 && docs_.document().instruments()) {
+                    if (!docs_.edit_begin()) { hardware_.error(ui::i18n::text(ui::i18n::Message::operation_failed)); return; }
+                    draft_changed_ = false;
+                    instrument_ = 0;
+                    instrument_feedback_ = nullptr;
+                    mode_ = Mode::instruments;
+                }
+            } else if (button == 2) {
                 if (shortcut_ == Shortcut::pedal) { mode_ = Mode::pedal; item_ = 0; }
                 else if (shortcut_ == Shortcut::songs || shortcut_ == Shortcut::setlists) {
                     library_request_ = shortcut_ == Shortcut::songs ? Library::songs : Library::setlists;
@@ -193,17 +198,6 @@ public:
                     std::strcpy(name_, docs_.selected());
                     mode_ = Mode::catalogue;
                     if (!name_[0]) browse(false);
-                }
-                else {
-                    if (!docs_.edit_begin()) { hardware_.error(ui::i18n::text(ui::i18n::Message::operation_failed)); return; }
-                    draft_changed_ = false;
-                    if (instruments) {
-                        setup_brightness_ = false;
-                        instrument_ = 0;
-                        instrument_feedback_ = nullptr;
-                        mode_ = Mode::instruments;
-                    }
-                    else begin_brightness(true);
                 }
             }
         } else if (mode_ == Mode::pedal) {
@@ -220,7 +214,7 @@ public:
             else if (button == 5) mode_ = Mode::current;
             else if (button == 2 && !item_) begin_startup_set(docs_.startup_set());
             else if (button == 2 && item_ == 1) begin_contact();
-            else if (button == 2 && item_ == 2) begin_brightness(false);
+            else if (button == 2 && item_ == 2) begin_brightness();
             else if (button == 2 && item_ == 3) {
                 boot_draft_ = hardware_.boot_firmware();
                 mode_ = device_editor_ = Mode::boot_firmware;
@@ -348,11 +342,11 @@ public:
             }
         } else if (mode_ == Mode::decision) {
             if (button < 2) item_ = (item_ + 3 + (button == 0 ? -1 : 1)) % 3;
-            else if (button == 5) keep_editing(draft_editor());
+            else if (button == 5) keep_editing(Mode::instruments);
             else if (button == 2) {
                 if (item_ == 0) { if (docs_.edit_save(now)) mode_ = Mode::saving; else { hardware_.error(ui::i18n::text(ui::i18n::Message::save_failed)); return; } }
                 else if (item_ == 1) { docs_.edit_cancel(); close(); return; }
-                else keep_editing(draft_editor());
+                else keep_editing(Mode::instruments);
             }
         }
         render();
@@ -376,7 +370,7 @@ private:
     bool return_from_shortcut_ = false;
     bool shortcut_hint_ = false;
     unsigned brightness_ = 0, compiled_brightness_ = 0, brightness_step_ = 10;
-    bool brightness_known_ = false, setup_brightness_ = false;
+    bool brightness_known_ = false;
     BootFirmware boot_draft_ = BootFirmware::unavailable;
     char language_draft_[sizeof(GlobalSettings::Values::language)] = {};
     Library library_request_ = Library::none;
@@ -391,7 +385,6 @@ private:
     char name_[64] = {};
     unsigned item_ = 0, instrument_ = 0;
     const char *instrument_feedback_ = nullptr;
-    Mode draft_editor() const { return setup_brightness_ ? Mode::brightness : Mode::instruments; }
     void finish_draft() {
         if (draft_changed_) { mode_ = Mode::decision; item_ = 2; }
         else { docs_.edit_cancel(); mode_ = Mode::current; }
@@ -484,29 +477,15 @@ private:
         const bool known = values && (values->known & 1);
         return known != brightness_known_ || (known && values->values[0] != brightness_);
     }
-    void begin_brightness(bool setup) {
-        setup_brightness_ = setup;
+    void begin_brightness() {
         const auto *values = docs_.global_preferences();
         Document source = docs_.document();
         source.bind_globals(nullptr);
         compiled_brightness_ = source.brightness();
-        brightness_known_ = setup ? bool(source.explicit_settings() & 1) : values && (values->known & 1);
-        brightness_ = !setup && brightness_known_ ? values->values[0] : docs_.document().brightness();
+        brightness_known_ = values && (values->known & 1);
+        brightness_ = brightness_known_ ? values->values[0] : docs_.document().brightness();
         brightness_step_ = 10;
-        mode_ = Mode::brightness;
-        device_editor_ = setup ? Mode::closed : Mode::brightness;
-    }
-    bool stage_brightness() {
-        Document draft;
-        if (!docs_.edit_document(draft)) return false;
-        if (brightness_known_ == bool(draft.explicit_settings() & 1)
-            && (!brightness_known_ || draft.brightness() == brightness_)) return true;
-        if (!docs_.edit_brightness(brightness_, !brightness_known_)) {
-            hardware_.error(ui::i18n::text(ui::i18n::Message::operation_failed));
-            return false;
-        }
-        draft_changed_ = true;
-        return true;
+        mode_ = device_editor_ = Mode::brightness;
     }
     void brightness_button(unsigned button) {
         if (button < 2) {
@@ -514,14 +493,10 @@ private:
             brightness_known_ |= next != brightness_;
             brightness_ = next;
         } else if (button == 3) {
-            if (setup_brightness_ && !docs_.document().global_mask_offset()) return;
             brightness_known_ = false;
-            const auto *values = docs_.global_preferences();
-            brightness_ = setup_brightness_ && values && (values->known & 1) ? values->values[0] : compiled_brightness_;
+            brightness_ = compiled_brightness_;
         } else if (button == 4) brightness_step_ = brightness_step_ == 1 ? 10 : 1;
-        else if (setup_brightness_) {
-            if (stage_brightness()) finish_draft();
-        } else if (brightness_changed()) { mode_ = Mode::decision; item_ = 2; }
+        else if (brightness_changed()) { mode_ = Mode::decision; item_ = 2; }
         else leave_device_editor();
     }
     void keep_editing(Mode fallback) {
@@ -630,9 +605,8 @@ private:
         char number[64] = {}, calibration_title[32] = {};
         const bool brightness_view = mode_ == Mode::brightness;
         const bool instrument_view = mode_ == Mode::instruments || mode_ == Mode::instrument_value;
-        const bool draft_view = instrument_view || (setup_brightness_ && brightness_view);
         Document draft;
-        if (draft_view && !docs_.edit_document(draft)) return;
+        if (instrument_view && !docs_.edit_document(draft)) return;
         if (mode_ == Mode::current) {
             title = ui::i18n::text(ui::i18n::Message::current);
             if (shortcut_ == Shortcut::performance && current_set_[0]) {
@@ -684,7 +658,7 @@ private:
         }
         else if (brightness_view) {
             title = ui::i18n::text(ui::i18n::Message::brightness);
-            value_label = ui::i18n::text(setup_brightness_ ? ui::i18n::Message::setup : ui::i18n::Message::pedal);
+            value_label = ui::i18n::text(ui::i18n::Message::pedal);
             std::snprintf(number, sizeof(number), "%u", brightness_);
             value = number;
         }
@@ -800,15 +774,15 @@ private:
                     ui::i18n::format(views[1].lines[2].text, sizeof(views[1].lines[2].text), ui::i18n::Message::next_song_name, entry.song);
             }
             if (mode_ == Mode::current && shortcut_ == Shortcut::setup) {
-                prompt.clear().add(Role::confirm, ui::i18n::text(ui::i18n::Message::brightness));
+                prompt.clear();
                 if (docs_.document().instruments()) prompt.add(Role::previous_section, "Instruments");
-                ui::copy_caption(views[0].lines[2], prompt.text());
+                ui::copy_caption(views[0].lines[1], prompt.add(Role::back, ui::i18n::text(ui::i18n::Message::back), ", ").text());
             }
             if (instrument_view && mode_ != Mode::instruments)
                 ui::copy_caption(views[0].lines[2], ui::i18n::text(ui::i18n::Message::instrument_channel_scope));
             if (instrument_view && instrument_feedback_)
                 ui::copy_caption(views[2].lines[2], instrument_feedback_);
-            if (draft_view) ui::copy_caption(views[1].lines[0], docs_.edit_name());
+            if (instrument_view) ui::copy_caption(views[1].lines[0], docs_.edit_name());
             if (device_editor_ == Mode::startup_set)
                 ui::copy_caption(views[0].lines[2], ui::i18n::text(ui::i18n::Message::startup_set_scope));
             if (device_editor_ == Mode::boot_firmware) {
@@ -839,12 +813,10 @@ private:
                 ui::copy_caption(views[0].lines[2], prompt.clear().pair(Role::previous_section, Role::next_section, ui::i18n::text(ui::i18n::Message::position_action)).text());
             }
             if (brightness_view) {
-                prompt.clear();
-                if (!setup_brightness_ || docs_.document().global_mask_offset())
-                    prompt.add(Role::previous_section, setup_brightness_ ? "Use pedal value" : "Use setup value");
+                prompt.clear().add(Role::previous_section, "Use setup value");
                 char step[16]; std::snprintf(step, sizeof(step), "Step %u", brightness_step_);
                 ui::copy_caption(views[0].lines[2], prompt.add(Role::next_section, step).text());
-                if (!setup_brightness_ && (docs_.document().explicit_settings() & 1))
+                if (docs_.document().explicit_settings() & 1)
                     std::snprintf(views[2].lines[2].text, 64, "%s  %u", docs_.selected(), unsigned(docs_.document().brightness()));
             }
             if (mode_ == Mode::decision) {

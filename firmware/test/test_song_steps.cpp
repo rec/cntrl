@@ -191,18 +191,21 @@ int main(int argc, char **argv) {
             if (!app.tool_editor_open(board)) app.finish_tool();
             assert(!app.settings_frontmost());
         };
-        settings(); tap(2); // Current setup brightness.
+        settings(); tap(2); // Setup has no brightness editor.
+        assert(!std::strcmp(board.panes[1].lines[1].text, "Current"));
+        assert(!documents.dirty());
+        tap(0); tap(2); // Pedal.
+        tap(1); tap(1); tap(2); // Brightness.
         assert(!std::strcmp(board.panes[1].lines[1].text, "Brightness"));
         tap(4); tap(1); // Step 1, 100 -> 101.
         assert(documents.document().brightness() == 100);
-        settings(); save();
-        assert(documents.document().brightness() == 101 && preferences.values().values[0] == 100);
-
-        settings(); tap(2); tap(3); // Clear the setup override.
-        settings(); save();
+        settings(); tap(1); tap(2); // Save the pedal preference and return.
+        if (!app.tool_editor_open(board)) app.finish_tool();
+        assert(!app.settings_frontmost());
+        assert(documents.document().brightness() == 101 && preferences.values().values[0] == 101);
         assert(!(documents.document().explicit_settings() & 1));
 
-        settings(); tap(2); tap(5); // Leave brightness without a change.
+        settings();
         tap(3); // Open instruments directly.
         assert(!std::strcmp(board.panes[1].lines[1].text, "Instruments"));
         tap(2); tap(1); // Channel 1 -> 2.
@@ -407,7 +410,7 @@ int main(int argc, char **argv) {
     settings();
     assert(app.settings_frontmost() && songs.boundary() && board.sent.empty());
     assert(std::strstr(board.panes[0].lines[3].text, "C+F"));
-    tap(1); tap(2); tap(1); // Adjust loaded setup brightness.
+    tap(1); tap(3); tap(2); tap(1); // Adjust the loaded setup's instrument channel.
     assert(documents.dirty());
     settings();
     assert(app.settings_frontmost() && documents.dirty());

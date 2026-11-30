@@ -153,10 +153,9 @@ as instruments, patches and routes. Those still use compilation-time defaults.
 Setups uploaded before explicit-setting metadata was introduced must be
 recompiled and uploaded before they can inherit live device-global preferences.
 
-On the pedal, **Settings → Setup** edits the loaded setup's brightness.
-**Settings → Pedal → Brightness** edits the device-wide value. In each
-editor, D clears the local brightness override so the next applicable
-default supplies it. Saving a setup brightness change reloads the setup.
+On the pedal, **Settings → Pedal → Brightness** edits the device-wide value.
+Press D to clear the override and use each setup's compiled brightness.
+Set an explicit per-setup brightness in the setup file on the computer.
 
 The **Instruments** shortcut under **Setup** changes an instrument's MIDI
 channel in the loaded setup. The channel applies to instrument programs

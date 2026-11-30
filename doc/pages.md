@@ -43,17 +43,16 @@ An authored C+F navigation chord takes priority. Include Settings in an
 explicit page list if you use C+F for navigation. Timing-sensitive utility
 pages such as Time and Panic keep their own switch timing while focused.
 
-In **Settings**, choose **Setup** and press C to edit the loaded setup's
-brightness. Press D from **Setup** to choose an instrument and correct its
+In **Settings**, choose **Setup** and press D to choose an instrument and correct its
 MIDI channel. The channel applies to every patch that uses that instrument
-in the setup. Saving either change reloads the setup.
+in the setup. Saving the change reloads the setup.
 
 Choose **Pedal** for device-wide brightness, startup set, language, boot
 firmware, Contact, and expression calibration, as supported by the device.
-In either brightness editor, A/B adjust the value and E switches between
-steps of 1 and 10. D clears the override and shows the inherited value.
-Press C or F to review before saving. An explicit setup brightness takes
-precedence over the pedal brightness.
+In the brightness editor, A/B adjust the value and E switches between
+steps of 1 and 10. D clears the pedal override and shows the setup value.
+Press C or F to review before saving. Brightness explicitly authored in a
+setup file takes precedence over pedal brightness.
 
 In the startup set editor, choose **None** to start in the Patch Chooser.
 In setlist mode, **Use at startup** opens the same editor with the current

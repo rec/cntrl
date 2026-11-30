@@ -248,13 +248,11 @@ void inherited_settings_remain_separate_from_authored_setups(const char *bundle,
     assert(!documents.global_change(7, 1, false, false));
     assert(documents.document().frame_buffers() == 0 && settings.values().values[7] == 0);
     board.resources = true;
-    assert(documents.edit_begin() && documents.edit_brightness(181) && documents.edit_save(0));
-    for (unsigned i = 0; i < 10000 && documents.busy(); ++i) documents.tick(i);
-    assert(!documents.busy() && documents.document().brightness() == 181 && (documents.document().explicit_settings() & 1));
-    assert(documents.global_change(0, 150, false, false) && documents.document().brightness() == 181);
-    assert(documents.global_change(0, 0, true, false) && documents.document().brightness() == 181);
+    assert(documents.select("b") && (documents.document().explicit_settings() & 1));
+    assert(documents.global_change(0, 0, true, false) && documents.document().brightness() == 90);
     cntrl::GlobalSettings restarted(filesystem); assert(restarted.boot());
     assert(!(restarted.values().known & 1) && (restarted.values().known & (uint64_t(1) << 7)));
+    assert(documents.select("a"));
     assert(documents.save_trs_mode(0, cntrl::midi::TrsMode::midi_a, 0));
     for (unsigned i = 0; i < 10000 && documents.busy(); ++i) documents.tick(i);
     assert(!documents.busy() && (documents.document().explicit_settings() & (uint64_t(1) << 19)));

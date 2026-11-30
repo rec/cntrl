@@ -186,21 +186,6 @@ public:
         return dirty_ && draft.load(staging_.data, staging_.size, hardware_, global_values());
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(documents_edit_brightness)
-#endif
-    bool edit_brightness(unsigned brightness, bool inherit = false) {
-        Document draft;
-        if (busy() || hardware_.configuration_locked() || brightness > 255 || !edit_document(draft)) return false;
-        const unsigned offset = draft.global_mask_offset();
-        if (inherit && !offset) return false;
-        if (!allocate(scratch_, draft.length())) return false;
-        auto *bytes = scratch_.data;
-        std::memcpy(bytes, draft.data(), draft.length());
-        if (!inherit) bytes[draft.core_offset() + 18] = uint8_t(brightness);
-        if (offset) bytes[offset] = uint8_t(inherit ? bytes[offset] & ~1u : bytes[offset] | 1u);
-        return accept_setup_draft();
-    }
-#ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(documents_edit_instrument_channel)
 #endif
     bool edit_instrument_channel(unsigned index, unsigned channel) {

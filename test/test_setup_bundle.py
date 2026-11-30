@@ -107,7 +107,13 @@ def test_native_table_and_lru_preserve_pinned_views(
     target = models.Target.model_validate(
         compiler_inputs.read_document(root / 'firmware/test/target.json')
     )
-    sources = {n: {'brightness': 100 + i} for i, n in enumerate(('a', 'b', 'c'))}
+    sources = {
+        n: {
+            'brightness': 100 + i,
+            'instruments': {'synth': {'output': 'din', 'channel': 1}},
+        }
+        for i, n in enumerate(('a', 'b', 'c'))
+    }
     setups = {
         n: binary_format.Document(
             kind=binary_format.Kind.setup,

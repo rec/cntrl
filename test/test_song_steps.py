@@ -78,7 +78,10 @@ def test_song_step_navigation_and_boundaries(
     fixture = tmp_path / 'songs.bin'
     fixture.write_bytes(encoded)
     setup = tmp_path / 'setup.bin'
-    pages = {'pages': {'Live': {'type': 'patch-chooser'}}}
+    pages = {
+        'pages': {'Live': {'type': 'patch-chooser'}},
+        'instruments': {'synth': {'output': 'din', 'channel': 1}},
+    }
     setup.write_bytes(
         compiler.compile_show(pages, {}, [], target, setting_overrides={})
     )

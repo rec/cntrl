@@ -67,9 +67,9 @@ void test_saving_and_history(File &file, Board &board) {
     const auto &before = documents.document();
     const unsigned tail = before.core_offset() + before.core_length();
     std::vector<uint8_t> metadata(before.data() + tail, before.data() + before.length());
-    assert(documents.edit_begin() && documents.edit_brightness(105) && documents.edit_save(0));
+    assert(documents.edit_begin() && documents.edit_instrument_channel(0, 5) && documents.edit_save(0));
     for (unsigned i = 0; i < 10000 && documents.busy(); ++i) documents.tick(i);
-    assert(!documents.busy() && !documents.dirty() && documents.document().brightness() == 105);
+    assert(!documents.busy() && !documents.dirty() && documents.document().instrument(0)[64] == 4);
     const auto &after = documents.document();
     assert(after.length() - after.core_offset() - after.core_length() == metadata.size());
     assert(std::equal(metadata.begin(), metadata.end(), after.data() + after.core_offset() + after.core_length()));
@@ -84,7 +84,7 @@ void test_saving_and_history(File &file, Board &board) {
     assert(std::equal(file.bytes.begin() + extension, file.bytes.end(), saved.begin() + edited.offset + edited.length));
     assert(documents.history_restore("a", 1, 0));
     for (unsigned i = 0; i < 10000 && documents.busy(); ++i) documents.tick(i);
-    assert(!documents.busy() && documents.document().brightness() == 100);
+    assert(!documents.busy() && documents.document().instrument(0)[64] == 0);
     assert(documents.select("b") && documents.document().brightness() == 101);
     board.locked = true; board.handoff_ready = false;
     const auto handoffs = board.handoffs;

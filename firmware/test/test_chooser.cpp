@@ -535,7 +535,7 @@ void test_setup_editing_and_empty_ui(const std::vector<uint8_t> &bytes) {
     assert(!std::strcmp(hw.panes[2].lines[1].text, "History"));
     ui.button(1, true, 3);
     assert(!std::strcmp(hw.panes[2].lines[1].text, "Select"));
-    assert(docs.edit_begin() && docs.edit_brightness(191));
+    assert(docs.edit_begin() && docs.edit_instrument_channel(0, 16));
     command(docs, "CNTRL SETUP SET 54657374");
     assert(hw.replies.back() == "CNTRL ERROR unsaved-edits");
     docs.edit_cancel();
@@ -547,18 +547,18 @@ void test_setup_editing_and_empty_ui(const std::vector<uint8_t> &bytes) {
     cntrl::Documents broken(interrupted, hw, controller, hw); broken.boot(); upload(broken, bytes);
     interrupted.remaining = -1;
     cntrl::Documents recovered(interrupted, hw, controller, hw); recovered.boot();
-    assert(recovered.edit_begin() && recovered.edit_brightness(193));
+    assert(recovered.edit_begin() && recovered.edit_instrument_channel(0, 16));
     interrupted.remaining = 120;
     assert(recovered.edit_save(0)); // Failure is reported by the asynchronous job.
     while (recovered.busy()) recovered.tick(1);
     cntrl::Document draft;
-    assert(recovered.edit_document(draft) && draft.brightness() == 193);
+    assert(recovered.edit_document(draft) && draft.instrument(0)[64] == 15);
     interrupted.remaining = -1;
     assert(recovered.edit_save(2));
     while (recovered.busy()) recovered.tick(3);
-    assert(!recovered.dirty() && recovered.document().brightness() == 193);
+    assert(!recovered.dirty() && recovered.document().instrument(0)[64] == 15);
     cntrl::Documents reboot(interrupted, hw, controller, hw); reboot.boot();
-    assert(reboot.document().valid() && reboot.document().brightness() == 193);
+    assert(reboot.document().valid() && reboot.document().instrument(0)[64] == 15);
     assert(reboot.save_trs_mode(2, cntrl::midi::TrsMode::midi_b, 4));
     while (reboot.busy()) reboot.tick(5);
     cntrl::Documents ports(interrupted, hw, controller, hw); ports.boot();
@@ -621,10 +621,10 @@ void test_revision_history(const std::vector<uint8_t> &bytes) {
     assert(docs.busy()); finish(docs);
     assert(!std::strcmp(docs.history_revision().label, "Rehearsal"));
     upload(docs, bytes); latest(docs, 1);
-    assert(docs.edit_begin() && docs.edit_brightness(193) && docs.edit_save(0)); finish(docs);
+    assert(docs.edit_begin() && docs.edit_instrument_channel(0, 16) && docs.edit_save(0)); finish(docs);
     latest(docs, 2);
     assert(docs.history_compare("Test", 1)); finish(docs);
-    assert(docs.history_comparison().settings);
+    assert(docs.history_comparison().routes == 1);
     auto sent = hw.sent.size();
     assert(docs.history_restore("Test", 1, 2)); finish(docs);
     assert(hw.sent.size() == sent); latest(docs, 3);
@@ -864,10 +864,9 @@ int main(int argc, char **argv) {
         TestStorage storage;
         cntrl::Documents documents(storage, output, app, output);
         documents.boot(); upload(documents, display_bytes); command(documents, "CNTRL SETUP FINISH");
-        assert(documents.edit_begin());
-        assert(documents.edit_brightness(193));
-        assert(documents.edit_save(100));
-        while (documents.busy()) documents.tick(101);
+        display_bytes[formatted.core_offset() + 18] = 193;
+        cntrl::binary::seal_setup(display_bytes.data(), unsigned(display_bytes.size()));
+        upload(documents, display_bytes);
         assert(!std::strcmp(output.panes[0].lines[0].text, "193"));
         assert(!output.panes[0].lines[2].text[0]);
         documents.document().page(numeric, 0, 2, false);
@@ -894,7 +893,7 @@ int main(int argc, char **argv) {
         TestController controller(display);
         cntrl::Documents documents(storage, display, controller, display);
         documents.boot(); upload(documents, scaled); command(documents, "CNTRL SETUP FINISH");
-        assert(documents.edit_begin() && documents.edit_brightness(193));
+        assert(documents.edit_begin() && documents.edit_instrument_channel(0, 16));
         assert(documents.edit_save(100));
         while (documents.busy()) documents.tick(101);
         assert(display.panes[0].lines[0].graphics.size == 16);
