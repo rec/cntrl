@@ -1340,30 +1340,7 @@ class Setup(BindingScope, frozen=True):
             if v.output is None or v.channel is None:
                 raise ValueError('loop neutral values require output and channel')
             if isinstance(v, ControlChange):
-                if (
-                    v.controller
-                    in (
-                        0,
-                        6,
-                        32,
-                        38,
-                        64,
-                        65,
-                        66,
-                        67,
-                        68,
-                        69,
-                        84,
-                        88,
-                        96,
-                        97,
-                        98,
-                        99,
-                        100,
-                        101,
-                    )
-                    or v.controller >= 120
-                ):
+                if v.controller in NON_NEUTRAL_CONTROLS:
                     raise ValueError('loop neutral values require continuous controls')
                 parts = [v.controller]
                 if v.resolution == 14:
@@ -1723,6 +1700,19 @@ class Target(BaseModel, frozen=True):
         return self
 
     model_config = ConfigDict(extra='forbid')
+
+
+NON_NEUTRAL_CONTROLS = {
+    0,
+    6,
+    32,
+    38,
+    *range(64, 70),
+    84,
+    88,
+    *range(96, 102),
+    *range(120, 128),
+}
 
 
 IMPLIED_MIDI_TYPES = {
