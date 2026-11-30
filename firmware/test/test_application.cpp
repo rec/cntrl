@@ -532,7 +532,7 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
         assert(settings_disk.make_directory("/cntrl"));
         {
             std::ofstream file(settings_disk.path(cntrl::CalibrationFile::path));
-            file << "bits = 12\nsettle_ms = 80\n[configurable-2]\nname = 'Volume'\nheel = 600\ntoe = 3700\n";
+            file << "bits = 12\ncalibration_time = 0.08\n[configurable-2]\nname = 'Volume'\nheel = 600\ntoe = 3700\n";
             assert(file);
         }
         cntrl::ExpressionPedals calibration(2, settings_disk, 1, 1);

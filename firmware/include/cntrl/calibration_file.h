@@ -56,7 +56,8 @@ public:
                 decoded = label;
             }
         }
-        std::string text = "bits = 12\nsettle_ms = " + std::to_string(settle_ms) + "\n\n";
+        std::string text = "bits = 12\ncalibration_time = " + std::to_string(settle_ms / 1000)
+            + '.' + std::to_string(1000 + settle_ms % 1000).substr(1) + "\n\n";
         for (unsigned i = 0; i < entries_.size(); ++i) {
             const auto &entry = entries_[i];
             const auto calibration = captures && (*captures)[i].ready() ? (*captures)[i].value() : entry.calibration;
@@ -130,6 +131,19 @@ private:
         return result.ec == std::errc{} && result.ptr == text.data() + text.size();
     }
 
+    static bool seconds_to_milliseconds(std::string_view text, unsigned &value) {
+        const auto point = text.find('.');
+        unsigned seconds, fraction = 0;
+        if (!number(text.substr(0, point), seconds) || seconds > maximum_settle_ms / 1000) return false;
+        if (point != text.npos) {
+            const auto decimals = text.substr(point + 1);
+            if (decimals.size() > 3 || !number(decimals, fraction)) return false;
+            for (auto digits = decimals.size(); digits < 3; ++digits) fraction *= 10;
+        }
+        value = seconds * 1000 + fraction;
+        return true;
+    }
+
     static bool parse(std::string_view text, std::vector<Entry> &entries, unsigned &settle_ms) {
         Entry *entry = nullptr;
         unsigned bits = 10, delay = default_settle_ms;
@@ -155,11 +169,18 @@ private:
             const auto key = trim(line.substr(0, equals));
             const auto value = trim(line.substr(equals + 1));
             if (!entry) {
+                const auto scalar = trim(value.substr(0, value.find('#')));
                 unsigned raw;
-                if (!number(trim(value.substr(0, value.find('#'))), raw)) return false;
-                if (key == "bits" && !have_bits && (raw == 10 || raw == 12)) { bits = raw; have_bits = true; }
-                else if (key == "settle_ms" && !have_delay && raw && raw <= maximum_settle_ms) { delay = raw; have_delay = true; }
-                else return false;
+                if (key == "bits") {
+                    if (have_bits || !number(scalar, raw) || (raw != 10 && raw != 12)) return false;
+                    bits = raw;
+                    have_bits = true;
+                } else {
+                    if (have_delay || !(key == "calibration_time" ? seconds_to_milliseconds(scalar, raw)
+                        : key == "settle_ms" && number(scalar, raw)) || !raw || raw > maximum_settle_ms) return false;
+                    delay = raw;
+                    have_delay = true;
+                }
                 continue;
             }
             if (key == "name") {

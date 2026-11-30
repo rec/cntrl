@@ -63,15 +63,32 @@ void test_calibration_survives_reload(TestFileSystem &filesystem) {
     assert(pedals.capture(1).ready() && pedals.calibrate());
     std::ifstream file(filesystem.path(cntrl::CalibrationFile::path));
     std::string text((std::istreambuf_iterator<char>(file)), {});
-    assert(text.find("bits = 12\nsettle_ms = 80") == 0);
+    assert(text.find("bits = 12\ncalibration_time = 0.080\n") == 0);
     assert(text.find("name = \"Boss EV-30, left\"\nheel = 600\ntoe = 3780") != text.npos);
     cntrl::ExpressionPedals recovered(3, filesystem, 1, 1);
-    assert(recovered.load_calibrations());
+    assert(recovered.load_calibrations() && recovered.settle_ms() == 80);
     assert(!std::strcmp(recovered.name(0), "Boss EV-30, left"));
     assert(recovered.calibration(0).heel == 600 && recovered.calibration(0).toe == 3780);
     assert(recovered.calibration(1).heel == 3000 && recovered.calibration(1).toe == 700);
     assert(recovered.calibration(2).heel == cntrl::ExpressionCalibration::from_10_bit(900));
     assert(recovered.calibration(2).toe == cntrl::ExpressionCalibration::from_10_bit(100));
+}
+void test_calibration_time_seconds(TestFileSystem &filesystem) {
+    cntrl::ExpressionPedals pedals(1, filesystem, 1, 1);
+    const auto load = [&](const char *text) {
+        std::ofstream file(filesystem.path(cntrl::CalibrationFile::path));
+        file << text;
+        file.close();
+        return pedals.load_calibrations();
+    };
+    assert(load("calibration_time = 1\n") && pedals.settle_ms() == 1000);
+    assert(load("calibration_time = 1.2 # seconds\n") && pedals.settle_ms() == 1200);
+    assert(load("calibration_time = 0.001\n") && pedals.settle_ms() == 1);
+    assert(load("calibration_time = 60.000\n") && pedals.settle_ms() == 60000);
+    assert(!load("calibration_time = 0\n"));
+    assert(!load("calibration_time = 60.001\n"));
+    assert(!load("calibration_time = 0.0001\n"));
+    assert(!load("settle_ms = 80\ncalibration_time = 1\n"));
 }
 void test_legacy_calibration_carries_forward(TestFileSystem &filesystem) {
     TestFileSystem legacy(filesystem.path("/legacy"));
@@ -96,5 +113,6 @@ int main(int argc, char **argv) {
     TestFileSystem filesystem(argv[1]);
     test_recording_selection(filesystem);
     test_calibration_survives_reload(filesystem);
+    test_calibration_time_seconds(filesystem);
     test_legacy_calibration_carries_forward(filesystem);
 }
