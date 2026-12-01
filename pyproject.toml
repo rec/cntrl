@@ -1,7 +1,7 @@
 [project]
 name = "cntrl"
 version = "0.1.0"
-description = "Hardware-independent descriptions of MIDI controllers"
+description = "🤖 custom firmware for MIDI controllers, with a ripping example 🤖"
 requires-python = ">=3.13"
 license-files = ["LICENSE"]
 dependencies = [

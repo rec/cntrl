@@ -1,4 +1,4 @@
-# `cntrl`: custom firmware for MIDI controllers, with a ripping example
+# 🤖 `cntrl`: custom firmware for MIDI controllers, with a ripping example 🤖
 
 ## What is it?
 
