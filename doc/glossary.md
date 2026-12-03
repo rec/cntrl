@@ -130,7 +130,7 @@
 | **Time**, **Tap Tempo**, **BPM** | **Time** selects the shared timing source and controls outgoing clock. **Tap Tempo** measures the interval between taps and expresses the resulting tempo in beats per minute (BPM). |
 | **MIDI Clock**, **transport** | Clock ticks keep devices at the same tempo. Transport messages such as Start, Stop, and Continue tell a device when to run or pause. |
 | **MIDI looper**, **overdub** | The looper captures and repeats a beat-synchronized MIDI phrase. An overdub adds a new take while the existing loop plays. |
-| **Reverse phrase / Toggle direction** | **Reverse phrase** edits the stored looper phrase. **Toggle direction** plays it forward or backward without changing the saved phrase. |
+| **Toggle direction** | Plays the looper phrase forward or backward. A saved loop is written in its recorded order. |
 | **MIDI file**, **SMF**, **MIDI file patch** | A Standard MIDI File (`.mid`) stores timed MIDI messages. A MIDI file patch can trigger playback or recording. |
 | **Arpeggiator**, **poly / mono**, **gate** | The arpeggiator plays notes on a beat grid. Poly uses a held chord. Mono uses a recorded sequence of note gestures. Gate sets the sounding fraction of a grid step. |
 | **Generator**, **LFO** | A generator creates messages, for example from a clock, a MIDI file, or a low-frequency oscillator (LFO). An LFO changes a MIDI value over time, for example to sweep a filter. |

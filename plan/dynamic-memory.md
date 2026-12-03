@@ -433,7 +433,7 @@ limit, report that separately and settle the target before choosing a container.
 - Exercise new output/channel/parameter state and multi-message groups under
   failure before and between write retries. Assert no output starts without its
   complete bookkeeping and no accepted release depends on new allocation.
-- Exercise first wrap, capture overflow, overdub, undo, reverse edit/direction,
+- Exercise first wrap, capture overflow, overdub, undo, playback direction,
   arpeggiator shuffle/bank changes, file repeat and song/setup return while
   allocating optional UI/transfer state. No partial candidate publication.
 - Exercise fragmentation and growth requiring simultaneous old/new blocks.

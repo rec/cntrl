@@ -3,7 +3,7 @@
 A setup has a catalogue of named pages, arranged in independently cycling
 regions. Page types include
 `patch-chooser`, `status`, `time`, `cable-test`, `panic`,
-`midi-monitor`, `midi-looper`, `arpeggiator`, `banked`, `language`,
+`midi-monitor`, `arpeggiator`, `banked`, `language`,
 `setups`, `songs-and-setlists`, `switches`, `settings`, `pong`, `doom`,
 `memon`, and `None`.
 In Patch mode, press F
@@ -13,12 +13,15 @@ second press to browse backward.
 Page and region names contain 1 to 31 printable ASCII characters.
 
 The default utility pages are Status, MIDI Cable Test, Panic,
-MIDI Monitor, MIDI Looper, Arpeggiator, Time, Language, Setups,
+MIDI Monitor, Arpeggiator, Time, Language, Setups,
 Songs and setlists, Switches, Settings, Calibration, Pong, Doom, and Memon,
 in that order as supported by the target.
 Press C on Setups, Songs and setlists, Switches, or Settings to open its editor.
 Pong requires three displays. Time and Language require two.
-MIDI Looper and Arpeggiator need an enabled MIDI input and output.
+Arpeggiator needs an enabled MIDI input and output. Use patch actions for the
+[MIDI looper](midi-looper.md) and [MIDI file player and recorder](midi-files.md).
+Remove `midi-looper` page declarations and region entries before recompiling
+older setups. Declare `[page_settings.looper]` in setups that use looper patches.
 Banked views are configured with the Banked patches they display.
 When the setup inherits the whole default cycle, Browse adds one
 Empty stop at the end and Setlist puts it at the start. Empty gives the
@@ -260,7 +263,7 @@ clock source and toggles Send; its right display shows Tap Tempo. See
 [Shared MIDI clock](midi-clock.md) for controls and clock settings. The former
 standalone `tap-tempo` page is retired; recompile setups that contain it.
 
-Status, MIDI Monitor, MIDI Looper, Arpeggiator and the other utility
+Status, MIDI Monitor, Arpeggiator and the other utility
 pages use exactly one display. Their
 `min_displays` values are forced to one when compiling, exporting or allocating
 an existing saved setup. They do not acquire spare displays. The blank `None`

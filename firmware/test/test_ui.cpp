@@ -274,7 +274,7 @@ static void setups_page_shows_its_physical_confirm_label() {
     assert(allocation.prepare({layout.data()})); allocation.finish(true); allocation.configure({layout.data()});
     assert(allocation.region(1).first == 2 && allocation.region(1).count == 1);
     pages.layout({layout.data()}); pages.select(1);
-    const auto pane = pages.view(0,0,{});
+    const auto pane = pages.view(0, {});
     assert(!std::strcmp(pane.lines[0].text, "Setups"));
     assert(!std::strcmp(pane.lines[1].text, "Confirm OK"));
 }
@@ -288,10 +288,10 @@ static void pong_motion_only_changes_intersecting_displays() {
     layout[12 + 3 * 32 + 32] = unsigned(cntrl::ui::Pages::Page::pong);
     pages.layout(cntrl::PageLayout{layout});
     cntrl::Pane before[3];
-    for (unsigned i = 0; i < 3; ++i) before[i] = pages.view(0, 0, {}, {}, {}, i, 3);
+    for (unsigned i = 0; i < 3; ++i) before[i] = pages.view(0, {}, {}, {}, i, 3);
     pages.pong.x += 5;
     for (unsigned i = 0; i < 3; ++i) {
-        const auto after = pages.view(0, 0, {}, {}, {}, i, 3);
+        const auto after = pages.view(0, {}, {}, {}, i, 3);
         assert(after.graphics.background == 0);
         const auto &a = before[i].rectangles[3], &b = after.rectangles[3];
         assert((a.x != b.x || a.y != b.y || a.width != b.width || a.height != b.height) == (i == 1));
@@ -307,7 +307,7 @@ static void panic_keeps_its_caption_visible_and_shows_the_current_phase_when_pre
     pages.configure(settings);
     auto layout = page_fixture(1, {unsigned(cntrl::ui::Pages::Page::panic)}, {{0}});
     pages.layout({layout.data()});
-    const auto idle = pages.view(0, 0, {});
+    const auto idle = pages.view(0, {});
     assert(idle.heading_band && idle.graphics.background == 0xff90);
     assert(!std::strcmp(idle.lines[0].text, "Panic"));
     for (unsigned i = 1; i < cntrl::max_lines; ++i) assert(!idle.lines[i].text[0]);
@@ -315,7 +315,7 @@ static void panic_keeps_its_caption_visible_and_shows_the_current_phase_when_pre
     assert(button.diameter == 25 && button.annulus == 5);
     assert(button.x == 140 && button.y == 108 && button.color == 0x6000 && !button.ring_color);
     for (auto phase : {cntrl::Panic::Status::all_off, cntrl::Panic::Status::notes_off}) {
-        const auto pressed = pages.view(1, 1000, {}, {}, phase);
+        const auto pressed = pages.view(1, {}, {}, phase);
         assert(pressed.heading_band && !std::strcmp(pressed.lines[0].text, "Panic"));
         assert(!std::strcmp(pressed.lines[1].text, phase == cntrl::Panic::Status::all_off ? "All off" : "Notes off"));
         assert(pressed.graphics.foreground == 0xf800 && pressed.circles[0].color == 0xf800);
@@ -325,7 +325,7 @@ static void panic_keeps_its_caption_visible_and_shows_the_current_phase_when_pre
         assert(pressed.lines[1].y + bounds.top + bounds.height / 2 == 64);
         for (unsigned i = 2; i < cntrl::max_lines; ++i) assert(!pressed.lines[i].text[0]);
     }
-    const auto released = pages.view(2, 2000, {}, {}, cntrl::Panic::Status::ready);
+    const auto released = pages.view(2, {}, {}, cntrl::Panic::Status::ready);
     assert(released.heading_band && !std::strcmp(released.lines[0].text, "Panic"));
     for (unsigned i = 1; i < cntrl::max_lines; ++i) assert(!released.lines[i].text[0]);
     assert(released.circles[0].color == button.color && released.circles[0].diameter == 25);
@@ -340,7 +340,7 @@ static void cable_test_preserves_its_original_font_and_indicators() {
     pages.layout({layout.data()});
     const cntrl::midi::OutputConnection connections[] = {{"din","DIN",0,cntrl::midi::OutputTransport::physical},{"trs","TRS",1,cntrl::midi::OutputTransport::physical}};
     const uint8_t sending[] = {1,1}; const int inputs[] = {1,-1};
-    const auto pane = pages.view(0,0,{}, {true,sending,inputs,2,2,connections});
+    const auto pane = pages.view(0, {}, {true,sending,inputs,2,2,connections});
     assert(!std::strcmp(pane.lines[0].text,"MIDI Cable Test"));
     for (unsigned i = 0; i < 5; ++i) assert(pane.lines[i].graphics.font == 16);
     assert(pane.circles[0].x == 78 && pane.circles[0].diameter == 12);
@@ -628,7 +628,7 @@ void test_time_sources_and_clock_output() {
     cntrl::ui::Controls controls; controls.next = 0; controls.next_section = 1; controls.bindings = bindings; controls.count = 2;
     pages.controls(controls);
     auto layout = page_fixture(2,{unsigned(cntrl::ui::Pages::Page::time)},{{0}}); pages.layout({layout.data()});
-    auto left = pages.view(0,0,{}, {}, cntrl::Panic::Status::ready,0,2);
+    auto left = pages.view(0, {}, {}, cntrl::Panic::Status::ready,0,2);
     assert(!std::strcmp(left.lines[0].text,"Time"));
     assert(left.toggle.visible && !left.toggle.enabled && left.toggle.x == 67 && left.rectangles[0].color == 0x07e0);
     assert(!std::strcmp(left.lines[1].text,"Send toggles") && !std::strcmp(left.lines[5].text,"Source cycles"));
@@ -652,7 +652,7 @@ void test_time_sources_and_clock_output() {
     const int row_width = tempo.x + tempo_bounds.width - selected.x;
     assert(int(left.rectangles[0].width) - row_width == int(left.rectangles[2].height) - bounds.height);
     assert(left.rectangles[0].width < 160 - 2 * settings.words[R::padding]);
-    auto right = pages.view(0,0,{}, {}, cntrl::Panic::Status::ready,1,2);
+    auto right = pages.view(0, {}, {}, cntrl::Panic::Status::ready,1,2);
     assert(!std::strcmp(right.lines[0].text,"Tap Tempo") && std::strstr(right.lines[1].text,"---.--"));
     assert(right.circles[0].diameter > 25);
     assert(right.circles[0].x + (right.circles[0].diameter + 2 * right.circles[0].annulus + 1) / 2 == 156);
@@ -662,7 +662,7 @@ void test_time_sources_and_clock_output() {
         pages.clock_message(0,0xf8,i * 20000); pages.clock_message(1,0xf8,i * 30000);
     }
     assert(pages.source_period(1) == 480000 && pages.source_period(2) == 720000 && pages.clock_selection() == 0);
-    const auto measured = pages.view(0,0,{}, {}, cntrl::Panic::Status::ready,0,2);
+    const auto measured = pages.view(0, {}, {}, cntrl::Panic::Status::ready,0,2);
     const char *tempos[] = {"120.00", "125.00", "83.33"};
     for (unsigned i = 0; i < 3; ++i) {
         assert(!std::strcmp(measured.lines[6 + i].text,tempos[i]));
@@ -687,10 +687,10 @@ void test_time_sources_and_clock_output() {
     assert(pages.clock_selection() == 0);
     pages.toggle_clock(); pages.poll_clock(1500000,1,sink); pages.poll_clock(1521000,1,sink);
     assert(sink.messages == std::vector<uint8_t>{0xf8});
-    const auto enabled = pages.view(0,0,{}, {}, cntrl::Panic::Status::ready,0,2).toggle;
+    const auto enabled = pages.view(0, {}, {}, cntrl::Panic::Status::ready,0,2).toggle;
     assert(enabled.enabled && enabled.x == left.toggle.x && enabled.y == left.toggle.y);
     pages.toggle_clock(); pages.poll_clock(1542000,1,sink); assert(sink.messages.size() == 1);
-    assert(!pages.view(0,0,{}, {}, cntrl::Panic::Status::ready,0,2).toggle.enabled);
+    assert(!pages.view(0, {}, {}, cntrl::Panic::Status::ready,0,2).toggle.enabled);
     settings.words[R::clock_options] = 2; pages.configure(settings);
     pages.cycle_clock(); pages.poll_clock(2000000,1,sink);
     assert(pages.clock_selection() == 1 && !pages.source_period(1) && !pages.relay_clock_outputs(0));
@@ -843,7 +843,7 @@ int main() {
     cntrl::ui::PerformanceStatus status; status.starts_status = cntrl::ui::StartsStatus::ready; status.starts = 42;
     constexpr cntrl::ui::ControlBinding controls[] = {{0, "Less"}, {1, "More"}, {2, "Yes"}, {3, "Back"}};
     pages.controls({0, 1, 2, 0, 3, 3, 3, 0, 2, controls, 4});
-    const auto view = pages.view(0, 0, status);
+    const auto view = pages.view(0, status);
     assert(std::strcmp(view.lines[0].text, "Status") == 0);
     assert(view.lines[0].graphics.background == 0 && view.lines[0].graphics.foreground == 0xffff);
     assert(view.lines[0].y == 0 && view.lines[0].graphics.top > 0);
@@ -852,7 +852,7 @@ int main() {
     const auto title_x = (24 - std::strlen(view.lines[0].text) * 2) / 2;
     assert(display.pixels[view.lines[0].graphics.top * 24 + title_x] == 0xffff);
     pages.viewport({200, 128, 0, 0});
-    const auto status_view = pages.view(0,0,status);
+    const auto status_view = pages.view(0, status);
     assert(std::strcmp(status_view.lines[2].text, "Tempo:---.--  CPU:--.-%") == 0);
     assert(std::strcmp(status_view.lines[6].text, "Starts:42") == 0);
     assert(std::strcmp(status_view.lines[7].text, "Up:0:00:00") == 0);
@@ -874,7 +874,7 @@ int main() {
         captured_status.cycles = 4; captured_status.patches = 32; captured_status.starts = 118;
         captured_status.cpu_basis_points = 1234;
         pages.time(123456789, 0, false);
-        const auto original = pages.view(123456789, 0, captured_status);
+        const auto original = pages.view(123456789, captured_status);
         const auto snapshot = pages.capture_status(captured_status);
         uint8_t bytes[cntrl::ui::StatusSnapshot::wire_size]; snapshot.encode(bytes);
         cntrl::ui::StatusSnapshot decoded;
@@ -887,7 +887,7 @@ int main() {
         assert(decoded.uptime_ms == 123456789);
         pages.status_snapshot = &decoded;
         pages.time(987654321, 0, false);
-        const auto captured = pages.view(987654321, 0, {});
+        const auto captured = pages.view(987654321, {});
         for (unsigned i = 0; i < cntrl::max_lines; ++i) {
             assert(!std::strcmp(captured.lines[i].text, original.lines[i].text));
             assert(captured.lines[i].x == original.lines[i].x && captured.lines[i].y == original.lines[i].y);
@@ -904,7 +904,7 @@ int main() {
         localized_settings.words[cntrl::PageSettings::status_font] = cntrl::ui::status_face;
         pages.configure(localized_settings);
         cntrl::ui::i18n::translated_ui = true;
-        const auto localized = pages.view(0, 0, status);
+        const auto localized = pages.view(0, status);
         assert(localized.lines[0].graphics.font == cntrl::ui::localized_face);
         for (unsigned i = 1; i <= 8; ++i)
             if (localized.lines[i].text[0])
@@ -935,28 +935,28 @@ int main() {
         for (unsigned i = 0; i <= 24; ++i) tempo.clock(0, i * 20833);
         auto loaded = status;
         loaded.cpu_basis_points = 1234;
-        const auto tap = tempo.view(1001, 1000008, loaded);
+        const auto tap = tempo.view(1001, loaded);
         assert(std::strcmp(tap.lines[2].text, "Tempo:60.00  CPU:12.3%") == 0);
         assert(tap.lines[2].color_mask == 0x3e07c0);
         tempo.cycle_clock();
-        const auto din = tempo.view(1001, 1000008, loaded);
+        const auto din = tempo.view(1001, loaded);
         assert(std::strcmp(din.lines[2].text, "Tempo:120.00  CPU:12.3%") == 0);
         uint8_t bytes[cntrl::ui::StatusSnapshot::wire_size];
         tempo.capture_status(loaded).encode(bytes);
         cntrl::ui::StatusSnapshot captured;
         assert(captured.decode(bytes, sizeof(bytes)));
         tempo.cycle_clock();
-        const auto missing = tempo.view(1001, 1000008, loaded);
+        const auto missing = tempo.view(1001, loaded);
         assert(std::strcmp(missing.lines[2].text, "Tempo:---.--  CPU:12.3%") == 0);
         tempo.status_snapshot = &captured;
-        const auto mirror = tempo.view(1001, 1000008, {});
+        const auto mirror = tempo.view(1001, {});
         assert(std::strcmp(mirror.lines[2].text, din.lines[2].text) == 0);
     }
     {
         cntrl::ui::Pages preview(fonts,{24,128,0,0});
         auto sample_settings = settings; sample_settings.words[cntrl::PageSettings::padding] = 2;
         preview.configure(sample_settings); preview.font_preview("UW ttyp0 R 6x12",12);
-        const auto sample = preview.view(0,0,status);
+        const auto sample = preview.view(0, status);
         assert(std::strncmp(sample.lines[0].text,"UW ttyp",7) == 0);
         assert(!sample.lines[6].text[0]);
         assert(std::strcmp(sample.lines[8].text,"Git:000a1b") == 0);
@@ -974,7 +974,7 @@ int main() {
     settings.words[cntrl::PageSettings::tempo_height] = 40;
     pages.configure(settings); pages.viewport({320, 256, 0, 0});
     layout[12 + 3 * 32 + 32] = unsigned(cntrl::ui::Pages::Page::time); pages.layout(cntrl::PageLayout{layout});
-    const auto large_tap = pages.view(0, 0, status, {}, cntrl::Panic::Status::ready, 1, 2);
+    const auto large_tap = pages.view(0, status, {}, cntrl::Panic::Status::ready, 1, 2);
     assert(large_tap.circles[0].x + 14 == 320 - settings.words[cntrl::PageSettings::padding]);
     assert(large_tap.circles[0].y + 14 == 256 - settings.words[cntrl::PageSettings::padding]);
     assert(large_tap.circles[0].diameter == 18 && large_tap.circles[0].annulus == 5);

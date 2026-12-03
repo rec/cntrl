@@ -38,17 +38,13 @@ public:
         renderer_.finish(commit);
         if (commit) platform_.animation_session().allow(pending_animations_);
     }
-    void looper_files(midi::MidiFiles &files, midi::Sink &sink) { looper_files_ = &files; looper_sink_ = &sink; pages_.looper = &files.looper; }
+    void looper_files(midi::MidiFiles &files, midi::Sink &sink) { looper_files_ = &files; looper_sink_ = &sink; }
     void arpeggiator(midi::MidiArpeggiator &engine) { pages_.arpeggiator = &engine; }
     void memon_scores(files::FileSystem &filesystem) { memon_score_.attach(filesystem); }
     void invalidate_language() { renderer_.invalidate_language(); }
     void language_changed() {
-        refresh_looper_prompt(); pages_.revisit();
-        for (auto &view : application_.views) {
-            view.dirty = true; view.refreshed = 0;
-            if (view.page == Pages::Page::midi_looper)
-                utf8::copy(view.looper_prompt, sizeof(view.looper_prompt), pages_.looper_prompt);
-        }
+        pages_.revisit();
+        for (auto &view : application_.views) { view.dirty = true; view.refreshed = 0; }
     }
 #ifdef CNTRL_EMULATOR
     void font_preview(const char *label,unsigned size) {
@@ -67,7 +63,6 @@ public:
         if (action == 0) return loop.record(pages_.beat_position(platform_.microseconds()),pages_.clock_period());
         if (action == 1) return loop.play_stop(pages_.beat_position(platform_.microseconds()));
         if (action == 2) return loop.undo(pages_.beat_position(platform_.microseconds()));
-        if (action == 6) return loop.reverse(pages_.beat_position(platform_.microseconds()));
         if (action == 7) return loop.direction(pages_.beat_position(platform_.microseconds()));
         if (action == 3) return loop.clear();
         if (action == 4) {
@@ -157,40 +152,7 @@ public:
             else arp.toggle(pages_.arpeggiator_beat_position(now));
             pages_.revisit(); return true;
         }
-        if (pages_.page() != Pages::Page::midi_looper || !looper_files_) return false;
-        auto &files = *looper_files_; auto &loop = files.looper;
-        if (input == controls_.back) {
-            if (looper_menu_ == LooperMenu::none) return false;
-            files.cancel_browse(); looper_menu_ = LooperMenu::none; pages_.looper_prompt[0] = 0; pages_.revisit(); return true;
-        }
-        if (!pressed) return true;
-        bool ok = true;
-        if (looper_menu_ == LooperMenu::clear) {
-            if (input == controls_.confirm) { ok = loop.clear(); looper_menu_ = LooperMenu::none; }
-        } else if (looper_menu_ == LooperMenu::replace) {
-            if (input == controls_.confirm) { ok = platform_.looper_storage_ready() && files.load_loop(looper_load_file_); if (ok) looper_menu_ = LooperMenu::none; }
-        } else if (looper_menu_ == LooperMenu::files) {
-            if (input == controls_.previous || input == controls_.next) ok = files.browse_loop(input == controls_.previous);
-            else if (input == controls_.confirm && !files.browsing() && files.loop_filename()[0]) {
-                if (loop.unsaved()) { std::strcpy(looper_load_file_,files.loop_filename()); looper_menu_ = LooperMenu::replace; }
-                else { ok = platform_.looper_storage_ready() && files.load_loop(files.loop_filename()); if (ok) looper_menu_ = LooperMenu::none; }
-            }
-        } else if (looper_menu_ == LooperMenu::more) {
-            if (input == controls_.previous || input == controls_.next) looper_choice_ = (looper_choice_ + (input == controls_.previous ? 3 : 1)) % 4;
-            else if (input == controls_.confirm) {
-                if (looper_choice_ == 1) { ok = platform_.looper_storage_ready() && files.browse_loop(false,true); if (ok) looper_menu_ = LooperMenu::files; }
-                else {
-                    ok = looper_action(looper_choice_ == 0 ? 4 : looper_choice_ + 4,"");
-                    if (ok) looper_menu_ = LooperMenu::none;
-                }
-            }
-        } else if (input == controls_.previous) ok = looper_action(0,"");
-        else if (input == controls_.next) ok = looper_action(1,"");
-        else if (input == controls_.confirm) ok = looper_action(2,"");
-        else if (input == controls_.previous_section) looper_menu_ = LooperMenu::clear;
-        else if (input == controls_.next_section) { looper_choice_ = 0; looper_menu_ = LooperMenu::more; }
-        if (!ok) error(i18n::text(i18n::Message::looper_command_rejected));
-        refresh_looper_prompt(); pages_.revisit(); return true;
+        return false;
     }
     bool monitor_button(unsigned input, bool pressed) {
         if (pages_.page() != Pages::Page::midi_monitor) return false;
@@ -279,7 +241,6 @@ public:
         pages_.layout(document.valid() ? document.page_layout() : cntrl::PageLayout{});
         if (looper_files_) {
             looper_sink_->configure_loop_controls(document.valid() ? document.loop_stop_settings() : nullptr, document.valid() && document.loop_stop_reset_controls());
-            looper_files_->cancel_browse(); looper_menu_ = LooperMenu::none;
             if (looper_files_->looper.clear()) {
                 if (const auto *p = document.valid() ? document.looper_settings() : nullptr) {
                     midi::LooperSettings settings{u16(p + 8),u16(p + 6),u16(p + 10),u16(p + 12)};
@@ -345,7 +306,6 @@ public:
         if (pages_.page() == Pages::Page::calibrate) platform_.expression_controls().cancel();
         if (pages_.page() == Pages::Page::pong) pages_.pong.leave();
         if (pages_.page() == Pages::Page::memon) finish_memon();
-        if (pages_.page() == Pages::Page::midi_looper && looper_files_) { looper_files_->cancel_browse(); looper_menu_ = LooperMenu::none; }
         if (pages_.page() == Pages::Page::midi_monitor && !other_selected(Pages::Page::midi_monitor)) { platform_.midi_monitor().close(); monitor_unavailable_ = false; }
 #if CNTRL_CABLE_TEST
         if (pages_.page() == Pages::Page::cable && pages_.index() == application_.allocation.selected()) platform_.leave_cable_test();
@@ -379,7 +339,6 @@ public:
         platform_.animation_session().stop();
         platform_.expression_controls().configure(nullptr, {});
         expression_bank_ = nullptr; expression_revision_ = 0;
-        looper_menu_ = LooperMenu::none; pages_.looper_prompt[0] = 0;
         platform_.midi_monitor().close();
         brightness_feedback_ = false; pending_patch_ = -1;
         throb_.configure(0, 0, 0, 0);
@@ -647,7 +606,6 @@ public:
             if (!region.count || application_.layout.page(region.selected)[0] == PageLayout::patch_chooser || application_.layout.page(region.selected)[0] == PageLayout::banked) continue;
             load_view(region.selected);
             if (!pages_.due(now)) { save_view(); continue; }
-            if (pages_.page() == Pages::Page::midi_looper && looper_files_) refresh_looper_prompt();
             if (pages_.page() == Pages::Page::midi_monitor && !platform_.midi_monitor().active() && !monitor_unavailable_) enter_page();
             // Prepare the incoming card during the renderer's bounded transition preparation.
             PerformanceStatus status = pages_.page() == Pages::Page::status ? platform_.status() : PerformanceStatus{};
@@ -665,7 +623,7 @@ public:
                     renderer_.show(screen, pages_.memon_view(memon_, memon_artwork_, memon_score_.high(), i, now));
                     continue;
                 }
-                cntrl::Pane content = pages_.view(now, platform_.microseconds(), status
+                cntrl::Pane content = pages_.view(now, status
 #if CNTRL_CABLE_TEST
                 , platform_.cable_test.status()
 #else
@@ -769,7 +727,6 @@ private:
         if (pages_.page() == Pages::Page::pong) pages_.pong.leave();
         if (pages_.page() == Pages::Page::memon) finish_memon();
         application_.controller().cancel_gesture();
-        if (looper_files_ && pages_.page() == Pages::Page::midi_looper) { looper_files_->cancel_browse(); looper_menu_ = LooperMenu::none; pages_.looper_prompt[0] = 0; }
 #if CNTRL_CABLE_TEST
         if (pages_.page() == Pages::Page::cable) platform_.leave_cable_test();
 #endif
@@ -778,31 +735,15 @@ private:
 #endif
         auto view = pages_.save_view(); view.held = false; pages_.restore_view(view);
     }
-    enum class LooperMenu { none, more, files, clear, replace };
     Memon memon_;
     MemonArtwork memon_artwork_;
     MemonScore memon_score_;
     uint32_t memon_save_at_ = 0;
     bool memon_save_failed_ = false;
-    LooperMenu looper_menu_ = LooperMenu::none;
-    unsigned looper_choice_ = 0;
     uint32_t contact_released_at_ = 0;
     bool external_keyboard_ = false, contact_tap_ = false, contact_released_ = false;
-    char looper_load_file_[96] = {};
     midi::MidiFiles *looper_files_ = nullptr;
     midi::Sink *looper_sink_ = nullptr;
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(looper_prompt)
-#endif
-    void refresh_looper_prompt() {
-        const char *choices[] = {i18n::text(i18n::Message::save_confirm),i18n::text(i18n::Message::load_confirm),i18n::text(i18n::Message::reverse_phrase_confirm),i18n::text(i18n::Message::toggle_direction_confirm)};
-        const char *text = looper_menu_ == LooperMenu::more ? choices[looper_choice_]
-            : looper_menu_ == LooperMenu::clear ? i18n::text(i18n::Message::confirm_clear)
-            : looper_menu_ == LooperMenu::replace ? i18n::text(i18n::Message::replace_unsaved_loop)
-            : looper_menu_ == LooperMenu::files ? (looper_files_->browsing() ? i18n::text(i18n::Message::scanning) : looper_files_->loop_filename()[0] ? looper_files_->loop_filename() : i18n::text(i18n::Message::no_midi_files))
-            : looper_files_->storage_busy() ? i18n::text(i18n::Message::storage_busy) : "";
-        std::snprintf(pages_.looper_prompt,sizeof(pages_.looper_prompt),"%s",text);
-    }
     void focus_controller() {
         if (pages_.page() != Pages::Page::patch_chooser) return;
         application_.controller().cancel_gesture();

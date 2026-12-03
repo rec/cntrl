@@ -1,6 +1,6 @@
 # Remaining live MIDI looper qualification
 
-The looper implementation, Reverse edit, playback direction toggle and automated
+The looper implementation, playback direction toggle and automated
 qualification are complete. Configuration, controls, resource limits and
 Save/Load behavior are in [the user guide](../doc/midi-looper.md).
 Physical timing and receiver qualification remain outstanding.
@@ -12,8 +12,8 @@ long-run boundary drift, jitter and start/stop latency. Exercise notes and pedal
 over up to 64 quarter-note beats, including a full 512-event take, while
 scrolling, overdubbing and sending competing MIDI traffic.
 
-Verify note/hold cleanup and boundary changes during overdub publication, Undo,
-Reverse edits and forward/backward direction switches. Check tempo changes,
+Verify note/hold cleanup and boundary changes during overdub publication, Undo
+and forward/backward direction switches. Check tempo changes,
 Start/Continue/Stop, clock loss, page navigation, setup replacement,
 stock-firmware visits and port-owning diagnostics. A stopped committed phrase
 must remain usable after cancellation or a failed candidate.

@@ -41,7 +41,7 @@ pages = ["patch-chooser"]
 
 [regions.tools]
 
-pages = ["status", "cable-test", "panic", "midi-monitor", "midi-looper", "arpeggiator", "time", "language", "setups", "songs-and-setlists", "switches", "settings", "calibration", "pong", "memon"]
+pages = ["status", "cable-test", "panic", "midi-monitor", "arpeggiator", "time", "language", "setups", "songs-and-setlists", "switches", "settings", "calibration", "pong", "memon"]
 
 [layout]
 
@@ -200,14 +200,6 @@ patch = "sample"
 [pages.midi-monitor]
 
 type = "midi-monitor"
-ram2_bytes = 0
-min_displays = 1
-give_up_displays = []
-patch = "sample"
-
-[pages.midi-looper]
-
-type = "midi-looper"
 ram2_bytes = 0
 min_displays = 1
 give_up_displays = []

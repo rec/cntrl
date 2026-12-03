@@ -221,7 +221,7 @@ def test_upgrade_replaces_retired_tools_and_preserves_compiled_patches() -> None
                 }
             }
         },
-        {'pages': {'loop': {'type': 'midi-looper'}}},
+        {'page_settings': {'looper': {}}},
         {'pages': {'arp': {'type': 'arpeggiator'}}},
     ],
 )

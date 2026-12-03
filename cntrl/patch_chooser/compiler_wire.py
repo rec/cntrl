@@ -154,7 +154,7 @@ LOOPER_ACTIONS = (
     'clear',
     'save',
     'load',
-    'reverse',
+    None,  # Retired phrase edit. Keep the direction action ID stable.
     'direction',
 )
 SCROLL_DIRECTIONS = ('right', 'left', 'up', 'down')

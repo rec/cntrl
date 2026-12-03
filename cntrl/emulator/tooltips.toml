@@ -37,15 +37,6 @@ button-b = 'A/B History (when frozen)'
 button-c = 'C Freeze / C Live'
 button-f = 'Next page.'
 
-[midi-looper.en]
-display-1 = 'MIDI Looper'
-button-a = 'A Rec'
-button-b = 'B Play'
-button-c = 'C Undo. Confirm the selected action in a menu.'
-button-d = 'D Clear'
-button-e = 'E More'
-button-f = 'Back from the Looper menu'
-
 [arpeggiator.en]
 display-1 = 'Arpeggiator'
 button-a = 'A Rec/Finish (Mono)'

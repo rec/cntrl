@@ -93,12 +93,12 @@ public:
     cntrl::midi::MidiFilePlayer player{source_, index_};
     cntrl::midi::MidiFileRecorder recorder{recording_};
     MidiLooper looper{player,recorder};
-    bool storage_busy() const { return saving_ || loading_ || browsing_; }
+    bool storage_busy() const { return saving_ || loading_; }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(files_stop_setup)
 #endif
     bool stop_setup(uint32_t now) {
-        cancel_browse(); player.cancel();
+        player.cancel();
         if (saving_) { loop_storage_poll(); return false; }
         const bool loop_recording = looper.owned();
         looper.disable();
@@ -135,27 +135,11 @@ public:
         if (!looper.load_begin(source_)) { source_.close(); return false; }
         loading_ = true; return true;
     }
-    const char *loop_filename() const { return selected_; }
-    bool browsing() const { return browsing_; }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(files_browse_begin)
-#endif
-    bool browse_loop(bool reverse, bool reset = false) {
-        if (!looper.owned() && (player.active() || player.cleaning() || recorder.active())) return false;
-        if (storage_busy() || !entries_.open(directory_)) return false;
-        if (reset) selected_[0] = 0;
-        browse_best_[0] = browse_wrap_[0] = 0; browse_reverse_ = reverse; browsing_ = true; return true;
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(files_browse_cancel)
-#endif
-    void cancel_browse() { if (browsing_) entries_.close(); browsing_ = false; }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(files_loop_storage)
 #endif
     void loop_storage_poll() {
         if (loading_ && looper.state() != MidiLooper::State::loading) { source_.close(); loading_ = false; }
-        if (browsing_) browse_step();
         if (!saving_) return;
         bool ok = filesystem_.available();
         if (ok && save_offset_ < saving_->size()) {
@@ -310,29 +294,10 @@ private:
             if (*p < 32 || *p > 126 || *p == '/' || *p == '\\') return false;
         return true;
     }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(files_browse_loop)
-#endif
-    void browse_step() {
-        char name[96]; bool directory = false;
-        if (!entries_.next(name,sizeof(name),directory)) {
-            bool ok = !entries_.failed(); entries_.close(); browsing_ = false;
-            if (ok) std::strcpy(selected_,browse_best_[0] ? browse_best_ : browse_wrap_);
-            return;
-        }
-        const char *suffix = std::strrchr(name,'.');
-        if (directory || name[0] == '.' || !basename(name) || !suffix || (std::strcmp(suffix,".mid") && std::strcmp(suffix,".MID"))) return;
-        uint64_t start = 0; unsigned count = 0;
-        if (recording_identity(name,start,count) && !completed_file(name)) return;
-        auto earlier = [&](const char *a, const char *b) { return browse_reverse_ ? std::strcmp(a,b) > 0 : std::strcmp(a,b) < 0; };
-        if (!browse_wrap_[0] || earlier(name,browse_wrap_)) std::strcpy(browse_wrap_,name);
-        if ((!selected_[0] || earlier(selected_,name)) && (!browse_best_[0] || earlier(name,browse_best_))) std::strcpy(browse_best_,name);
-    }
     MidiFile *saving_ = nullptr;
     uint32_t save_offset_ = 0;
     unsigned save_tempo_ = 500000, save_stage_ = 0;
-    bool loading_ = false, browsing_ = false, browse_reverse_ = false;
-    char selected_[96] = {}, browse_best_[96] = {}, browse_wrap_[96] = {};
+    bool loading_ = false;
     files::FileSystem &filesystem_;
     files::Directory &entries_;
     std::vector<cntrl::midi::Parser> parsers_;

@@ -9,9 +9,7 @@ from .binary_format import DocumentFormatError
 def pack(show: models.Setup, target: models.Target) -> bytes:
     settings = show.page_settings.looper
     if settings is None:
-        if not any(p.type == 'midi-looper' for p in show.pages.values()):
-            return b''
-        settings = models.LooperSettings()
+        return b''
     channels, inputs, outputs = routing(settings, show, target)
     return CONFIG.pack(b'CLOP', 1, channels, inputs, outputs, settings.events)
 

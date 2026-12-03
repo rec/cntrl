@@ -188,7 +188,7 @@ public:
         }
         for (unsigned i = 0; i < page_count; ++i) {
             const auto *p = arrangement.record(i);
-            if (!PageLayout::valid_name(p) || p[32] > PageLayout::memon || p[32] == 0 || p[32] == 2 || p[32] == 18 || (p[32] >= 5 && p[32] <= 9)
+            if (!PageLayout::valid_name(p) || p[32] > PageLayout::memon || p[32] == 0 || p[32] == 2 || p[32] == 13 || p[32] == 18 || (p[32] >= 5 && p[32] <= 9)
                 || p[33] > displays || (p[32] == 10 && p[33])
                 || (p[32] == PageLayout::memon && (p[33] != 3 || displays != 3))
                 || ((p[32] == PageLayout::language || p[32] == PageLayout::time) && p[33] != 2)) return false;
@@ -393,7 +393,6 @@ public:
             names += MemonSettings::record_size;
         }
         for (unsigned i = 0; i < page_count; ++i)
-            if (arrangement.page(i)[0] == PageLayout::midi_looper && !looper) return false;
         for (unsigned i = 0; i < page_count; ++i)
             if ((arrangement.page(i)[0] == PageLayout::arpeggiator && !arpeggiator)
                 || (arrangement.page(i)[0] == PageLayout::memon && !memon)) return false;
@@ -1073,7 +1072,7 @@ private:
                 if (n[1] || length != 4 || !u16(p) || !u16(p + 2) || (u16(p + 2) & ~input_routes)) return false;
                 break;
             case 15:
-                if (!looper || n[1] || length != 97 || p[0] > 7) return false;
+                if (!looper || n[1] || length != 97 || p[0] == 6 || p[0] > 7) return false;
                 if (p[0] == 5) {
                     if (!text_valid(p + 1,96) || !std::strcmp(reinterpret_cast<const char *>(p + 1),".") || !std::strcmp(reinterpret_cast<const char *>(p + 1),"..")) return false;
                     for (unsigned j = 1; j < 97 && p[j]; ++j) if (p[j] == '/' || p[j] == '\\') return false;

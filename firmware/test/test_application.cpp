@@ -220,7 +220,7 @@ static void monitor_page_controls_and_capture_follow_lifecycle(cntrl::Documents 
     assert(host.monitor_button(2, true) && platform.monitor.frozen());
     cntrl::memory_budget = budget;
 }
-static void looper_page_confirms_clear_but_explicit_bindings_execute_immediately(cntrl::Documents &documents, cntrl::ui::Application &app) {
+static void looper_actions_work_without_a_page(cntrl::Documents &documents, cntrl::ui::Application &app) {
     const unsigned memory_budget = cntrl::memory_budget;
     cntrl::memory_budget = 524288;
     struct FileSystem : cntrl::files::FileSystem {
@@ -249,9 +249,6 @@ static void looper_page_confirms_clear_but_explicit_bindings_execute_immediately
     host.looper_files(files,sink);
     assert(files.looper.configure({},sink));
     cntrl::PageSettings settings; host.pages_.configure(settings);
-    uint8_t layout[12 + 32 + 35] = {'C','P','A','G',1,1,2,0};
-    layout[12 + 32 + 32] = unsigned(cntrl::ui::Pages::Page::midi_looper); layout[12 + 32 + 33] = 1;
-    host.pages_.layout({layout});
     using Loop = cntrl::midi::MidiLooper;
     auto take = [&](bool controls = false) {
         assert(files.looper.record({0,1,true},500000));
@@ -266,23 +263,9 @@ static void looper_page_confirms_clear_but_explicit_bindings_execute_immediately
     };
     take();
     files.looper.stop(); files.looper.poll({Loop::beat * 2,1,true},true,1,sink);
-    assert(host.page_button(4,true) && host.page_button(0,true));
-    assert(!std::strcmp(host.pages_.looper_prompt,"Toggle direction: Confirm"));
-    assert(host.page_button(2,true) && files.looper.backward());
-    assert(host.page_button(4,true) && host.page_button(1,true) && host.page_button(1,true));
-    assert(!std::strcmp(host.pages_.looper_prompt,"Reverse phrase: Confirm"));
-    assert(host.page_button(2,true));
-    for (unsigned i = 0; i < 16; ++i) files.looper.poll({Loop::beat * 2,1,false},true,1,sink);
-    assert(files.looper.state() == Loop::State::stopped && files.looper.undo_available());
-    assert(host.looper_action(7,"") && !files.looper.backward());
-    assert(host.looper_action(2,"") && !files.looper.undo_available());
-    assert(host.page_button(3,true));
-    assert(files.looper.unsaved() && std::strcmp(host.pages_.looper_prompt,"Confirm clear?") == 0);
-    assert(host.page_button(5,true) && files.looper.unsaved());
-    assert(host.page_button(3,true) && host.page_button(2,true));
-    files.looper.poll({Loop::beat * 2,1,true},true,1,sink);
-    assert(files.looper.state() == Loop::State::empty && !files.looper.unsaved());
-    take();
+    assert(host.looper_action(7,"") && files.looper.backward());
+    assert(!host.looper_action(6,"") && files.looper.backward());
+    assert(files.looper.unsaved() && !files.looper.undo_available());
     assert(host.looper_action(3,""));
     files.looper.poll({Loop::beat * 2,1,true},true,1,sink);
     assert(files.looper.state() == Loop::State::empty);
@@ -294,7 +277,6 @@ static void looper_page_confirms_clear_but_explicit_bindings_execute_immediately
     source.bytes = {0};
     assert(host.looper_action(5,"selected.mid"));
     assert(files.looper.state() == Loop::State::loading);
-    assert(!host.pages_.looper_prompt[0]);
     cntrl::memory_budget = memory_budget;
 }
 static std::vector<uint8_t> read_fixture(const char *path) {
@@ -810,7 +792,7 @@ static void doom_launches_only_from_its_utility_page(cntrl::Documents &documents
     constexpr cntrl::ui::ControlBinding bindings[] = {{0,"A"},{1,"B"},{2,"C"},{3,"D"},{4,"E"},{5,"F"}};
     cntrl::ui::PageHost<PagePlatform> host(platform, app, documents, display, fonts, renderer, {0,1,2,3,4,5,5,3,2,bindings,6});
     auto view = host.pages_.save_view(); view.page = cntrl::ui::Pages::Page::doom; host.pages_.restore_view(view);
-    const auto pane = host.pages_.view(0, 0, {}, {}, cntrl::Panic::Status::ready);
+    const auto pane = host.pages_.view(0, {}, {}, cntrl::Panic::Status::ready);
     assert(pane.bitmap.source && pane.bitmap.width == 160 && pane.bitmap.height == 128);
     assert(!pane.three_bands && !pane.lines[0].text[0]);
     renderer.show(0, pane);
@@ -850,7 +832,7 @@ int main(int argc, char **argv) {
         pong_keeps_navigation_until_serve(documents, app);
         doom_launches_only_from_its_utility_page(documents, app);
         monitor_page_controls_and_capture_follow_lifecycle(documents, app);
-        looper_page_confirms_clear_but_explicit_bindings_execute_immediately(documents, app);
+        looper_actions_work_without_a_page(documents, app);
         assert(app.state(1, 91, hardware) && hardware.brightness == 91);
         assert(!app.state(9, 0, hardware));
         assert(!app.state(11, 0, hardware)); hardware.editor = true; assert(app.state(11, 0, hardware)); hardware.editor = false;

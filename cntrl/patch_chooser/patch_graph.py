@@ -509,9 +509,7 @@ class PatchCompiler:
                 value.transpose,
             )
         elif isinstance(value, models.MidiLooperAction):
-            if self.show.page_settings.looper is None and not any(
-                p.type == 'midi-looper' for p in self.show.pages.values()
-            ):
+            if self.show.page_settings.looper is None:
                 self.errors.append(f'{path}: MIDI looper requires shared configuration')
             kind, payload = (
                 15,

@@ -58,10 +58,18 @@ int main(int argc, char **argv) {
         assert(executor.start(document,document.browser_root(i)));
         for (unsigned work = 0; work < 64 && executor.busy(); ++work) executor.tick(0);
         assert(executor.status() == cntrl::PatchExecutor::Status::completed);
-        assert(hardware.actions.back() == i);
+        assert(hardware.actions.back() == (i == 6 ? 7 : i));
     }
     unsigned config = unsigned(settings - data.data());
     auto valid = data;
+    const int direction_node = document.named_patch("direction");
+    assert(direction_node >= 0);
+    const auto *direction = document.node(unsigned(direction_node));
+    assert(direction[0] == 15 && direction[4] == 7);
+    data[direction - data.data() + 4] = 6;
+    cntrl::put32(data.data() + 20,cntrl::checksum(data.data() + 28,unsigned(data.size()) - 28));
+    assert(!document.load(data.data(),unsigned(data.size()),hardware));
+    data = valid;
     const unsigned reset_config = unsigned(reset - data.data());
     data[reset_config + 4] = 2;
     cntrl::put32(data.data() + 20,cntrl::checksum(data.data() + 28,unsigned(data.size()) - 28));

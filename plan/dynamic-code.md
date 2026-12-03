@@ -65,7 +65,7 @@ attribution and its limitations are recorded in the appendix.
 | Module | Approximate payload | Scope and loading condition |
 | --- | ---: | --- |
 | `midi-processing-advanced` | 18–32 KiB | Advanced routing nodes: echo, unison, reversal, richer transforms, generators and LFOs. Required by an advanced graph; pinned for pending events, generators, tails and cleanup. Basic forwarding/channel mapping stay in the kernel. |
-| `midi-looper` | 12–20 KiB | Capture/overdub/undo/reverse and loop scheduling, with its page/actions. Pinned while armed, recording, playing or retaining a loop whose operations require its code. |
+| `midi-looper` | 12–20 KiB | Capture, overdub, Undo, playback direction and loop scheduling. Pinned while armed, recording, playing or retaining a loop whose operations require its code. |
 | `midi-files` | 16–28 KiB | SMF playback, recording and indexing plus their controls. Pinned for open players/recorders, pending file work and note cleanup. Basic filesystem and output services stay resident. |
 | `arpeggiator` | 12–20 KiB | Mono/poly banks, selectors and expression replay, with page/actions. Required by configured arpeggiator use; pinned for enabled/captured state and generated voices. |
 | `songs` | 20–32 KiB | Song/setlist sequencing, source capture and extended song UI. Pinned for song execution, held source documents and pending continuations. Setup loading and persistent-envelope validation remain resident. |

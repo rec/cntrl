@@ -1265,6 +1265,8 @@ def _patch(
         )
     elif kind == 15:
         action, filename = struct.unpack_from('<B96s', data, cursor)
+        if action >= len(LOOPER_ACTIONS) or LOOPER_ACTIONS[action] is None:
+            raise binary_format.DocumentFormatError('unsupported MIDI looper action')
         value.update(operation='midi-looper', action=LOOPER_ACTIONS[action])
         if filename[0]:
             value['filename'] = filename.split(b'\0')[0].decode('ascii')

@@ -1,17 +1,11 @@
 # Live MIDI looper
 
 The live looper records a beat-synchronized phrase, repeats it, adds overdubs
-and offers one-level Undo for overdubs and Reverse edits. All looper pages
-control the same session.
+and offers one-level Undo for overdubs. All looper patch actions control the
+same session.
 Ordinary [MIDI file patches](midi-files.md) remain separate operations.
 
 ```toml
-[pages.loop]
-type = 'midi-looper'
-
-[pages.time]
-type = 'time'
-
 [page_settings.looper]
 inputs = ['din']
 outputs = ['din']
@@ -21,7 +15,7 @@ events = 512
 
 Use declared MIDI endpoint names. Inputs default to all enabled inputs,
 channels to all channels, and outputs to the target's default MIDI output.
-A looper page supplies these defaults if its settings table is omitted.
+Declare `[page_settings.looper]` to enable looper patches.
 The normal compile, editable export, setup bundle and history paths carry
 this configuration. Saving a setup does not save the current performance.
 
@@ -29,17 +23,6 @@ this configuration. Saving a setup does not save the current performance.
 
 Start the selected clock before recording or playing. Select DIN or TRS on
 Time to follow that input; it must be receiving ticks and have a measured tempo.
-
-The page uses the target's logical control roles:
-
-| Control role | Action |
-| --- | --- |
-| Previous | Record the first take, finish it, arm an overdub or finish an overdub. |
-| Next | Play or Stop. |
-| Confirm | Undo the last committed overdub or Reverse edit. |
-| Previous section | Open the Clear confirmation. Confirm clears; Back cancels. |
-| Next section | Open More: Save, Load, Reverse phrase or Toggle direction. Previous/Next choose; Confirm accepts. |
-| Back | Cancel a menu, or use normal page navigation. |
 
 The first Record starts on the next quarter-note beat. Record again to finish
 on the next beat, at least one beat after the start. Silence is valid and remains
@@ -50,28 +33,18 @@ The first take fixes the length. Record while playing arms an overdub for the
 next complete loop boundary. It may run across several passes; Record again
 closes it at a loop boundary. The old loop keeps playing during preparation.
 Publication and Undo switch at a subsequent boundary, preserving the absolute
-phase. Undo is available only for the last completed overdub or Reverse edit,
-without redo.
+phase. Undo restores the take before the last completed overdub.
 Undo while stopped takes effect immediately.
 
-Reverse phrase mirrors the stored phrase in time. Note durations and onset
-velocities are preserved, sustain/hold transitions run backward, and fine-CC
-and NRPN/RPN transactions retain their internal byte order. Other continuous
-values and Program Changes retain their values at mirrored times. Save writes
-the edited phrase, and Undo restores its previous version. Reversing a silent
-phrase preserves its duration. Preparation uses compact in-memory generations.
+Toggle direction switches between forward and backward playback. Save always
+writes the phrase in its recorded order, and changing direction leaves Undo
+available. Backward playback preserves note durations and onset velocities,
+mirrors held-pedal transitions, and preserves the byte order of fine-CC and
+NRPN/RPN transactions. Switch to Forward to overdub. Stop retains direction.
+Clear and a successful Load reset it to Forward.
 
-Toggle direction switches forward/backward playback without editing the phrase,
-consuming Undo or marking it unsaved. Save ignores playback direction. The page
-shows Forward or Backward and any pending direction change. Overdubbing is
-unavailable during backward playback; switch back to Forward first. Undo and
-Reverse edits remain available, and direction applies independently to the
-current phrase. Stop retains direction; Clear and a successful Load reset it.
-
-Both operations switch at a subsequent whole loop boundary during playback,
-after the current cycle's note/hold cleanup. While stopped they need no clock
-or boundary; a Reverse edit completes its bounded RAM preparation before the
-phrase becomes available. Conflicting capture/edit commands are rejected.
+A direction change takes effect at the next whole loop boundary during
+playback, after note and pedal cleanup. While stopped, it takes effect immediately.
 
 Stop discards unfinished capture and releases only the loop's notes and pedal
 holds. A stopped committed loop remains available. Page navigation leaves it
@@ -86,9 +59,8 @@ loop and requires an explicit Play after recovery.
 
 ## Patch bindings
 
-Page controls and patch bindings use the same session commands. A command
-returns acceptance or an error immediately; the patch executor does not wait
-for the loop to finish.
+A looper patch reports acceptance or an error immediately. The patch executor
+continues while the loop runs.
 
 ```toml
 [patches.record-loop]
@@ -101,12 +73,9 @@ action = 'load'
 filename = '42-1.mid'
 ```
 
-Actions are `record`, `play-stop`, `undo`, `clear`, `save`, `load`, `reverse` and
-`direction`. `reverse` edits the phrase; `direction` toggles playback. Only Load
-takes a filename, which must be a basename. Explicitly bound Clear and Load
-execute immediately, including replacement of unsaved work. Assign them to an
-appropriate gesture. The page's Clear and replacement Load controls ask for
-confirmation. Bindings can use `page_settings.looper` without a looper page.
+Actions are `record`, `play-stop`, `undo`, `clear`, `save`, `load` and
+`direction`. Only Load takes a filename, which must be a basename. Clear and
+Load execute immediately, including replacement of unsaved work.
 
 ## Capacity and delivery
 
@@ -203,8 +172,7 @@ until Save completes. Files use ordinary SMF type 0, 3840 PPQN and the existing
 exclusive startup-counter naming rules in the MIDI directory. Existing files
 are never overwritten. A failed save removes only its newly created file.
 
-The picker scans one directory entry per service visit and skips unfinished
-files produced by the recorder. Load accepts SMF types 0 and 1 with PPQN timing,
+Load accepts SMF types 0 and 1 with PPQN timing,
 at most 16 tracks and the same event/held-note limits. It preserves positive
 end-of-track duration and fractional beats instead of rounding to the command
 grid. Export to 3840 PPQN rounds by at most one output tick. Embedded tempo does not take

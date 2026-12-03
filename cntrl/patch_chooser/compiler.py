@@ -129,8 +129,6 @@ def compile_show(
                 e.name == target.default_midi_output and midi_endpoints.enabled(e, show)
                 for e in target.midi_endpoints
             ):
-                if show.page_settings.looper is None:
-                    pages.pop('midi-looper')
                 if show.page_settings.arpeggiator is None:
                     pages.pop('arpeggiator')
             if show.pages['pong'].min_displays <= len(target.displays):

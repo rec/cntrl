@@ -1083,7 +1083,7 @@ def test_setup_copy_transfers_playback_and_looper_dependencies(
     host.mkdir()
     source = host / 'show.toml'
     source.write_text(
-        '[pages.loop]\ntype="midi-looper"\n'
+        '[page_settings.looper]\n'
         '[patches.play]\noperation="play-midi-file"\nfilename="intro.mid"\n'
         '[patches.load]\noperation="midi-looper"\naction="load"\nfilename="loop.mid"\n'
         '[patch_cycles]\nmain=["play","load"]\n'

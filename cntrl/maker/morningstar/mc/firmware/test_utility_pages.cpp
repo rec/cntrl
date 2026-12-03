@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
     bool valid = true;
     for (unsigned page = 0; page < sizeof(types) / sizeof(types[0]); ++page) {
         auto view = pages.save_view(); view.page = types[page]; pages.restore_view(view);
-        const auto pane = pages.view(0, 0, status, {}, types[page] == Page::panic ? cntrl::Panic::Status::all_off : cntrl::Panic::Status::ready);
+        const auto pane = pages.view(0, status, {}, types[page] == Page::panic ? cntrl::Panic::Status::all_off : cntrl::Panic::Status::ready);
         unsigned lines = 0;
         for (const auto &line : pane.lines) if (line.text[0]) {
             ++lines;
@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
         if (types[page] == Page::pong) {
             for (const auto &line : pane.lines) if (line.text[0])
                 assert(line.graphics.font == settings.words[R::status_font]);
-            const auto middle = pages.view(0, 0, status, {}, cntrl::Panic::Status::ready, 1, 3);
+            const auto middle = pages.view(0, status, {}, cntrl::Panic::Status::ready, 1, 3);
             const auto &legend = middle.lines[1];
             assert(std::strstr(legend.text, "Exit"));
             const auto bounds = fonts.bounds(legend.graphics.font, legend.graphics.size, legend.graphics.asset, legend.text);

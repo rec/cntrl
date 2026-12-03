@@ -311,6 +311,11 @@ def unpack(data: bytes, offset: int) -> dict[str, object]:
                 'Menu page has been removed. Recompile this setup with individual '
                 'tool pages'
             )
+        if data[cursor + 32] == 13:
+            raise DocumentFormatError(
+                'MIDI Looper page has been removed; '
+                'recompile this setup with looper patches'
+            )
         if name in pages or data[cursor + 32] >= len(PAGE_TYPES):
             raise DocumentFormatError('invalid page record')
         if data[cursor + 33] > display_count:
@@ -393,7 +398,7 @@ PAGE_TYPES = (
     'None',
     'patch-chooser',
     'midi-monitor',
-    'midi-looper',
+    '',  # Retired MIDI Looper page.
     'arpeggiator',
     'banked',
     'pong',

@@ -72,10 +72,9 @@ void a_silent_take_has_a_positive_length_and_can_be_stopped() {
     assert(s.loop.state() == MidiLooper::State::playing && s.loop.events() == 0);
     assert(s.sink.sent[0].empty()); s.loop.stop();
     assert(s.loop.state() == MidiLooper::State::stopped);
-    assert(s.loop.reverse({0,1,false}));
-    for (unsigned i = 0; i < 16; ++i) s.loop.poll({0,1,false},true,3,s.sink);
+    assert(s.loop.direction({0,1,false}));
     assert(s.loop.state() == MidiLooper::State::stopped && s.loop.length() == MidiLooper::beat && !s.loop.events());
-    assert(s.loop.direction({0,1,false}) && s.loop.backward());
+    assert(s.loop.backward());
 }
 void overdub_is_published_at_a_boundary_and_undo_has_one_level() {
     Session s; s.take(); assert(s.loop.record(s.clock(),500000));
@@ -206,9 +205,8 @@ void a_full_take_and_multiple_overdub_passes_preserve_events() {
     for (unsigned i = 1; i <= 512; ++i) full.poll(MidiLooper::beat * 2 + i * MidiLooper::beat / 1024);
     assert(full.loop.state() == MidiLooper::State::playing && full.sink.sent[0].size() == 512);
     full.loop.stop(); full.loop.poll(full.clock(),true,3,full.sink);
-    assert(full.loop.reverse({0,1,false}));
-    for (unsigned i = 0; i < 128; ++i) full.loop.poll({0,1,false},true,3,full.sink);
-    assert(full.loop.state() == MidiLooper::State::stopped && full.loop.events() == 512 && full.loop.undo_available());
+    assert(full.loop.direction({0,1,false}) && full.loop.backward());
+    assert(full.loop.state() == MidiLooper::State::stopped && full.loop.events() == 512 && !full.loop.undo_available());
     }
 
     Session s; s.take(); assert(s.loop.record(s.clock(),500000));
@@ -274,7 +272,7 @@ void direction_switches_at_boundaries_and_preserves_the_saved_phrase() {
     assert(s.loop.direction({0,1,false}) && !s.loop.backward());
     assert(cntrl::memory_used <= memory);
 }
-void reversing_a_stopped_phrase_preserves_silence_velocities_holds_and_undo() {
+void backward_playback_preserves_the_saved_phrase() {
     Session s; constexpr uint64_t beat = MidiLooper::beat;
     assert(s.loop.record(s.clock(),500000)); s.poll(beat);
     s.position += beat / 8; s.note(60,true);
@@ -284,17 +282,16 @@ void reversing_a_stopped_phrase_preserves_silence_velocities_holds_and_undo() {
     s.position = beat + beat * 3 / 4; s.loop.receive(0,0,{11,{0xb0,64,0}},s.clock());
     assert(s.loop.record(s.clock(),500000)); s.poll(beat * 2);
     s.loop.stop(); s.loop.poll(s.clock(),true,3,s.sink);
-    assert(s.loop.reverse({beat * 2,1,false}));
-    for (unsigned i = 0; i < 16; ++i) s.loop.poll({beat * 2,1,false},true,3,s.sink);
-    assert(s.loop.state() == MidiLooper::State::stopped && s.loop.undo_available());
-    assert(s.loop.length() == beat && s.loop.events() == 6 && !s.loop.backward());
+    assert(s.loop.direction({beat * 2,1,false}));
+    assert(s.loop.state() == MidiLooper::State::stopped && !s.loop.undo_available());
+    assert(s.loop.length() == beat && s.loop.events() == 6 && s.loop.backward());
     auto *file = s.loop.save_begin(); assert(file);
     LoopFile index; assert(index.reserve(512)); MidiFilePlayer saved(*file,index);
     assert(saved.start({},0,true));
     for (unsigned i = 0; i < 16 && saved.status() == MidiFilePlayer::Status::indexing; ++i) saved.poll(0,0,s.sink);
     assert(saved.duration() == beat && saved.event_count() == 6);
     MidiFilePlayer::Event first; assert(MidiFilePlayer::read_event(index,0,first));
-    assert(first.time == 0 && first.status == 0x90 && first.first == 64 && first.second == 100);
+    assert(first.time == beat / 8 && first.status == 0x90 && first.first == 60 && first.second == 100);
     saved.cancel(); s.loop.save_complete(true);
     assert(s.loop.play_stop(s.clock())); s.poll(beat * 3);
     assert(s.sink.sent[0].size() == 1 && s.sink.sent[0][0].bytes[1] == 64);
@@ -307,31 +304,6 @@ void reversing_a_stopped_phrase_preserves_silence_velocities_holds_and_undo() {
     s.poll(beat * 3 + beat * 7 / 8);
     assert(s.sink.sent[0].size() == 6 && !s.sink.loop_cleaning());
     s.loop.stop(); s.loop.poll(s.clock(),true,3,s.sink);
-    assert(s.loop.undo({0,1,false}) && !s.loop.undo_available());
-    file = s.loop.save_begin(); assert(file); MidiFilePlayer original(*file,index);
-    assert(original.start({},0,true));
-    for (unsigned i = 0; i < 16 && original.status() == MidiFilePlayer::Status::indexing; ++i) original.poll(0,0,s.sink);
-    assert(MidiFilePlayer::read_event(index,0,first));
-    assert(first.time == beat / 8 && first.first == 60);
-    original.cancel(); s.loop.save_complete(true);
-}
-void reverse_edits_publish_at_a_boundary_and_direction_remains_independent() {
-    Session s; s.take(); assert(s.loop.reverse(s.clock()));
-    assert(!s.loop.reverse(s.clock()) && !s.loop.direction(s.clock()));
-    s.poll(MidiLooper::beat * 2 + MidiLooper::beat / 4,16);
-    assert(s.loop.state() == MidiLooper::State::preparing && !s.loop.undo_available());
-    s.poll(MidiLooper::beat * 2 + MidiLooper::beat / 2);
-    s.poll(MidiLooper::beat * 3);
-    assert(s.loop.state() == MidiLooper::State::playing && s.loop.undo_available());
-    assert(s.sink.sent[0].size() == 2);
-    assert(s.loop.direction(s.clock()));
-    s.poll(MidiLooper::beat * 3 + MidiLooper::beat / 2);
-    s.poll(MidiLooper::beat * 4);
-    assert(s.loop.backward() && s.sink.sent[0].back().bytes[0] == 0x90);
-    assert(s.loop.undo(s.clock()));
-    s.poll(MidiLooper::beat * 4 + MidiLooper::beat / 2);
-    s.poll(MidiLooper::beat * 5);
-    assert(s.loop.backward() && !s.loop.undo_available() && !s.sink.loop_cleaning());
 }
 void backward_playback_preserves_fine_and_parameter_transaction_order() {
     Session s; constexpr uint64_t beat = MidiLooper::beat;
@@ -352,18 +324,15 @@ void backward_playback_preserves_fine_and_parameter_transaction_order() {
     for (unsigned i = 0; i < 8; ++i) assert(s.sink.sent[0][i + 1].bytes[1] == controls[i]);
     assert(!s.sink.parameter_locked(0));
 }
-void pedal_intervals_survive_reverse_edits_and_backward_playback() {
-    for (uint8_t control = 64; control <= 69; ++control) for (bool edit : {false,true}) {
+void pedal_intervals_survive_backward_playback() {
+    for (uint8_t control = 64; control <= 69; ++control) {
         Session s; constexpr uint64_t beat = MidiLooper::beat;
         assert(s.loop.record(s.clock(),500000)); s.poll(beat);
         s.poll(beat + beat / 4); s.loop.receive(0,0,{11,{0xb0,control,96}},s.clock());
         s.poll(beat + beat / 2); s.loop.receive(0,0,{11,{0xb0,control,0}},s.clock());
         assert(s.loop.record(s.clock(),500000)); s.poll(beat * 2);
         s.loop.stop(); s.loop.poll(s.clock(),true,3,s.sink);
-        if (edit) {
-            assert(s.loop.reverse({0,1,false}));
-            for (unsigned i = 0; i < 128; ++i) s.loop.poll({0,1,false},true,3,s.sink);
-        } else assert(s.loop.direction({0,1,false}));
+        assert(s.loop.direction({0,1,false}));
         s.sink.sent[0].clear();
         assert(s.loop.play_stop(s.clock())); s.poll(beat * 3);
         s.poll(beat * 3 + beat / 2 - 1); assert(s.sink.sent[0].empty());
@@ -375,7 +344,7 @@ void pedal_intervals_survive_reverse_edits_and_backward_playback() {
         assert(!s.sink.loop_cleaning());
     }
 }
-void direction_switches_retire_blocked_outputs_and_stop_cancels_reverse_edits() {
+void direction_switches_retire_blocked_outputs_and_stop_retains_direction() {
     Session s(512,3); s.take(); assert(s.loop.direction(s.clock()));
     s.sink.blocked = 2;
     s.poll(MidiLooper::beat * 2 + MidiLooper::beat / 2); s.poll(MidiLooper::beat * 3);
@@ -386,8 +355,6 @@ void direction_switches_retire_blocked_outputs_and_stop_cancels_reverse_edits() 
     assert(s.sink.sent[0].size() == 3 && !s.sink.loop_cleaning(2));
     s.loop.stop(); s.loop.poll(s.clock(),true,3,s.sink);
     assert(!s.sink.loop_cleaning());
-    assert(s.loop.reverse({0,1,false})); s.loop.poll({0,1,false},true,3,s.sink);
-    s.loop.stop(); s.loop.poll({0,1,false},true,3,s.sink);
     assert(s.loop.state() == MidiLooper::State::stopped && !s.loop.undo_available());
     assert(s.loop.backward());
     assert(s.loop.clear()); s.loop.poll({0,1,false},true,3,s.sink);
@@ -405,22 +372,6 @@ void idle_configuration_and_failed_arm_preserve_available_memory() {
     s.loop.stop(); s.loop.poll(s.clock(),true,3,s.sink);
     for (unsigned i = 0; i < 256; ++i) s.loop.poll(s.clock(),true,3,s.sink);
     assert(cntrl::memory_used == idle);
-}
-void failed_reverse_preparation_preserves_the_take_and_undo() {
-    Session s(32); s.take(); s.loop.stop(); s.loop.poll(s.clock(),true,3,s.sink);
-    assert(s.loop.reverse({0,1,false}));
-    for (unsigned i = 0; i < 128; ++i) s.loop.poll({0,1,false},true,3,s.sink);
-    assert(s.loop.state() == MidiLooper::State::stopped && s.loop.undo_available());
-    MidiFile *file = s.loop.save_begin(); assert(file);
-    std::vector<uint8_t> before(file->size()); assert(file->read(0,before.data(),unsigned(before.size()))); s.loop.save_complete(true);
-    const unsigned used = cntrl::memory_used, budget = cntrl::memory_budget;
-    cntrl::memory_budget = used;
-    assert(!s.loop.reverse({0,1,false}));
-    assert(s.loop.state() == MidiLooper::State::stopped && s.loop.undo_available());
-    assert(s.loop.error() == MidiLooper::Error::memory);
-    file = s.loop.save_begin(); assert(file);
-    std::vector<uint8_t> after(file->size()); assert(file->read(0,after.data(),unsigned(after.size()))); s.loop.save_complete(true);
-    assert(before == after); cntrl::memory_budget = budget;
 }
 void capture_growth_failure_preserves_the_committed_take() {
     Session s; s.take();
@@ -499,8 +450,7 @@ void repeated_attacks_keep_fifo_velocities_and_receive_individual_stop_releases(
     s.loop.stop(); s.loop.poll(s.clock(),true,3,s.sink);
     assert(s.sink.sent[0].size() == 4 && !s.sink.loop_cleaning());
     assert(s.sink.sent[0][2].bytes[0] == 0x80 && s.sink.sent[0][3].bytes[0] == 0x80);
-    assert(s.loop.reverse({0,1,false}));
-    for (unsigned i = 0; i < 16; ++i) s.loop.poll({0,1,false},true,3,s.sink);
+    assert(s.loop.direction({0,1,false}));
     assert(s.loop.play_stop(s.clock())); s.poll(MidiLooper::beat * 3);
     assert(s.sink.sent[0].size() == 6);
     assert(s.sink.sent[0][4].bytes[2] == 70 && s.sink.sent[0][5].bytes[2] == 100);
@@ -524,8 +474,7 @@ void imported_fractional_terminal_time_uses_the_same_rounding_as_duration() {
     std::vector<uint8_t> bytes(saved->size());
     assert(saved->read(0,bytes.data(),unsigned(bytes.size())));
     s.loop.save_complete(true);
-    assert(s.loop.reverse({0,1,false}));
-    for (unsigned i = 0; i < 16; ++i) s.loop.poll({0,1,false},true,3,s.sink);
+    assert(s.loop.direction({0,1,false}));
     assert(s.loop.state() == MidiLooper::State::stopped && s.loop.error() == MidiLooper::Error::none);
 }
 void clear_retains_ownership_until_continuous_control_resets_are_delivered() {
@@ -576,10 +525,9 @@ int main() {
     imported_fractional_terminal_time_uses_the_same_rounding_as_duration();
     clear_retains_ownership_until_continuous_control_resets_are_delivered();
     importing_a_short_file_does_not_reserve_the_configured_maximum();
-    pedal_intervals_survive_reverse_edits_and_backward_playback();
+    pedal_intervals_survive_backward_playback();
     status_preserves_long_duration_and_following_fields();
     idle_configuration_and_failed_arm_preserve_available_memory();
-    failed_reverse_preparation_preserves_the_take_and_undo();
     capture_growth_failure_preserves_the_committed_take();
     event_and_decoder_growth_failures_report_memory_without_replacing_the_take();
     first_wrap_and_thousands_of_irregular_cycles_keep_absolute_phase();
@@ -595,9 +543,8 @@ int main() {
     a_full_take_and_multiple_overdub_passes_preserve_events();
     parameter_selection_survives_complete_overdub_passes();
     direction_switches_at_boundaries_and_preserves_the_saved_phrase();
-    reversing_a_stopped_phrase_preserves_silence_velocities_holds_and_undo();
-    reverse_edits_publish_at_a_boundary_and_direction_remains_independent();
+    backward_playback_preserves_the_saved_phrase();
     backward_playback_preserves_fine_and_parameter_transaction_order();
-    direction_switches_retire_blocked_outputs_and_stop_cancels_reverse_edits();
+    direction_switches_retire_blocked_outputs_and_stop_retains_direction();
     assert(cntrl::memory_used == 0);
 }

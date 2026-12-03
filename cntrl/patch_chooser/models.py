@@ -531,9 +531,7 @@ class TapTempo(Presentation, frozen=True):
 
 class MidiLooperAction(Presentation, frozen=True):
     operation: Literal['midi-looper']
-    action: Literal[
-        'record', 'play-stop', 'undo', 'clear', 'save', 'load', 'reverse', 'direction'
-    ]
+    action: Literal['record', 'play-stop', 'undo', 'clear', 'save', 'load', 'direction']
     filename: Annotated[
         str, Field(max_length=95), AfterValidator(PlayMidiFile.basename)
     ] = ''
@@ -1249,7 +1247,6 @@ class Page(BaseModel, frozen=True):
         'cable-test',
         'panic',
         'midi-monitor',
-        'midi-looper',
         'arpeggiator',
         'banked',
         'pong',
@@ -1384,7 +1381,6 @@ class Setup(BindingScope, frozen=True):
                     'cable-test',
                     'panic',
                     'midi-monitor',
-                    'midi-looper',
                     'arpeggiator',
                     'time',
                     'language',

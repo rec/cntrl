@@ -117,12 +117,10 @@ def test_default_tools_include_only_pages_that_fit_the_displays(
     rotation = exported['regions']['tools' if count >= 2 else 'main']['pages']
     assert rotation[-1] == 'None'
     start = rotation.index('panic') + 1
-    assert rotation[start : start + 3] == [
-        'midi-monitor',
-        'midi-looper',
-        'arpeggiator',
-    ]
-    assert {'looper', 'arpeggiator'} <= exported['page_settings'].keys()
+    assert rotation[start : start + 2] == ['midi-monitor', 'arpeggiator']
+    assert 'midi-looper' not in pages
+    assert 'arpeggiator' in exported['page_settings']
+    assert 'looper' not in exported['page_settings']
     if count == 3:
         assert rotation[-8:] == [
             'setups',
@@ -161,7 +159,6 @@ def test_default_tools_rotation_adds_one_blank_after_the_default_pages() -> None
         'cable-test',
         'panic',
         'midi-monitor',
-        'midi-looper',
         'arpeggiator',
         'time',
         'language',
@@ -205,15 +202,17 @@ def test_removed_utility_pages_cannot_be_authored(kind: str) -> None:
         compiler.compile_show({'pages': {'removed': {'type': kind}}}, {}, [], target())
 
 
-@pytest.mark.parametrize('kind', [5, 6])
-def test_saved_removed_utility_pages_require_recompilation(kind: int) -> None:
+@pytest.mark.parametrize(
+    ('kind', 'name'), [(5, 'TRS Ports'), (6, 'Expression'), (13, 'MIDI Looper')]
+)
+def test_saved_removed_utility_pages_require_recompilation(
+    kind: int, name: str
+) -> None:
     data = bytearray(
         layout.pack(models.Setup(pages={'tool': models.Page(type='status')}), ['lcd'])
     )
     data[12 + 32 + 32] = kind
-    with pytest.raises(
-        ValueError, match='TRS Ports and Expression pages have been removed'
-    ):
+    with pytest.raises(ValueError, match=f'{name}.*recompile'):
         layout.unpack(bytes(data), 0)
 
 

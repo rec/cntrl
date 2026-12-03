@@ -184,16 +184,6 @@ void loop_save_is_exclusive_bounded_and_load_never_autoplays() {
     }
     assert(!files.storage_busy() && files.looper.state() == cntrl::midi::MidiLooper::State::stopped && !files.looper.backward());
     assert(files.looper.length() == beat && sink.bytes.size() == sent);
-    storage.files["/midi/42-4.mid"] = Bytes(saved.begin(),saved.begin() + 22);
-    assert(files.browse_loop(false,true));
-    for (unsigned i = 0; i < 20 && files.browsing(); ++i) files.loop_storage_poll();
-    assert(!std::strcmp(files.loop_filename(),"42-1.mid"));
-    assert(files.browse_loop(false));
-    for (unsigned i = 0; i < 20 && files.browsing(); ++i) files.loop_storage_poll();
-    assert(!std::strcmp(files.loop_filename(),"42-2.mid"));
-    assert(files.browse_loop(false));
-    for (unsigned i = 0; i < 20 && files.browsing(); ++i) files.loop_storage_poll();
-    assert(!std::strcmp(files.loop_filename(),"42-1.mid"));
 }
 void loop_capture_keeps_running_status_and_usb_cables_separate() {
     Storage storage; File source(storage), index(storage), recording(storage); Directory directory;

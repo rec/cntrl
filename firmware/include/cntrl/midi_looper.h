@@ -65,7 +65,7 @@ public:
     unsigned maximum_boundary_late_us() const { return maximum_late_us_; }
     bool undo_available() const { return previous_ < 3 && candidate_ == absent; }
     bool owned() const { return active_ < 3 || candidate_ < 3 || state_ != State::empty || cleanup_pending_ || (sink_ && sink_->loop_control_reset_pending()); }
-    bool playing() const { return state_ == State::playing || state_ == State::overdub_armed || state_ == State::overdubbing || (state_ == State::preparing && !edit_stopped_) || state_ == State::undo_pending || (state_ == State::closing && active_ < 3); }
+    bool playing() const { return state_ == State::playing || state_ == State::overdub_armed || state_ == State::overdubbing || state_ == State::preparing || state_ == State::undo_pending || (state_ == State::closing && active_ < 3); }
     bool unsaved() const { return dirty_; }
     bool backward() const { return backward_; }
     bool direction_pending() const { return direction_pending_; }
@@ -124,20 +124,6 @@ public:
         boundary_ = next_boundary(clock.value); state_ = State::undo_pending; return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(looper_reverse)
-#endif
-    bool reverse(BeatPosition clock) {
-        if (saving_ || direction_pending_ || active_ == absent || (state_ != State::playing && state_ != State::stopped)) return fail(Error::busy);
-        if (state_ == State::playing && !ready(clock)) return false;
-        bool stopped = state_ == State::stopped;
-        if (!generations_[active_].data.prepare_reverse()) return fail(Error::memory);
-        if (!prepare(500000)) return false;
-        auto &g = generations_[candidate_]; g.length = length(); g.count = generations_[active_].count;
-        merge_count_ = g.count; merge_cursor_ = 0;
-        reversing_ = true; edit_stopped_ = stopped; state_ = State::preparing; error_ = Error::none;
-        return true;
-    }
-#ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(looper_direction)
 #endif
     bool direction(BeatPosition clock) {
@@ -167,7 +153,7 @@ public:
         cleanup_pending_ = true;
         candidate_ = absent; held_count_ = 0; close_ = 0; first_pending_ = import_pending_ = false;
         transport_armed_ = launch_with_record_ = publishing_ = false;
-        reversing_ = edit_stopped_ = direction_pending_ = false;
+        direction_pending_ = false;
         state_ = active_ < 3 ? State::stopped : State::empty;
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -267,7 +253,7 @@ public:
         }
         if (clock.running && transport_armed_ && (clock.restart != restart_ || state_ == State::stopped)) {
             recorder_.cancel(); candidate_ = absent; held_count_ = 0;
-            reversing_ = edit_stopped_ = direction_pending_ = false;
+            direction_pending_ = false;
             player_.cancel(); playback_.release(sink); restart_ = clock.restart;
             if (active_ < 3) {
                 if (clock.restart != last_restart_) origin_ = 0;
@@ -277,7 +263,6 @@ public:
         last_restart_ = clock.restart;
         cleanup(sink,!playing() ? 0xffff : failed_outputs_,available);
         if (!sink.loop_cleaning() && !sink.loop_control_reset_pending()) cleanup_pending_ = false;
-        if (edit_stopped_ && state_ == State::preparing) { prepare_step(0); return; }
         if (!clock.running) return;
         if (state_ == State::armed && clock.value >= boundary_) {
             if (late_us(clock.value - boundary_) > 1000 || sink.loop_cleaning() || sink.loop_control_reset_pending()) { abort_candidate(Error::late); return; }
@@ -310,7 +295,7 @@ public:
                 first_played = true;
             }
         }
-        if (state_ == State::preparing && !publishing_) prepare_step((clock.value - origin_) / length());
+        if (state_ == State::preparing && !publishing_) merge_step((clock.value - origin_) / length());
         if (!playing()) return;
         uint64_t current_cycle = (clock.value - origin_) / length();
         if (current_cycle != cycle_) {
@@ -387,7 +372,7 @@ private:
     Sink *sink_ = nullptr;
     unsigned held_count_ = 0, active_ = absent, previous_ = absent, candidate_ = absent;
     unsigned outputs_ = 0, failed_outputs_ = 0, late_ = 0, restart_ = 0, last_restart_ = 0;
-    unsigned merge_count_ = 0, merge_cursor_ = 0, base_count_ = 0;
+    unsigned base_count_ = 0;
     MidiFile *import_source_ = nullptr;
     unsigned import_stage_ = 0, import_cursor_ = 0, import_count_ = 0;
     uint64_t import_length_ = 0;
@@ -395,7 +380,7 @@ private:
     State state_ = State::empty;
     Error error_ = Error::none;
     bool configured_ = false, transport_armed_ = false, launch_with_record_ = false, publishing_ = false, dirty_ = false, saving_ = false, shutdown_ = false, first_pending_ = false, import_pending_ = false, merging_ = false, cleanup_pending_ = false;
-    bool backward_ = false, direction_pending_ = false, reversing_ = false, edit_stopped_ = false;
+    bool backward_ = false, direction_pending_ = false;
     unsigned cleanup_cursor_ = 0;
     unsigned quarter_us_ = 500000, maximum_late_us_ = 0;
     unsigned peak_events_ = 0, peak_held_ = 0;
@@ -459,7 +444,6 @@ private:
         if (!data.reserve(std::min(32u,settings_.events),std::min(32u,settings_.events) * 3)
             || !held.resize(8 * sizeof(Held))) return fail(Error::memory);
         g.data.swap(data); held_.swap(held); capture_.swap(capture);
-        reversing_ = edit_stopped_ = false;
         candidate_ = candidate; g.count = 0; g.length = g.last_time = 0;
         held_count_ = 0; capture_cycle_ = 0; close_ = 0;
         pairing_ = unsigned(std::min(uint64_t(UINT32_MAX),beat * 2000 / tempo));
@@ -490,7 +474,6 @@ private:
         recorder_.cancel(); candidate_ = absent; held_count_ = 0; publishing_ = false;
         state_ = active_ < 3 ? (was_playing ? State::playing : State::stopped) : State::empty; error_ = error;
         first_pending_ = import_pending_ = false;
-        reversing_ = edit_stopped_ = false;
         if (active_ == absent) transport_armed_ = false;
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -621,21 +604,21 @@ private:
     bool begin_merge(bool merge) {
         merging_ = merge;
         base_count_ = merge ? generations_[active_].count : 0;
-        merge_count_ = base_count_ + generations_[candidate_].count; merge_cursor_ = 0;
+        const unsigned merge_count = base_count_ + generations_[candidate_].count;
         if (!merge) return begin_file();
-        if (!order_.resize(merge_count_ * sizeof(unsigned))) { abort_candidate(Error::memory); return false; }
+        if (!order_.resize(merge_count * sizeof(unsigned))) { abort_candidate(Error::memory); return false; }
         auto *order = reinterpret_cast<unsigned *>(order_.data);
-        for (unsigned i = 0; i < merge_count_; ++i) new (order + i) unsigned(i);
-        std::sort(order,order + merge_count_,[&](unsigned a, unsigned b) {
+        for (unsigned i = 0; i < merge_count; ++i) new (order + i) unsigned(i);
+        std::sort(order,order + merge_count,[&](unsigned a, unsigned b) {
             auto left = merge_event(a), right = merge_event(b);
             return left.time == right.time ? a < b : left.time < right.time;
         });
         scratch_.clear();
-        for (unsigned i = 0; i < merge_count_;) {
+        for (unsigned i = 0; i < merge_count;) {
             auto event = merge_event(order[i]);
             unsigned count = event.previous ? event.next - event.previous : 1;
             Packet packets[6];
-            if (count > 6 || count > merge_count_ - i) { abort_candidate(Error::file); return false; }
+            if (count > 6 || count > merge_count - i) { abort_candidate(Error::file); return false; }
             for (unsigned j = 0; j < count; ++j) {
                 auto part = merge_event(order[i + j]);
                 packets[j] = {uint8_t(part.status >> 4),{part.status,part.first,part.second}};
@@ -643,7 +626,7 @@ private:
             if (!scratch_.append(packets,count,event.time)) { abort_candidate(Error::memory); return false; }
             i += count;
         }
-        auto &g = generations_[candidate_]; g.data.swap(scratch_); g.count = merge_count_;
+        auto &g = generations_[candidate_]; g.data.swap(scratch_); g.count = merge_count;
         scratch_.clear(); order_.clear();
         return begin_file();
     }
@@ -652,48 +635,17 @@ private:
 #endif
     bool begin_file() {
         auto &g = generations_[candidate_]; g.data.length = g.length;
-        merge_count_ = g.count; merge_cursor_ = 0;
         if (backward_ && !g.data.prepare_reverse()) { abort_candidate(Error::memory); return false; }
         if (!prepare_output(g.data)) { abort_candidate(Error::memory); return false; }
         if (!import_pending_) state_ = State::preparing;
         return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(looper_prepare_step)
-#endif
-    void prepare_step(uint64_t current_cycle) {
-        if (reversing_) {
-            for (unsigned work = 0; work < 16 && merge_cursor_ < merge_count_;) {
-                auto &g = generations_[active_];
-                MidiFilePlayer::Event event;
-                if (!g.data.reversed(merge_cursor_,event)) { abort_candidate(Error::file); return; }
-                unsigned count = event.previous ? event.next - event.previous : 1;
-                Packet packets[6];
-                if (count > 6 || count > merge_count_ - merge_cursor_) { abort_candidate(Error::file); return; }
-                for (unsigned j = 0; j < count; ++j) {
-                    MidiFilePlayer::Event part; if (!g.data.reversed(merge_cursor_ + j,part)) { abort_candidate(Error::file); return; }
-                    packets[j] = {uint8_t(part.status >> 4),{part.status,part.first,part.second}};
-                }
-                if (!generations_[candidate_].data.append(packets,count,event.time)) { abort_candidate(Error::memory); return; }
-                merge_cursor_ += count; work += count;
-            }
-            if (merge_cursor_ == merge_count_) {
-                if (!backward_) generations_[active_].data.release_reverse();
-                reversing_ = false; merge_cursor_ = 0; begin_file();
-            }
-            return;
-        }
-        merge_step(current_cycle);
-    }
-#ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(looper_merge_step)
 #endif
     void merge_step(uint64_t current_cycle = 0) {
         held_count_ = 0;
-        if (edit_stopped_) {
-            previous_ = active_; active_ = candidate_; candidate_ = absent;
-            edit_stopped_ = false; dirty_ = true; state_ = State::stopped;
-        } else if (first_pending_ || import_pending_) {
+        if (first_pending_ || import_pending_) {
             active_ = candidate_; candidate_ = absent; previous_ = absent;
             state_ = import_pending_ ? State::stopped : State::playing;
             dirty_ = !import_pending_; if (import_pending_) backward_ = false; first_pending_ = import_pending_ = false;

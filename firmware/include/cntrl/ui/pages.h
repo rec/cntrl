@@ -5,7 +5,6 @@
 #include <cntrl/clock_generator.h>
 #include <cntrl/midi_outputs.h>
 #include <cntrl/midi_monitor.h>
-#include <cntrl/midi_looper.h>
 #include <cntrl/midi_arpeggiator.h>
 #include <cntrl/cable_test.h>
 #include <cntrl/panic.h>
@@ -70,14 +69,13 @@ public:
         if (display == 0) for (unsigned i = 0; i < 4; ++i) result.circles[i] = content.circles[i];
         return result;
     }
-    enum class Page { status = 1, cable = 3, panic, none = 10, patch_chooser, midi_monitor, midi_looper, arpeggiator, banked, pong, language, time = PageLayout::time, calibrate, doom, setups, songs, switches, settings, memon };
+    enum class Page { status = 1, cable = 3, panic, none = 10, patch_chooser, midi_monitor, arpeggiator = PageLayout::arpeggiator, banked, pong, language, time = PageLayout::time, calibrate, doom, setups, songs, switches, settings, memon };
     struct ViewState {
         unsigned index = 0;
         Picker language;
         Page page = Page::none;
         bool dirty = true, flashing = false, held = false, contact = false;
         uint32_t refreshed = 0;
-        char looper_prompt[96] = {};
         Pong pong;
     };
     ViewState save_view() const {
@@ -86,7 +84,6 @@ public:
         view.language = language;
         view.dirty = dirty_; view.flashing = flashing_; view.held = held_; view.refreshed = refreshed_;
         view.contact = contact_;
-        std::memcpy(view.looper_prompt,looper_prompt,sizeof(looper_prompt));
         view.pong = pong;
         return view;
     }
@@ -95,7 +92,6 @@ public:
         language = view.language;
         dirty_ = view.dirty; flashing_ = view.flashing; held_ = view.held; refreshed_ = view.refreshed;
         contact_ = view.contact;
-        std::memcpy(looper_prompt,view.looper_prompt,sizeof(looper_prompt));
         pong = view.pong;
     }
     midi::MidiArpeggiator *arpeggiator = nullptr;
@@ -103,8 +99,6 @@ public:
     midi::Monitor *monitor = nullptr;
     Hardware *languages = nullptr;
     Picker language;
-    midi::MidiLooper *looper = nullptr;
-    char looper_prompt[96] = {};
     void layout(cntrl::PageLayout layout) {
         layout_ = layout;
         index_ = 0;
@@ -296,7 +290,6 @@ public:
         if (dirty_) return true;
         if (page_ == Page::language) return uint32_t(now - refreshed_) >= 4 && language.changed(now, refreshed_);
         if (page_ == Page::midi_monitor) return uint32_t(now - refreshed_) >= midi::Monitor::refresh_ms;
-        if (page_ == Page::midi_looper) return uint32_t(now - refreshed_) >= 50;
         if (page_ == Page::arpeggiator) return uint32_t(now - refreshed_) >= 50;
         if (page_ == Page::cable || page_ == Page::panic) return uint32_t(now - refreshed_) >= 80;
         if (page_ == Page::status) return uint32_t(now - refreshed_) >= settings_[R::refresh];
@@ -366,7 +359,7 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_view)
 #endif
-    cntrl::Pane view(uint32_t now, uint32_t now_us, const PerformanceStatus &live_status, const cntrl::CableTest::Status &cable = {}, cntrl::Panic::Status panic = cntrl::Panic::Status::ready, unsigned display = 0, unsigned count = 1, const char *contact = "", bool direct_page_switch = true, const uint8_t *contact_style = nullptr, Bitmap contact_artwork = {}, bool contact_edit = false) {
+    cntrl::Pane view(uint32_t now, const PerformanceStatus &live_status, const cntrl::CableTest::Status &cable = {}, cntrl::Panic::Status panic = cntrl::Panic::Status::ready, unsigned display = 0, unsigned count = 1, const char *contact = "", bool direct_page_switch = true, const uint8_t *contact_style = nullptr, Bitmap contact_artwork = {}, bool contact_edit = false) {
         using R = cntrl::PageSettings;
         const auto &status = status_snapshot ? status_snapshot->performance : live_status;
         dirty_ = false; refreshed_ = now;
@@ -390,7 +383,6 @@ public:
         if (page_ == Page::language) { language_view(pane, display, now, direct_page_switch); return pane; }
         if (page_ == Page::pong) { pong_view(pane, display); return pane; }
         if (page_ == Page::midi_monitor) { monitor_view(pane, display, count); return pane; }
-        if (page_ == Page::midi_looper) { looper_view(pane,beat_position(now_us)); return pane; }
         if (page_ == Page::arpeggiator) { arpeggiator_view(pane); return pane; }
         const unsigned pad = pane.graphics.pad, title = settings_[R::title_height];
         if (page_ == Page::panic) {
@@ -737,28 +729,6 @@ private:
         line(pane,3,text,58,12,settings_[R::status_font],true);
         line(pane,4,arpeggiator ? errors[unsigned(arpeggiator->error())] : "",74,12,settings_[R::status_font],true);
         line(pane,5,arpeggiator && arpeggiator->mono() ? prompt(i18n::Message::record_finish_play_stop_prompt, controls_.previous, controls_.next) : prompt(i18n::Message::on_off_prompt, controls_.next),90,12,settings_[R::status_font],true);
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(looper_view)
-#endif
-    void looper_view(Pane &pane, midi::BeatPosition clock) {
-        using R = cntrl::PageSettings;
-        line(pane,0,i18n::text(i18n::Message::midi_looper),2,18,settings_[R::title_font],true);
-        const char *states[] = {i18n::text(i18n::Message::empty),i18n::text(i18n::Message::armed),i18n::text(i18n::Message::recording),i18n::text(i18n::Message::closing),i18n::text(i18n::Message::playing),i18n::text(i18n::Message::overdub_armed),i18n::text(i18n::Message::overdubbing),i18n::text(i18n::Message::preparing),i18n::text(i18n::Message::stopped),i18n::text(i18n::Message::launch_armed),i18n::text(i18n::Message::undo_pending),i18n::text(i18n::Message::loading)};
-        const char *errors[] = {"",i18n::text(i18n::Message::busy),i18n::text(i18n::Message::clock_unavailable),i18n::text(i18n::Message::capacity_exceeded),i18n::text(i18n::Message::memory_unavailable),i18n::text(i18n::Message::late_boundary),i18n::text(i18n::Message::output_retired),i18n::text(i18n::Message::file_error),i18n::text(i18n::Message::input_changed)};
-        char text[96];
-        std::snprintf(text,sizeof(text),"%s%s%s",looper ? states[unsigned(looper->state())] : i18n::text(i18n::Message::unavailable),
-            looper && looper->error() != midi::MidiLooper::Error::none ? ": " : "",looper ? errors[unsigned(looper->error())] : "");
-        line(pane,1,text,24,14,settings_[R::status_font],true);
-        uint64_t length = looper ? looper->length() : 0;
-        uint64_t position = looper ? looper->position(clock) : 0;
-        i18n::format(text, sizeof(text), i18n::Message::loop_beats, (unsigned long long)(position >> 32), unsigned((position & 0xffffffffu) * 100 >> 32), (unsigned long long)(length >> 32), unsigned((length & 0xffffffffu) * 100 >> 32));
-        line(pane,2,text,42,12,settings_[R::status_font],true);
-        i18n::format(text, sizeof(text), i18n::Message::loop_events, looper ? looper->events() : 0, looper ? looper->capacity() : 0, !clock.running ? i18n::text(i18n::Message::clock_waiting_suffix) : looper && looper->unsaved() ? i18n::text(i18n::Message::unsaved_suffix) : "", looper && looper->backward() ? i18n::text(i18n::Message::backward_suffix) : i18n::text(i18n::Message::forward_suffix));
-        line(pane,3,text,58,12,settings_[R::status_font],true);
-        line(pane,4,looper_prompt[0] ? looper_prompt : looper && looper->direction_pending() ? i18n::text(i18n::Message::direction_change_pending) : "",74,12,settings_[R::status_font],true);
-        line(pane,5,prompt(i18n::Message::record_play_undo_prompt, controls_.previous, controls_.next, controls_.confirm),90,12,settings_[R::status_font],true);
-        line(pane,6,prompt(i18n::Message::clear_more_prompt, controls_.previous_section, controls_.next_section),106,12,settings_[R::status_font],true);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(monitor_view)

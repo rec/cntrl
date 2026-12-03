@@ -180,7 +180,7 @@ void test_display_layouts_history_and_bounded_refresh() {
         layout[12 + 3 * 32 + 32] = unsigned(cntrl::ui::Pages::Page::midi_monitor);
         layout[12 + 3 * 32 + 33] = uint8_t(count); pages.layout({layout});
         for (unsigned display = 0; display < count; ++display) {
-            auto pane = pages.view(100, 100000, {}, {}, cntrl::Panic::Status::ready, display, count);
+            auto pane = pages.view(100, {}, {}, cntrl::Panic::Status::ready, display, count);
             const bool combined = count == 1 || (count == 3 && display == 1);
             const auto &title = pane.lines[0];
             assert(!std::strcmp(title.text, combined ? "MIDI Monitor" : display == 0 ? "Incoming" : "Outgoing"));

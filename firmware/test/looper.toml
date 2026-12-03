@@ -8,9 +8,6 @@ loop_stop_neutral_values = [
 [pages.status]
 type = 'status'
 
-[pages.loop]
-type = 'midi-looper'
-
 [pages.patches]
 type = 'patch-chooser'
 
@@ -46,11 +43,7 @@ action = 'load'
 filename = '42-1.mid'
 
 [patch_cycles]
-loop = ['record', 'play', 'undo', 'clear', 'save', 'load', 'reverse', 'direction']
-
-[patches.reverse]
-operation = 'midi-looper'
-action = 'reverse'
+loop = ['record', 'play', 'undo', 'clear', 'save', 'load', 'direction']
 
 [patches.direction]
 operation = 'midi-looper'
