@@ -1,0 +1,13 @@
+until = '2 seconds'
+
+[[events]]
+at = '1 second'
+kind = 'button'
+target = 'd'
+value = 1
+
+[[events]]
+at = '1.1 seconds'
+kind = 'button'
+target = 'd'
+value = 0

@@ -1,0 +1,14 @@
+[patches.recorder]
+operation = 'midi-recorder'
+switches = 6
+
+[patches.take.scene]
+a = 'recorder'
+
+[[songs]]
+name = 'Recorder'
+patches = ['take']
+
+[[setlists]]
+name = 'Recorder'
+songs = ['Recorder']
