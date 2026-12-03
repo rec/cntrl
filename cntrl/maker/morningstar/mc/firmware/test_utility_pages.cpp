@@ -59,8 +59,7 @@ int main(int argc, char **argv) {
         if (types[page] == Page::status) for (unsigned i = 1; i < cntrl::max_lines; ++i) {
             const auto &line = pane.lines[i];
             if (!line.text[0]) continue;
-            if (i == 2) assert(line.graphics.font == cntrl::ui::localized_face && line.graphics.size <= cntrl::ui::status_size);
-            else assert(line.graphics.font == cntrl::ui::status_face && line.graphics.size == cntrl::ui::status_size);
+            assert(line.graphics.font == cntrl::ui::status_face && line.graphics.size == cntrl::ui::status_size);
         }
         if (types[page] == Page::pong) {
             for (const auto &line : pane.lines) if (line.text[0])

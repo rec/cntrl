@@ -114,14 +114,27 @@ int main(int argc, char **argv) {
         status.starts_status = cntrl::ui::StartsStatus::ready; status.starts = 119;
         status.cpu_basis_points = 1234;
         pages.time(3456789, 0, false);
-        const auto pane = pages.view(3456789, status);
-        assert(!std::strcmp(pane.lines[2].text, "Tempo:---.--  CPU:12.3%"));
+        const auto pane = pages.view(3456789, status, {}, cntrl::Panic::Status::ready, 0, 1, "Owner");
+        assert(!std::strcmp(pane.lines[0].text, "Status"));
+        assert(!std::strcmp(pane.lines[2].text, "Tempo:---.--"));
+        assert(!std::strcmp(pane.lines[3].text, "CPU:12.3%"));
         auto full_load = pages.capture_status(status);
         full_load.tempo_period_us = 500000;
         full_load.performance.cpu_basis_points = 10000;
         pages.status_snapshot = &full_load;
         const auto loaded = pages.view(3456789, {});
-        assert(!std::strcmp(loaded.lines[2].text, "Tempo:120.00  CPU:100.0%"));
+        const auto &tempo = loaded.lines[2], &cpu = loaded.lines[3];
+        assert(!std::strcmp(tempo.text, "Tempo:120.00"));
+        assert(!std::strcmp(cpu.text, "CPU:100.0%"));
+        assert(tempo.y == cpu.y);
+        const auto tempo_bounds = fonts.bounds(tempo.graphics.font, tempo.graphics.size, 0, tempo.text);
+        const auto cpu_bounds = fonts.bounds(cpu.graphics.font, cpu.graphics.size, 0, cpu.text);
+        assert(tempo.x + tempo_bounds.left + tempo_bounds.width < cpu.x + cpu_bounds.left);
+        assert(cpu.x + cpu_bounds.left + cpu_bounds.width == 158);
+        for (unsigned i = 1; i <= 8; ++i) if (loaded.lines[i].text[0]) {
+            assert(loaded.lines[i].graphics.font == cntrl::ui::status_face);
+            assert(loaded.lines[i].graphics.size == cntrl::ui::status_size);
+        }
         pages.status_snapshot = nullptr;
         assert(!std::strcmp(pane.lines[5].text, "Disk:1.0/30G"));
         assert(!std::strcmp(pane.lines[6].text, "Starts:119"));

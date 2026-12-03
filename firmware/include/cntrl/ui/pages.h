@@ -407,15 +407,10 @@ public:
         const unsigned heading_text_height = std::min(title * 3 / 2, (viewport_.height - 2 * pad) / 2);
         const unsigned heading_height = heading_text_height + 4;
         const char *heading = page_ == Page::time ? i18n::text(i18n::Message::tap_tempo) : page_ == Page::status ? i18n::text(i18n::Message::status) : page_ == Page::cable ? i18n::text(i18n::Message::midi_cable_test) : "";
-        char status_heading[64];
-        if (page_ == Page::status && (*contact || contact_edit)) {
-            std::snprintf(status_heading, sizeof(status_heading), "%s / %s %s", heading, label(controls_.confirm), i18n::text(i18n::Message::owner_contact));
-            heading = status_heading;
-        }
 #ifdef CNTRL_EMULATOR
         if (page_ == Page::status && preview_size_) heading = preview_label_;
 #endif
-        page_heading(pane, heading, page_ == Page::status && (*contact || contact_edit));
+        page_heading(pane, heading);
         if (page_ == Page::cable) {
             const bool active = cable.enabled;
             const unsigned font = 16; // Preserve Cable Test's Atkinson font.
@@ -482,6 +477,22 @@ public:
                 std::snprintf(cpu, sizeof(cpu), "%u.%u%%", tenths / 10, tenths % 10);
             }
             format_status(rows[1], 2, i18n::Message::tempo_cpu, tempo + std::strspn(tempo, " "), cpu);
+            const char *tempo_cpu_right = nullptr;
+            // Tighten the gap between the readings when the monospaced text
+            // does not fit, keeping both values at their full precision.
+            if (fonts_.bounds(status_face, status_size, 0, rows[1]).width > int(viewport_.width) - 2 * int(pad))
+                if (auto *separator = std::strstr(rows[1], "  ")) {
+                    *separator = 0;
+                    tempo_cpu_right = separator + 2;
+#ifdef CNTRL_EMULATOR
+                    captions[3] = captions[2];
+                    const unsigned left_end = unsigned(separator - rows[1]), right_start = left_end + 2;
+                    for (auto &span : captions[2].translation_literals)
+                        for (auto &edge : span) edge = std::min(unsigned(edge), left_end);
+                    for (auto &span : captions[3].translation_literals)
+                        for (auto &edge : span) edge -= std::min(unsigned(edge), right_start);
+#endif
+                }
             format_status(rows[2], 4, i18n::Message::ram_value,
                 (unsigned long)(status.ram_used[0] / 1024),
                 (unsigned long)((status.ram_used[0] + status.ram_free[0]) / 1024),
@@ -523,15 +534,14 @@ public:
                 for (unsigned i = 0; i < 5; ++i) {
                     const unsigned y = body_top + body_height * i / 5;
                     const unsigned height = body_height * (i + 1) / 5 - body_height * i / 5;
-                    if (i >= 3) {
-                        const unsigned right = i + 4;
-                        const char *value = i == 3 ? uptime + std::strspn(uptime, " ") : git;
-                        if (*value) line(pane, right, value, y, height, settings_[R::status_font], false, nullptr, 0, viewport_.width, maximum_size, true);
-                        line(pane, i + 2, rows[i], y, height, settings_[R::status_font], false, nullptr, 0, *value ? unsigned(pane.lines[right].x) : viewport_.width, maximum_size);
-                        if (*value) pane.lines[right].y = pane.lines[i + 2].y;
-                    } else {
-                        line(pane, i < 2 ? i + 1 : i + 2, rows[i], y, height, settings_[R::status_font], false, nullptr, 0, viewport_.width, maximum_size);
-                    }
+                    const unsigned left = i < 2 ? i + 1 : i + 2, right = i == 1 ? 3 : i + 4;
+                    const char *value = i == 1 ? tempo_cpu_right : i == 3 ? uptime + std::strspn(uptime, " ") : i == 4 ? git : nullptr;
+                    const bool paired = value && *value;
+                    if (paired) line(pane, right, value, y, height, settings_[R::status_font], false, nullptr, 0, viewport_.width, maximum_size, true);
+                    // The right-hand text already leaves the outer padding.
+                    const unsigned edge = paired ? unsigned(pane.lines[right].x) + (i == 1 ? pad : 0) : viewport_.width;
+                    line(pane, left, rows[i], y, height, settings_[R::status_font], false, nullptr, 0, edge, maximum_size);
+                    if (paired) pane.lines[right].y = pane.lines[left].y;
                 }
             };
             body(96);
@@ -832,11 +842,7 @@ private:
         if (ordinary) {
             face = 17;
             maximum_size = std::min(maximum_size, index ? (page_ == Page::panic ? 24u : 12u) : 16u);
-        } else if (!preview && page_ == Page::status && index) {
-            // Both Status values must fit on one 160-pixel panel at full precision.
-            face = index == 2 ? localized_face : status_face;
-            if (index == 2) maximum_size = std::min(maximum_size, status_size);
-        }
+        } else if (!preview && page_ == Page::status && index) face = status_face;
         if (!preview && i18n::translated_ui && face != status_face && page_ != Page::memon) face = localized_face;
         l.graphics = pane.graphics; l.graphics.font = uint8_t(face);
         l.graphics.asset = preview ? 0 : i18n::identity(text);

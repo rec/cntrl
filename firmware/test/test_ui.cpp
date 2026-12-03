@@ -908,7 +908,7 @@ int main() {
         assert(localized.lines[0].graphics.font == cntrl::ui::localized_face);
         for (unsigned i = 1; i <= 8; ++i)
             if (localized.lines[i].text[0])
-                assert(localized.lines[i].graphics.font == (i == 2 ? cntrl::ui::localized_face : cntrl::ui::status_face));
+                assert(localized.lines[i].graphics.font == cntrl::ui::status_face);
         cntrl::ui::i18n::translated_ui = false;
         pages.configure(settings);
     }
