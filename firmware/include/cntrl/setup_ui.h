@@ -27,22 +27,7 @@ public:
     void resume_settings() { mode_ = Mode::current; locked_ = true; render(); }
     void refresh() { if (open()) render(); }
     bool editing_text() const {
-        return mode_ == Mode::contact || (mode_ == Mode::decision
-            && (device_editor_ == Mode::contact || device_editor_ == Mode::calibration_name));
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(setup_ui_enter_contact)
-#endif
-    bool enter_contact() {
-        if (open() || docs_.busy() || docs_.dirty() || !docs_.global_preferences()) return false;
-        settings_ = true;
-        contact_shortcut_ = true;
-        shortcut_hint_ = return_from_shortcut_ = false;
-        locked_ = true;
-        begin_contact();
-        contact_cursor_ = unsigned(std::strlen(contact_draft_));
-        render();
-        return true;
+        return mode_ == Mode::calibration_name || (mode_ == Mode::decision && device_editor_ == Mode::calibration_name);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(setup_ui_text_key)
@@ -54,20 +39,20 @@ public:
             if (key == '\n') button(2, true, now);
             return;
         }
-        if (key == '\n' && device_editor_ == Mode::calibration_name) { button(5, true, now); return; }
-        char *position = contact_draft_ + contact_cursor_;
+        if (key == '\n') { button(5, true, now); return; }
+        char *position = name_draft_ + name_cursor_;
         if (key == '\b') {
-            if (!contact_cursor_) return;
-            do { --contact_cursor_; } while ((uint8_t(contact_draft_[contact_cursor_]) & 0xc0) == 0x80);
-            std::memmove(contact_draft_ + contact_cursor_, position, std::strlen(position) + 1);
+            if (!name_cursor_) return;
+            do { --name_cursor_; } while ((uint8_t(name_draft_[name_cursor_]) & 0xc0) == 0x80);
+            std::memmove(name_draft_ + name_cursor_, position, std::strlen(position) + 1);
         } else {
-            if (key != '\n' && (key < 32 || key > 126)) return;
-            if (std::strlen(contact_draft_) + 1 >= sizeof(contact_draft_)) {
+            if (key < 32 || key > 126) return;
+            if (std::strlen(name_draft_) + 1 >= sizeof(name_draft_)) {
                 hardware_.error(ui::i18n::text(ui::i18n::Message::capacity_exceeded)); return;
             }
             std::memmove(position + 1, position, std::strlen(position) + 1);
             *position = char(key);
-            ++contact_cursor_;
+            ++name_cursor_;
         }
         render();
     }
@@ -102,7 +87,7 @@ public:
     bool return_to_performance() {
         if (!settings_ || !open() || docs_.busy() || browsing_ || mode_ == Mode::language_saving) return false;
         if (mode_ == Mode::decision) { return_from_shortcut_ = true; return true; }
-        const bool changed = device_editor_ == Mode::contact || device_editor_ == Mode::calibration_name ? text_changed()
+        const bool changed = device_editor_ == Mode::calibration_name ? text_changed()
             : device_editor_ == Mode::startup_set ? std::strcmp(startup_draft_, docs_.startup_set()) != 0
             : device_editor_ == Mode::brightness ? brightness_changed()
             : device_editor_ == Mode::boot_firmware ? boot_draft_ != hardware_.boot_firmware()
@@ -207,21 +192,20 @@ public:
             const auto *pedals = hardware_.expression_calibration();
             const bool calibration_available = pedals && pedals->count();
             if (button < 2) {
-                do { item_ = (item_ + (button ? 1 : 5)) % 6; }
-                while ((item_ == 2 && !preferences_available) || (item_ == 3 && !boot_available)
-                    || (item_ == 4 && !language_available) || (item_ == 5 && !calibration_available));
+                do { item_ = (item_ + (button ? 1 : 4)) % 5; }
+                while ((item_ == 1 && !preferences_available) || (item_ == 2 && !boot_available)
+                    || (item_ == 3 && !language_available) || (item_ == 4 && !calibration_available));
             }
             else if (button == 5) mode_ = Mode::current;
             else if (button == 2 && !item_) begin_startup_set(docs_.startup_set());
-            else if (button == 2 && item_ == 1) begin_contact();
-            else if (button == 2 && item_ == 2) begin_brightness();
-            else if (button == 2 && item_ == 3) {
+            else if (button == 2 && item_ == 1) begin_brightness();
+            else if (button == 2 && item_ == 2) {
                 boot_draft_ = hardware_.boot_firmware();
                 mode_ = device_editor_ = Mode::boot_firmware;
-            } else if (button == 2 && item_ == 4 && language_available) {
+            } else if (button == 2 && item_ == 3 && language_available) {
                 std::snprintf(language_draft_, sizeof(language_draft_), "%s", hardware_.current_language());
                 mode_ = device_editor_ = Mode::language;
-            } else if (button == 2 && item_ == 5 && calibration_available) mode_ = device_editor_ = Mode::calibration;
+            } else if (button == 2 && item_ == 4 && calibration_available) mode_ = device_editor_ = Mode::calibration;
         } else if (mode_ == Mode::calibration) {
             auto &pedals = *hardware_.expression_calibration();
             if ((button == 2 || button == 5) && pedals.captured()) {
@@ -260,8 +244,8 @@ public:
             }
         } else if (mode_ == Mode::brightness) {
             brightness_button(button);
-        } else if (mode_ == Mode::contact || mode_ == Mode::contact_action) {
-            contact_button(button);
+        } else if (mode_ == Mode::calibration_name || mode_ == Mode::calibration_name_action) {
+            calibration_name_button(button);
         } else if (mode_ == Mode::startup_set) {
             if (button < 2) {
                 const unsigned count = songs_->counts().sets + 1;
@@ -324,7 +308,7 @@ public:
         } else if (mode_ == Mode::decision && device_editor_ != Mode::closed) {
             if (button < 2) item_ = (item_ + 3 + (button == 0 ? -1 : 1)) % 3;
             else if (button == 5 || (button == 2 && item_ == 2))
-                keep_editing(device_editor_ == Mode::calibration_name ? Mode::contact : device_editor_);
+                keep_editing(device_editor_);
             else if (button == 2) {
                 if (!item_ && device_editor_ == Mode::language) {
                     if (hardware_.request_language(language_draft_)) { mode_ = Mode::language_saving; render(); }
@@ -353,7 +337,7 @@ public:
     }
 private:
     enum class Mode { closed, current, pedal, brightness, startup_set, boot_firmware, language, language_saving,
-                      calibration, contact, contact_action, catalogue, action, selecting, decision, saving,
+                      calibration, calibration_name_action, catalogue, action, selecting, decision, saving,
                       failed, history, comparison, history_work, instruments, instrument_value,
                       calibration_options, calibration_delay, calibration_name };
     Documents &docs_; Hardware &hardware_;
@@ -377,9 +361,8 @@ private:
     unsigned startup_choice_ = 0;
     char startup_draft_[64] = {};
     char current_set_[64] = {};
-    char contact_draft_[sizeof(GlobalSettings::Values::name_and_contact)] = {};
-    unsigned contact_cursor_ = 0;
-    bool contact_shortcut_ = false;
+    char name_draft_[128] = {};
+    unsigned name_cursor_ = 0;
     unsigned calibration_choice_ = 0, calibration_delay_ = 0, calibration_step_ = 100;
     bool has_performance_shortcut() const { return current_set_[0]; }
     char name_[64] = {};
@@ -423,16 +406,16 @@ private:
     }
     void leave_device_editor() {
         if (device_editor_ == Mode::calibration) hardware_.expression_calibration()->cancel();
-        if (return_from_shortcut_ || contact_shortcut_) { close(); return; }
+        if (return_from_shortcut_) { close(); return; }
         if (device_editor_ == Mode::calibration_name || device_editor_ == Mode::calibration_delay) {
             mode_ = Mode::calibration_options; device_editor_ = Mode::closed; return;
         }
         if (device_editor_ == Mode::brightness) {
-            mode_ = Mode::pedal; item_ = 2; device_editor_ = Mode::closed; return;
+            mode_ = Mode::pedal; item_ = 1; device_editor_ = Mode::closed; return;
         }
         mode_ = shortcut_ == Shortcut::pedal ? Mode::pedal : Mode::current;
-        item_ = device_editor_ == Mode::calibration ? 5 : device_editor_ == Mode::language ? 4
-            : device_editor_ == Mode::boot_firmware ? 3 : device_editor_ == Mode::contact ? 1 : 0;
+        item_ = device_editor_ == Mode::calibration ? 4 : device_editor_ == Mode::language ? 3
+            : device_editor_ == Mode::boot_firmware ? 2 : 0;
         device_editor_ = Mode::closed;
     }
     bool language_changed() const { return std::strcmp(language_draft_, hardware_.current_language()) != 0; }
@@ -456,7 +439,7 @@ private:
             const bool naming = device_editor_ == Mode::calibration_name;
             return !docs_.busy() && !hardware_.configuration_locked()
                 && pedals.save_calibration_settings(naming ? pedals.settle_ms() : calibration_delay_,
-                    calibration_choice_, naming ? contact_draft_ : nullptr);
+                    calibration_choice_, naming ? name_draft_ : nullptr);
         }
         if (device_editor_ == Mode::boot_firmware) {
             if (const char *error = hardware_.save_boot_firmware(boot_draft_)) {
@@ -467,7 +450,6 @@ private:
             }
             return true;
         }
-        if (device_editor_ == Mode::contact) return docs_.name_and_contact(contact_draft_);
         if (device_editor_ == Mode::brightness)
             return docs_.global_change(0, brightness_, !brightness_known_, hardware_.global_settings_busy());
         return (!startup_draft_[0] || songs_->setlist(startup_draft_)) && docs_.startup_set(startup_draft_);
@@ -501,7 +483,7 @@ private:
     }
     void keep_editing(Mode fallback) {
         if (device_editor_ == Mode::calibration) hardware_.expression_calibration()->pause_capture(false);
-        mode_ = return_from_shortcut_ && resume_editor_ != Mode::closed && resume_editor_ != Mode::contact_action && resume_editor_ != Mode::failed
+        mode_ = return_from_shortcut_ && resume_editor_ != Mode::closed && resume_editor_ != Mode::calibration_name_action && resume_editor_ != Mode::failed
             ? resume_editor_ : fallback;
         return_from_shortcut_ = false;
         resume_editor_ = Mode::closed;
@@ -521,14 +503,13 @@ private:
                 mode_ = device_editor_ = Mode::calibration_delay;
             } else if (button == 2) {
                 const char *label = pedals.name(calibration_choice_);
-                if (std::strlen(label) >= sizeof(contact_draft_)) {
+                if (std::strlen(label) >= sizeof(name_draft_)) {
                     hardware_.error(ui::i18n::text(ui::i18n::Message::capacity_exceeded));
                     return;
                 }
-                std::strcpy(contact_draft_, label);
-                contact_cursor_ = 0;
-                device_editor_ = Mode::calibration_name;
-                mode_ = Mode::contact;
+                std::strcpy(name_draft_, label);
+                name_cursor_ = 0;
+                mode_ = device_editor_ = Mode::calibration_name;
             }
         } else if (button < 2) {
             const int step = int(calibration_step_);
@@ -542,42 +523,40 @@ private:
         }
     }
     bool text_changed() const {
-        const char *original = device_editor_ == Mode::calibration_name ? hardware_.expression_calibration()->name(calibration_choice_)
-            : docs_.name_and_contact();
-        return std::strcmp(contact_draft_, original) != 0;
+        const char *original = hardware_.expression_calibration()->name(calibration_choice_);
+        return std::strcmp(name_draft_, original) != 0;
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(setup_ui_contact_button)
+    CNTRL_FLASH_ROUTINE(setup_ui_calibration_name_button)
 #endif
-    void contact_button(unsigned button) {
-        char *const position = contact_draft_ + contact_cursor_;
+    void calibration_name_button(unsigned button) {
+        char *const position = name_draft_ + name_cursor_;
         const char *next = position;
         uint32_t code = 0;
         ui::utf8::next(next, code);
-        const unsigned length = unsigned(std::strlen(contact_draft_));
-        const bool naming = device_editor_ == Mode::calibration_name;
-        if (mode_ == Mode::contact_action) {
-            if (button < 2) item_ = naming ? (item_ == 0 ? 2 : 0) : (item_ + (button ? 1 : 2)) % 3;
-            else if (button == 5) mode_ = Mode::contact;
+        const unsigned length = unsigned(std::strlen(name_draft_));
+        if (mode_ == Mode::calibration_name_action) {
+            if (button < 2) item_ = 1 - item_;
+            else if (button == 5) mode_ = Mode::calibration_name;
             else if (button == 2) {
-                if (item_ == 2) std::memmove(position, next, std::strlen(next) + 1);
-                else if (length + 1 < sizeof(contact_draft_)) {
+                if (item_) std::memmove(position, next, std::strlen(next) + 1);
+                else if (length + 1 < sizeof(name_draft_)) {
                     std::memmove(position + 1, position, std::strlen(position) + 1);
-                    *position = item_ ? '\n' : ' ';
+                    *position = ' ';
                 } else { hardware_.error(ui::i18n::text(ui::i18n::Message::capacity_exceeded)); return; }
-                mode_ = Mode::contact;
+                mode_ = Mode::calibration_name;
             }
             return;
         }
         if (button == 5) {
-            if (text_changed()) { mode_ = Mode::decision; item_ = contact_shortcut_ ? 0 : 2; }
+            if (text_changed()) { mode_ = Mode::decision; item_ = 2; }
             else leave_device_editor();
-        } else if (button == 2) { mode_ = Mode::contact_action; item_ = 0; }
-        else if (button == 3 && contact_cursor_) {
-            do { --contact_cursor_; } while ((uint8_t(contact_draft_[contact_cursor_]) & 0xc0) == 0x80);
-        } else if (button == 4) contact_cursor_ = unsigned(next - contact_draft_);
+        } else if (button == 2) { mode_ = Mode::calibration_name_action; item_ = 0; }
+        else if (button == 3 && name_cursor_) {
+            do { --name_cursor_; } while ((uint8_t(name_draft_[name_cursor_]) & 0xc0) == 0x80);
+        } else if (button == 4) name_cursor_ = unsigned(next - name_draft_);
         else if (button < 2) {
-            if (!code && length + 1 >= sizeof(contact_draft_)) {
+            if (!code && length + 1 >= sizeof(name_draft_)) {
                 hardware_.error(ui::i18n::text(ui::i18n::Message::capacity_exceeded)); return;
             }
             std::memmove(position + 1, next, std::strlen(next) + 1);
@@ -585,12 +564,7 @@ private:
                 : button ? 'a' : 'A';
         }
     }
-    void begin_contact() {
-        std::strcpy(contact_draft_, docs_.name_and_contact());
-        contact_cursor_ = 0;
-        mode_ = device_editor_ = Mode::contact;
-    }
-    void close() { contact_shortcut_ = false; mode_ = Mode::closed; docs_.redraw(); }
+    void close() { mode_ = Mode::closed; docs_.redraw(); }
     void browse(bool backward) {
         if (docs_.browse(name_, backward)) browsing_ = true;
     }
@@ -628,9 +602,9 @@ private:
         }
         else if (mode_ == Mode::pedal) {
             title = ui::i18n::text(ui::i18n::Message::pedal);
-            value = item_ == 5 ? ui::i18n::text(ui::i18n::Message::calibrate) : item_ == 4 ? ui::i18n::text(ui::i18n::Message::language)
-                : item_ == 3 ? "Boot firmware" : item_ == 2 ? ui::i18n::text(ui::i18n::Message::brightness)
-                : ui::i18n::text(item_ ? ui::i18n::Message::owner_contact : ui::i18n::Message::startup_set);
+            value = item_ == 4 ? ui::i18n::text(ui::i18n::Message::calibrate) : item_ == 3 ? ui::i18n::text(ui::i18n::Message::language)
+                : item_ == 2 ? "Boot firmware" : item_ == 1 ? ui::i18n::text(ui::i18n::Message::brightness)
+                : ui::i18n::text(ui::i18n::Message::startup_set);
         }
         else if (mode_ == Mode::boot_firmware) {
             title = "Boot firmware";
@@ -662,17 +636,14 @@ private:
             std::snprintf(number, sizeof(number), "%u", brightness_);
             value = number;
         }
-        else if (mode_ == Mode::contact || mode_ == Mode::contact_action) {
-            title = ui::i18n::text(ui::i18n::Message::owner_contact);
-            if (device_editor_ == Mode::calibration_name) {
-                std::snprintf(calibration_title, sizeof(calibration_title), "Jack %u name", calibration_choice_ + 1);
-                title = calibration_title;
-            }
-            const char *selected = contact_draft_ + contact_cursor_;
+        else if (mode_ == Mode::calibration_name || mode_ == Mode::calibration_name_action) {
+            std::snprintf(calibration_title, sizeof(calibration_title), "Jack %u name", calibration_choice_ + 1);
+            title = calibration_title;
+            const char *selected = name_draft_ + name_cursor_;
             const char *start = selected, *next = selected;
             uint32_t code = 0;
             ui::utf8::next(next, code);
-            for (unsigned i = 0; i < 6 && start > contact_draft_ && start[-1] != '\n'; ++i)
+            for (unsigned i = 0; i < 6 && start > name_draft_ && start[-1] != '\n'; ++i)
                 do { --start; } while ((uint8_t(*start) & 0xc0) == 0x80);
             const char *end = next;
             for (unsigned i = 0; i < 6 && *end && *end != '\n' && code != '\n'; ++i) {
@@ -682,10 +653,8 @@ private:
             std::snprintf(number, sizeof(number), "%.*s[%.*s]%.*s", int(selected - start), start,
                 code == '\n' ? 0 : int(next - selected), selected, int(end - next), next);
             value = number;
-            if (mode_ == Mode::contact_action) {
-                const ui::i18n::Message actions[] = {ui::i18n::Message::insert_space, ui::i18n::Message::insert_line_break, ui::i18n::Message::delete_character};
-                value_label = ui::i18n::text(actions[item_]);
-            } else if (code == '\n') value_label = ui::i18n::text(ui::i18n::Message::line_break);
+            if (mode_ == Mode::calibration_name_action)
+                value_label = ui::i18n::text(item_ ? ui::i18n::Message::delete_character : ui::i18n::Message::insert_space);
             else value_label = ui::i18n::text(ui::i18n::Message::value);
         }
         else if (mode_ == Mode::startup_set) {
@@ -807,7 +776,7 @@ private:
                 char step[24]; std::snprintf(step, sizeof(step), "Step %u ms", calibration_step_);
                 ui::copy_caption(views[0].lines[2], prompt.clear().add(Role::next_section, step).text());
             }
-            if (mode_ == Mode::contact) {
+            if (mode_ == Mode::calibration_name) {
                 ui::copy_caption(views[0].lines[0], prompt.clear().pair(Role::previous, Role::next, ui::i18n::text(ui::i18n::Message::adjust)).text());
                 ui::copy_caption(views[0].lines[1], prompt.clear().add(Role::confirm, ui::i18n::text(ui::i18n::Message::action)).add(Role::back, ui::i18n::text(ui::i18n::Message::back), ", ").text());
                 ui::copy_caption(views[0].lines[2], prompt.clear().pair(Role::previous_section, Role::next_section, ui::i18n::text(ui::i18n::Message::position_action)).text());
@@ -828,8 +797,6 @@ private:
                 ui::copy_caption(views[2].lines[1], ui::i18n::text(action));
                 if (device_editor_ == Mode::startup_set)
                     ui::copy_caption(views[2].lines[2], startup_draft_[0] ? startup_draft_ : ui::i18n::text(ui::i18n::Message::none));
-                else if (device_editor_ == Mode::contact)
-                    ui::copy_caption(views[2].lines[2], ui::i18n::text(ui::i18n::Message::owner_contact));
                 else if (device_editor_ == Mode::boot_firmware) {
                     ui::copy_caption(views[2].lines[0], "Boot firmware");
                     ui::copy_caption(views[2].lines[2], boot_draft_ == BootFirmware::stock ? "Stock firmware" : "CNTRL");
@@ -842,7 +809,7 @@ private:
                     ui::copy_caption(views[2].lines[2], ui::i18n::text(ui::i18n::Message::calibrate));
                 else if (device_editor_ == Mode::calibration_name) {
                     std::snprintf(views[2].lines[0].text, 64, "Jack %u name", calibration_choice_ + 1);
-                    ui::copy_caption(views[2].lines[2], contact_draft_[0] ? contact_draft_ : ui::i18n::text(ui::i18n::Message::none));
+                    ui::copy_caption(views[2].lines[2], name_draft_[0] ? name_draft_ : ui::i18n::text(ui::i18n::Message::none));
                 } else if (device_editor_ == Mode::calibration_delay) {
                     ui::copy_caption(views[2].lines[0], "Settling time");
                     std::snprintf(views[2].lines[2].text, 64, "%u ms", calibration_delay_);

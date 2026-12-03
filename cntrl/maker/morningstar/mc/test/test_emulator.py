@@ -368,11 +368,8 @@ def test_status_switch_c_toggles_the_saved_owner_contact(
 
     with backend.Session(layout, target, executable, storage, setup) as session:
         session.advance(150_000)
-        diagnostics = dict(session.frames)
         session.capture_corrections(True)
-        press_c(session)
         multiline = dict(session.frames)
-        assert multiline != diagnostics
         assert [
             r.original
             for r in session.correction_regions
@@ -385,17 +382,20 @@ def test_status_switch_c_toggles_the_saved_owner_contact(
             assert {b'\0\x10', b'\xff\xff'} <= colors
         assert not [m for m in session.messages if m.kind in ('midi', 'error')]
         press_c(session)
-        assert session.frames == diagnostics
+        assert session.frames != multiline
+        assert any(r.message == 'status' for r in session.correction_regions)
+        press_c(session)
+        assert session.frames == multiline
 
     journal.write_bytes(
         device_globals.journal(Overlay(name_and_contact='Alex Example'))
     )
     with backend.Session(layout, target, executable, storage, setup) as session:
-        press_c(session)
+        session.advance(150_000)
         assert session.frames != multiline
 
 
-def test_contact_opens_keyboard_editor_on_double_c_and_saves(tmp_path: Path) -> None:
+def test_status_contact_only_toggles_with_keyboard_connected(tmp_path: Path) -> None:
     target = cli.load_target(export(None, 'mc6_pro', tmp_path / 'profile'))
     layout = EmulatorLayout.load(Path(__file__).parents[1] / 'emulator/mc6-pro.toml')
     source = {'pages': {'status': {'type': 'status'}}, 'use_animations': False}
@@ -411,59 +411,31 @@ def test_contact_opens_keyboard_editor_on_double_c_and_saves(tmp_path: Path) -> 
     executable = backend.build(target, tmp_path / 'native', Path(__file__).parents[5])
 
     with backend.Session(layout, target, executable, storage, setup) as session:
+        session.advance(150_000)
+        contact = dict(session.frames)
 
-        def press(button: str = 'c') -> None:
-            session.button(button, True)
+        def press_c() -> None:
+            session.button('c', True)
             session.advance(session.time_us + 60_000)
-            session.button(button, False)
+            session.button('c', False)
             session.advance(session.time_us + 80_000)
 
-        press()
-        without_keyboard = dict(session.frames)
         session.external_keyboard(True)
-        assert session.frames != without_keyboard
-        session.external_keyboard(False)
-        assert session.frames == without_keyboard
-        session.external_keyboard(True)
-        press()
+        assert session.frames == contact
+        press_c()
+        diagnostics = dict(session.frames)
+        assert diagnostics != contact
+        press_c()
+        assert session.frames == contact
         assert not session.editing_name
+        session.key(ord('!'))
         session.advance(session.time_us + 350_000)
-        press()  # Back to Contact.
-        press()
-        press()
-        assert session.editing_name
-        session.external_keyboard(False)
-        session.key(ord('!'))
-        session.external_keyboard(True)
-        for key in b'\bAlicx\be\nalice@example.org':
-            session.key(key)
-        session.key(27)  # Open the save decision.
-        session.key(10)  # Confirm Save.
-        assert not session.editing_name
-        assert session.frames != without_keyboard
+        assert session.frames == contact
+        press_c()
+        assert session.frames == diagnostics
         assert not [m for m in session.messages if m.kind in ('midi', 'error')]
-        saved = dict(session.frames)
-        press()
-        press()
-        assert session.editing_name
-        session.key(ord('!'))
-        session.key(27)
-        press('b')  # Select Discard.
-        session.key(10)
-        assert not session.editing_name
-        assert session.frames == saved
 
-    assert any(
-        b'Alice\nalice@example.org\0' in p.read_bytes()
-        for p in (storage / 'cntrl/global').glob('*.bin')
-    )
-    with backend.Session(layout, target, executable, storage, setup) as session:
-        session.external_keyboard(True)
-        session.button('c', True)
-        session.advance(session.time_us + 60_000)
-        session.button('c', False)
-        session.advance(session.time_us + 80_000)
-        assert session.frames == saved
+    assert journal.read_bytes() == device_globals.journal(Overlay(name_and_contact='É'))
 
 
 def test_starter_status_labels_remain_editable_with_the_real_time_clock(
@@ -478,6 +450,9 @@ def test_starter_status_labels_remain_editable_with_the_real_time_clock(
     layout, target, setup, storage = cli.prepare(command, compile_to_file)
     executable = backend.build(target, tmp_path / 'native', root)
     with backend.Session(layout, target, executable, storage, setup) as session:
+        session.button('c', True)
+        session.advance(60_000, replay=True)
+        session.button('c', False)
         session.advance(4_000_000, replay=True)
         session.capture_corrections(True)
         for time_us in range(4_010_000, 4_060_000, 10_000):
@@ -581,7 +556,7 @@ def test_pedal_utility_pages_keep_their_controls_and_simulate_hardware(
         before_settings = len(session.messages)
         press('f')  # Settings utility page.
         press('c')
-        for button in ('a', 'c', 'b', 'b', 'b', 'c', 'b', 'c', 'b', 'c'):
+        for button in ('a', 'c', 'b', 'b', 'c', 'b', 'c', 'b', 'c'):
             press(button)
         events = session.messages[before_settings:]
         assert [e.message for e in events] == [

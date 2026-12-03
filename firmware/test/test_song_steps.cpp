@@ -234,7 +234,7 @@ int main(int argc, char **argv) {
         assert(!std::strcmp(board.panes[1].lines[1].text, "Current"));
         assert(!documents.dirty());
         tap(0); tap(2); // Pedal.
-        tap(1); tap(1); tap(2); // Brightness.
+        tap(1); tap(2); // Brightness.
         assert(!std::strcmp(board.panes[1].lines[1].text, "Brightness"));
         tap(4); tap(1); // Step 1, 100 -> 101.
         assert(documents.document().brightness() == 100);

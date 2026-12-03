@@ -440,6 +440,7 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
     };
     const auto click = [&](unsigned input, uint32_t now) { edge(input, true, now); edge(input, false, now + 1); };
     assert(host.pages_.page() == cntrl::ui::Pages::Page::status && !app.focused_controller() && app.visible());
+    assert(host.pages_.showing_contact());
     hardware.operations.clear(); click(1, 1000);
     assert(std::find(hardware.operations.begin(), hardware.operations.end(), 3u) != hardware.operations.end());
     const unsigned sent = hardware.sent; click(0, 1100); assert(hardware.sent > sent);
@@ -448,7 +449,8 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
     hardware.operations.clear(); click(4, 1300);
     assert(std::find(hardware.operations.begin(), hardware.operations.end(), 5u) != hardware.operations.end());
     const unsigned taps = hardware.taps; click(2, 1400);
-    assert(host.pages_.page() == cntrl::ui::Pages::Page::status && hardware.taps == taps); // C stays within Status.
+    assert(host.pages_.page() == cntrl::ui::Pages::Page::status && !host.pages_.showing_contact());
+    assert(hardware.taps == taps);
     const auto performance = primary.navigation();
     std::vector<uint8_t> performance_bytes(performance.encoded_size());
     assert(performance.encode(performance_bytes.data(), unsigned(performance_bytes.size())));
@@ -480,35 +482,6 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
         const auto navigation = primary.navigation();
         assert(navigation.encode(after_bytes.data(), unsigned(after_bytes.size())) && after_bytes == performance_bytes);
         assert(hardware.sent == before_tools && doc.instrument(0)[64] == channel);
-    }
-    {
-        assert(documents.name_and_contact("Ané\na@example.org"));
-        assert(app.open_tool(cntrl::PageLayout::settings, platform));
-        app.setups.poll(0);
-        app.controls_locked = false;
-        const auto button = [&](unsigned control) { click(control, 3510); };
-        button(0); button(2); // Pedal.
-        button(1); button(2); // Contact.
-        for (unsigned i = 0; i < 4; ++i) button(4); // Walk past the UTF-8 name and line break.
-        button(1); // Change the first character of the address.
-        button(5); button(2); // Back, then Keep editing.
-        assert(!std::strcmp(documents.name_and_contact(), "Ané\na@example.org"));
-        button(4); button(2); button(1); button(2); // Insert a line break after b.
-        button(5); button(1); // Select Save.
-        settings_disk.blocked = true;
-        button(2);
-        assert(app.setups.open() && !std::strcmp(documents.name_and_contact(), "Ané\na@example.org"));
-        settings_disk.blocked = false;
-        button(2);
-        assert(!std::strcmp(documents.name_and_contact(), "Ané\nb\n@example.org"));
-        cntrl::GlobalSettings rebooted(settings_disk);
-        assert(rebooted.boot() && !std::strcmp(rebooted.values().name_and_contact, "Ané\nb\n@example.org"));
-        button(2); // Reopen Contact.
-        button(2); button(0); button(2); // Delete the first character.
-        button(5); button(0); button(2); // Discard.
-        assert(!std::strcmp(documents.name_and_contact(), "Ané\nb\n@example.org"));
-        button(5); button(5); app.finish_tool();
-        assert(!app.setups.open() && hardware.sent == before_tools);
     }
     {
         assert(settings_disk.make_directory("/cntrl"));
@@ -563,7 +536,7 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
         app.controls_locked = false;
         const auto button = [&](unsigned control) { click(control, 3520); };
         button(0); button(2); // Pedal.
-        button(1); button(1); button(2); // Brightness.
+        button(1); button(2); // Brightness.
         button(4); button(setup_brightness == 255 ? 0 : 1);
         assert(!(preferences.values().known & 1));
         button(5); button(1); button(2); // Save brightness.

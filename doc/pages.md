@@ -51,7 +51,7 @@ MIDI channel. The channel applies to every patch that uses that instrument
 in the setup. Saving the change reloads the setup.
 
 Choose **Pedal** for device-wide brightness, startup set, language, boot
-firmware, Contact, and expression calibration, as supported by the device.
+firmware, and expression calibration, as supported by the device.
 In the brightness editor, A/B adjust the value and E switches between
 steps of 1 and 10. D clears the pedal override and shows the setup value.
 Press C or F to review before saving. Brightness explicitly authored in a
@@ -74,11 +74,10 @@ patches. The song picker starts on the playing song when one is active.
 Saving a rename updates each setlist occurrence and the live song name.
 The review shows the new name or the patch and position before saving.
 
-Under **Pedal → Contact**, use A/B to change the character in brackets and
-D/E to move the cursor. C opens the actions for inserting a space, inserting
-a line break, or deleting a character. F opens the save prompt when the text
-has changed. Contact saves to the pedal's preferences and appears on the
-Contact screen in Status.
+**Status** opens on the read-only **Contact** view. Press C to toggle between
+Contact and diagnostics. See
+[Owner name and contact](global-config.md#owner-name-and-contact) to set the
+displayed text from a computer.
 
 Open **Setups** from **Settings** to browse the saved setups. Choose one to
 select it or open its revision history.

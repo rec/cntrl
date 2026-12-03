@@ -359,14 +359,18 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_view)
 #endif
-    cntrl::Pane view(uint32_t now, const PerformanceStatus &live_status, const cntrl::CableTest::Status &cable = {}, cntrl::Panic::Status panic = cntrl::Panic::Status::ready, unsigned display = 0, unsigned count = 1, const char *contact = "", bool direct_page_switch = true, const uint8_t *contact_style = nullptr, Bitmap contact_artwork = {}, bool contact_edit = false) {
+    cntrl::Pane view(uint32_t now, const PerformanceStatus &live_status, const cntrl::CableTest::Status &cable = {}, cntrl::Panic::Status panic = cntrl::Panic::Status::ready, unsigned display = 0, unsigned count = 1, const char *contact = "", bool direct_page_switch = true, const uint8_t *contact_style = nullptr, Bitmap contact_artwork = {}) {
         using R = cntrl::PageSettings;
         const auto &status = status_snapshot ? status_snapshot->performance : live_status;
         dirty_ = false; refreshed_ = now;
         cntrl::Pane pane;
         pane.graphics.background = settings_[R::background];
         pane.graphics.foreground = 0; pane.graphics.pad = uint8_t(settings_[R::padding]);
-        if (showing_contact()) { contact_view(pane, contact, contact_style, contact_artwork, contact_edit); return pane; }
+        bool contact_visible = showing_contact();
+#ifdef CNTRL_EMULATOR
+        contact_visible = contact_visible && !preview_size_;
+#endif
+        if (contact_visible) { contact_view(pane, contact, contact_style, contact_artwork); return pane; }
         if (page_ == Page::time && display == 0) { time_view(pane); return pane; }
         if (page_ == Page::doom) {
             pane.bitmap = {&doom_artwork, 0, 0, DoomArtwork::width, DoomArtwork::height};
@@ -572,19 +576,13 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(status_contact_view)
 #endif
-    void contact_view(Pane &pane, const char *contact, const uint8_t *style, Bitmap artwork, bool contact_edit) {
+    void contact_view(Pane &pane, const char *contact, const uint8_t *style, Bitmap artwork) {
         const unsigned font = style ? style[0] : localized_face;
         if (style) {
             pane.graphics.foreground = u16(style + 4);
             pane.graphics.background = u16(style + 6);
         }
-        const char *title = i18n::text(i18n::Message::owner_contact);
-        char heading[64];
-        if (contact_edit) {
-            std::snprintf(heading, sizeof(heading), "%s / %s x2 %s", title, label(controls_.confirm), i18n::text(i18n::Message::edit));
-            title = heading;
-        }
-        page_heading(pane, title, true);
+        page_heading(pane, i18n::text(i18n::Message::owner_contact), true);
         pane.bitmap = artwork;
         pane.styled_body = style != nullptr;
         if (!*contact) contact = i18n::text(i18n::Message::empty);

@@ -290,14 +290,26 @@ def test_mirrored_status_uses_captured_values_and_remains_frozen(
     backend_files: BackendFiles, tmp_path: Path
 ) -> None:
     files = backend_files
-    setup = tmp_path / 'status.bin'
-    write_bundle(
-        {'status': {'pages': {'status': {'type': 'status'}}}}, files.target, setup
+    target = files.target.model_copy(
+        update={'controls': models.TargetControls(confirm='a')}
     )
+    executable = backend.build(
+        target, files.setup.parent / 'status-native', Path(__file__).parents[1]
+    )
+    setup = tmp_path / 'status.bin'
+    write_bundle({'status': {'pages': {'status': {'type': 'status'}}}}, target, setup)
+
+    def show_diagnostics(session: backend.Session) -> dict[str, bytes]:
+        session.button('a', True)
+        session.advance(session.time_us + 60_000)
+        session.button('a', False)
+        session.advance(session.time_us + 80_000)
+        return dict(session.frames)
+
     with backend.Session(
-        files.layout, files.target, files.executable, tmp_path / 'preview', setup
+        files.layout, target, executable, tmp_path / 'preview', setup
     ) as session:
-        preview = dict(session.frames)
+        preview = show_diagnostics(session)
     storage = tmp_path / 'mirror'
     storage.mkdir()
     (storage / 'mirror.toml').write_text('')
@@ -305,10 +317,8 @@ def test_mirrored_status_uses_captured_values_and_remains_frozen(
     struct.pack_into('<QQI', snapshot, 36, 118, 123456789, 0xB7C7EB4)
     snapshot[65] = 1
     (storage / 'status-snapshot.bin').write_bytes(snapshot)
-    with backend.Session(
-        files.layout, files.target, files.executable, storage, setup
-    ) as session:
-        captured = dict(session.frames)
+    with backend.Session(files.layout, target, executable, storage, setup) as session:
+        captured = show_diagnostics(session)
         assert session.mode == 'pedal mirror'
         assert captured != preview
         session.advance(3600000000)
