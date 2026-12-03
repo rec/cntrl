@@ -3,6 +3,48 @@
 For beat-synchronized live capture, overdub and Undo, use the
 [live MIDI looper](midi-looper.md).
 
+## Recorder Scenes
+
+The `midi-recorder` patch combines live looping, recording to a MIDI file and
+file playback. Assign it to one switch in a Scene. CNTRL adds the other
+switches for you and enables the looper with its existing settings or defaults.
+
+```toml
+[patches.take]
+operation = 'midi-recorder'
+
+[patches.verse.scene]
+a = 'take'
+```
+
+In Loop, tap to record and finish a take or overdub, double-tap to play or
+stop, and hold to open Commands. In Commands, tap to advance, double-tap
+to select and hold to close. A one-switch tap waits up to 300 ms after release
+for a possible second tap. If you need to close takes near a beat, give the
+recorder a second switch. The primary action then fires on press, and holding
+the second switch opens Commands.
+
+With three switches, Commands gets its own switch. A fourth, fifth and sixth
+give Undo overdub, Toggle direction and Save loop their own switches. Commands
+provides the same operations at every size. Use it to change jobs, choose a MIDI
+file or Latest, and confirm Clear or Load. In Record file, the primary control
+starts or finishes the file and secondary plays Latest. In Play file, primary
+plays or stops the selected file and secondary starts a new recording while
+idle. An explicitly stopped loop stays in memory while you work with files.
+
+Switches fill windows in pairs, starting in the anchor's row. On a controller
+with A/B/C below D/E/F, six switches from `c = 'take'` are C, F, B, E, A, D.
+Set `switches = 6` on the patch for that layout. From the middle window, also
+set `extend = 'left'` or `'right'` when the patch needs a second window. The
+whole footprint must be free. Patch Chooser keeps Back, so use a smaller
+footprint there. Song navigation also keeps its configured switches.
+
+Use the playback and recording fields below on `midi-recorder` to configure
+the respective jobs. A named `filename` is the initial playback selection.
+The [looper settings](midi-looper.md) configure the Loop job.
+
+## Standalone file actions
+
 Store MIDI files in `/cntrl/midi/` on the SD card. Playback accepts Standard MIDI
 Files types 0 and 1, merges simultaneous tracks, and follows tempo changes.
 Both ticks-per-quarter-note and SMPTE timing divisions are supported.

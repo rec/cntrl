@@ -65,6 +65,10 @@ public:
     unsigned maximum_boundary_late_us() const { return maximum_late_us_; }
     bool undo_available() const { return previous_ < 3 && candidate_ == absent; }
     bool owned() const { return active_ < 3 || candidate_ < 3 || state_ != State::empty || cleanup_pending_ || (sink_ && sink_->loop_control_reset_pending()); }
+    bool file_transport_busy() const {
+        return owned() && (state_ != State::stopped || transport_armed_ || cleanup_pending_
+            || (sink_ && sink_->loop_control_reset_pending()));
+    }
     bool playing() const { return state_ == State::playing || state_ == State::overdub_armed || state_ == State::overdubbing || state_ == State::preparing || state_ == State::undo_pending || (state_ == State::closing && active_ < 3); }
     bool unsaved() const { return dirty_; }
     bool backward() const { return backward_; }
@@ -109,6 +113,7 @@ public:
     bool play_stop(BeatPosition clock) {
         if (state_ != State::stopped && state_ != State::empty) { stop(); return true; }
         if (active_ == absent) return false;
+        if (recorder_.active() || player_.active() || player_.cleaning()) return fail(Error::busy);
         if (!ready(clock)) return false;
         restart_ = clock.restart; transport_armed_ = true; launch_with_record_ = false;
         boundary_ = next_boundary(clock.value); state_ = State::launching; error_ = Error::none; return true;
@@ -146,7 +151,7 @@ public:
     CNTRL_FLASH_ROUTINE(looper_stop)
 #endif
     void stop() {
-        if (!owned()) return;
+        if (!file_transport_busy()) return;
         recorder_.cancel();
         player_.cancel();
         if (sink_) { playback_.release(*sink_); sink_->begin_loop_control_reset(); }
@@ -431,7 +436,7 @@ private:
     CNTRL_FLASH_ROUTINE(looper_prepare)
 #endif
     bool prepare(unsigned tempo) {
-        if (candidate_ < 3 || recorder_.active() || (active_ == absent && (player_.active() || player_.cleaning()))) return fail(Error::busy);
+        if (candidate_ < 3 || recorder_.active() || player_.active() || player_.cleaning()) return fail(Error::busy);
         unsigned candidate = 0; while (candidate == active_ || candidate == previous_) ++candidate;
         auto &g = generations_[candidate];
         // These owners are unpinned while no candidate is being prepared.

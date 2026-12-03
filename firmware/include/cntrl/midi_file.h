@@ -49,6 +49,8 @@ public:
         return retired;
     }
     unsigned event_count() const { return events_; }
+    unsigned pass() const { return loop_ + 1; }
+    uint64_t elapsed_seconds() const { return elapsed_ / 1000000; }
     Status status() const { return status_; }
     bool active() const { return status_ == Status::indexing || status_ == Status::playing; }
 #ifdef CNTRL_FLASH_ROUTINE

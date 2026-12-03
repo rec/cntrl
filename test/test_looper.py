@@ -29,6 +29,74 @@ def target() -> models.Target:
     )
 
 
+@pytest.mark.parametrize(
+    ('anchor', 'order'),
+    [('a', 'ADBECF'), ('c', 'CFBEAD'), ('d', 'DAEBFC'), ('f', 'FCEBDA')],
+)
+@pytest.mark.parametrize('switches', range(1, 7))
+def test_recorder_scene_round_trip(
+    target: models.Target, anchor: str, order: str, switches: int
+) -> None:
+    source = {
+        'patches': {
+            'take': {
+                'operation': 'midi-recorder',
+                'switches': switches,
+                'filename': 'take.mid',
+                'channels': [2],
+                'inputs': ['din'],
+                'outputs': ['trs'],
+                'loops': 2,
+            },
+            'verse': {'scene': {anchor: 'take'}},
+        },
+    }
+    data = compiler.compile_show(source, {}, [], target)
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    assert models.MidiRecorder.model_validate(exported['patches']['take']) == (
+        models.MidiRecorder.model_validate(source['patches']['take'])
+    )
+    assert exported['patches']['verse']['scene'] == {anchor: 'take'}
+    assert compiler.compile_show(exported, {}, [], target) == data
+    graph = resolved.graph_offset(data)
+    _, _, count, *_ = compiler_wire.GRAPH.unpack_from(data, graph)
+    nodes = struct.unpack_from(f'<{count}I', data, graph + compiler_wire.GRAPH.size)
+    scene = next(graph + n + 4 for n in nodes if data[graph + n] == 10)
+    assert data[scene + 66] == switches
+    assert (
+        ''.join(
+            target.buttons[data[scene + 220 + i * compiler_wire.BINDING_RECORD_SIZE]]
+            for i in range(switches)
+        )
+        == order[:switches]
+    )
+
+
+@pytest.mark.parametrize(
+    ('scene', 'message'),
+    [
+        ({'b': 'take'}, 'requires extend'),
+        ({'a': 'take', 'd': 'tap'}, 'already assigned'),
+    ],
+)
+def test_recorder_footprint_rejects_ambiguous_or_overlapping_layouts(
+    target: models.Target, scene: dict[str, str], message: str
+) -> None:
+    with pytest.raises(compiler_errors.CompilationError, match=message):
+        compiler.compile_show(
+            {
+                'patches': {
+                    'take': {'operation': 'midi-recorder', 'switches': 3},
+                    'tap': {'operation': 'tap-tempo'},
+                    'verse': {'scene': scene},
+                }
+            },
+            {},
+            [],
+            target,
+        )
+
+
 def test_looper_settings_round_trip_without_a_page(target: models.Target) -> None:
     source = {
         'pages': {},

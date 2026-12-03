@@ -1057,14 +1057,21 @@ private:
                 if (n[1] || length < 2 || length != 2u + u16(p) * 2u) return false;
                 for (unsigned j = 0; j < u16(p); ++j) if (u16(p + 2 + j * 2) >= count) return false;
                 break;
+            case 21:
+                if (!looper || length != 126 || !p[0] || p[0] > 6 || p[1] > 2
+                    || !u16(p + 122) || !u16(p + 124) || (u16(p + 124) & ~input_routes)) return false;
+                [[fallthrough]];
             case 8: {
+                const uint8_t *playback = p + (n[0] == 21 ? 2 : 0);
                 uint64_t speed = 0;
-                if (n[1] || length != 120 || (p[0] && !text_valid(p, 96)) || !u16(p + 96)
-                    || p[118] > 1 || int8_t(p[119]) == -128
-                    || (u16(p + 96) & ~output_routes)
-                    || !output_mask_valid(u16(p + 96), ports, flags, hardware)) return false;
-                for (unsigned j = 0; j < 96 && p[j]; ++j) if (p[j] == '/' || p[j] == '\\') return false;
-                std::memcpy(&speed, p + 110, 8);
+                if (n[1] || (n[0] == 8 && length != 120)
+                    || (playback[0] && !text_valid(playback, 96)) || !u16(playback + 96)
+                    || playback[118] > 1 || int8_t(playback[119]) == -128
+                    || (u16(playback + 96) & ~output_routes)
+                    || !output_mask_valid(u16(playback + 96), ports, flags, hardware)) return false;
+                for (unsigned j = 0; j < 96 && playback[j]; ++j)
+                    if (playback[j] == '/' || playback[j] == '\\') return false;
+                std::memcpy(&speed, playback + 110, 8);
                 if (!positive_finite_binary64(speed)) return false;
                 break;
             }

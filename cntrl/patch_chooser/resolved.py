@@ -1246,12 +1246,28 @@ def _patch(
             )
             for i in range(children)
         ]
-    elif kind == 8:
+    elif kind in (8, 21):
+        playback = cursor
+        if kind == 21:
+            playback += 2
         filename, outputs, loops, pre, post, speed, reverse, transpose = (
-            struct.unpack_from('<96sHIIIdBb', data, cursor)
+            struct.unpack_from('<96sHIIIdBb', data, playback)
         )
+        if kind == 21:
+            channels, input_mask = struct.unpack_from('<HH', data, playback + 120)
+            value.update(
+                switches=data[cursor],
+                channels=[i + 1 for i in range(16) if channels & (1 << i)],
+                inputs=[
+                    e.name
+                    for e in endpoint_records(data)
+                    if input_mask & (1 << e.route)
+                ],
+            )
+            if direction := data[cursor + 1]:
+                value['extend'] = ('left', 'right')[direction - 1]
         value.update(
-            operation='play-midi-file',
+            operation='midi-recorder' if kind == 21 else 'play-midi-file',
             filename=filename.split(b'\0')[0].decode('ascii'),
             outputs=[
                 e.name for e in endpoint_records(data) if outputs & (1 << e.route)

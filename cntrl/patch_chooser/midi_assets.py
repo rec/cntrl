@@ -22,6 +22,7 @@ def filenames(value: object) -> list[str]:
             patch = item.get('operation') in (
                 'play-midi-file',
                 'midi-looper',
+                'midi-recorder',
             ) or isinstance(item.get('parent'), str)
             names = [item.get('filename')] if patch else []
             if isinstance(generator := item.get('generate'), dict) and isinstance(

@@ -301,6 +301,7 @@ class PatchCompiler:
                 models.StockFirmware,
                 models.PlayMidiFile,
                 models.RecordMidiFile,
+                models.MidiRecorder,
                 models.MidiLooperAction,
                 models.MidiStream,
                 models.Relay,
@@ -480,34 +481,15 @@ class PatchCompiler:
             )
         elif isinstance(value, models.Delay):
             kind, payload = 7, struct.pack('<I', round(value.duration * 1000))
+        elif isinstance(value, models.MidiRecorder):
+            kind = 21
+            payload = (
+                bytes((value.switches, (None, 'left', 'right').index(value.extend)))
+                + self.midi_playback(value, path)
+                + self.midi_recording(value, path)
+            )
         elif isinstance(value, models.PlayMidiFile):
-            outputs = (
-                value.outputs
-                if value.outputs is not None
-                else [self.target.default_midi_output]
-            )
-            routes = {
-                e.name: e.route
-                for e in self.target.midi_endpoints
-                if midi_endpoints.enabled(e, self.show)
-            }
-            for output in outputs:
-                if output not in routes:
-                    self.errors.append(
-                        f'{path}: unavailable MIDI file output {output!r}'
-                    )
-            kind = 8
-            payload = struct.pack(
-                '<96sHIIIdBb',
-                value.filename.encode('ascii'),
-                sum(1 << routes[n] for n in outputs if n in routes),
-                value.loops,
-                value.pre_delay,
-                value.post_delay,
-                value.speed,
-                value.reverse,
-                value.transpose,
-            )
+            kind, payload = 8, self.midi_playback(value, path)
         elif isinstance(value, models.MidiLooperAction):
             if self.show.page_settings.looper is None:
                 self.errors.append(f'{path}: MIDI looper requires shared configuration')
@@ -520,21 +502,7 @@ class PatchCompiler:
                 ),
             )
         elif isinstance(value, models.RecordMidiFile):
-            kind = 9
-            routes = {e.name: e.route for e in self.target.midi_endpoints if e.input}
-            input_names = value.inputs if value.inputs is not None else list(routes)
-            if not input_names:
-                self.errors.append(f'{path}: target has no MIDI recording input_names')
-            for name in input_names:
-                if name not in routes:
-                    self.errors.append(
-                        f'{path}: unavailable MIDI recording input {name!r}'
-                    )
-            payload = struct.pack(
-                '<HH',
-                sum(1 << (c - 1) for c in value.channels),
-                sum(1 << routes[n] for n in input_names if n in routes),
-            )
+            kind, payload = 9, self.midi_recording(value, path)
         elif isinstance(value, models.ProgramChange):
             kind, payload = 1, self.program(value, index, path)
         elif isinstance(value, models.Sequence):
@@ -657,6 +625,80 @@ class PatchCompiler:
         )
         return index
 
+    def midi_playback(self, value: models.MidiPlaybackSettings, path: str) -> bytes:
+        outputs = (
+            value.outputs
+            if value.outputs is not None
+            else [self.target.default_midi_output]
+        )
+        routes = {
+            e.name: e.route
+            for e in self.target.midi_endpoints
+            if midi_endpoints.enabled(e, self.show)
+        }
+        for output in outputs:
+            if output not in routes:
+                self.errors.append(f'{path}: unavailable MIDI file output {output!r}')
+        return struct.pack(
+            '<96sHIIIdBb',
+            value.filename.encode('ascii'),
+            sum(1 << routes[n] for n in outputs if n in routes),
+            value.loops,
+            value.pre_delay,
+            value.post_delay,
+            value.speed,
+            value.reverse,
+            value.transpose,
+        )
+
+    def midi_recording(self, value: models.MidiRecordingSettings, path: str) -> bytes:
+        routes = {e.name: e.route for e in self.target.midi_endpoints if e.input}
+        input_names = value.inputs if value.inputs is not None else list(routes)
+        if not input_names:
+            self.errors.append(f'{path}: target has no MIDI recording inputs')
+        for name in input_names:
+            if name not in routes:
+                self.errors.append(f'{path}: unavailable MIDI recording input {name!r}')
+        return struct.pack(
+            '<HH',
+            sum(1 << (c - 1) for c in value.channels),
+            sum(1 << routes[n] for n in input_names if n in routes),
+        )
+
+    def recorder_switches(
+        self, anchor: str, recorder: models.MidiRecorder
+    ) -> list[str]:
+        buttons = self.target.buttons
+        if anchor not in buttons:
+            raise ValueError(f'{anchor!r} is not a physical recorder switch')
+        columns = (len(buttons) + 1) // 2
+        row, window = divmod(buttons.index(anchor), columns)
+        if window >= len(self.target.displays):
+            raise ValueError(f'{anchor!r} has no display window')
+        if recorder.switches > 2 and 0 < window < len(self.target.displays) - 1:
+            if recorder.extend is None:
+                raise ValueError(f'{anchor!r} requires extend = "left" or "right"')
+        direction = (
+            -1
+            if (
+                recorder.extend == 'left'
+                or (recorder.extend is None and window == len(self.target.displays) - 1)
+            )
+            else 1
+        )
+        switches = []
+        for i in range(recorder.switches):
+            column = window + direction * (i // 2)
+            index = column + (row ^ (i % 2)) * columns
+            if not 0 <= column < min(
+                columns, len(self.target.displays)
+            ) or index >= len(buttons):
+                raise ValueError(
+                    f'{anchor!r} cannot reach switch {i + 1} in window {column + 1}'
+                )
+            switches.append(buttons[index])
+        return switches
+
     def compile_bindings(
         self, value: models.ConcretePatch, child: int, path: str
     ) -> bytes:
@@ -721,7 +763,33 @@ class PatchCompiler:
                 *(round(getattr(gesture, t) * 1000) for t in GESTURE_TIMINGS),
             )
 
+        expanded = []
         for key, raw in assignments.items():
+            recorder = None
+            switches = [key]
+            if scene and isinstance(raw, str) and raw in self.show.patches:
+                context = f'{path}.scene.{key}'
+                try:
+                    subject = resolve_derivation(
+                        normalize_patch(self.show.patches[raw]),
+                        self.show.patches,
+                        context,
+                    )
+                except ValidationError as error:
+                    self.errors.extend(validation_errors(context, error))
+                    continue
+                if isinstance(subject, models.MidiRecorder):
+                    anchor = scene_buttons.get(key.casefold(), key)
+                    try:
+                        switches = self.recorder_switches(anchor, subject)
+                    except ValueError as error:
+                        self.errors.append(f'{context}: {error}')
+                        continue
+                    switches[0] = key
+                    recorder = self.add(subject, context)
+            expanded.extend((s, raw, recorder) for s in switches)
+
+        for key, raw, recorder in expanded:
             binding = models.parse_binding(raw)
             context = f'{path}.{"scene" if scene else "bindings"}.{key}'
             if isinstance(binding, models.ExpressionAssignment):
@@ -748,13 +816,18 @@ class PatchCompiler:
             assignment = models.SwitchAssignment(
                 button=switch, **action.model_dump(exclude_unset=True)
             )
-            on = self.add(action.on, context + '.on')
+            on = (
+                recorder
+                if recorder is not None
+                else self.add(action.on, context + '.on')
+            )
             off = (
                 self.add(action.off, context + '.off')
                 if action.off is not None
                 else 65535
             )
-            self.binding_assignments.append((context, assignment, on, off))
+            if recorder is None:
+                self.binding_assignments.append((context, assignment, on, off))
 
             subject = self.values[on]
             if isinstance(subject, models.Reference) and not subject.document:

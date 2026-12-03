@@ -290,7 +290,7 @@ public:
         files.recorder.poll(s.microseconds());
         if (files.recorder.failed() && !recording_failed_) s.error(ui::i18n::text(ui::i18n::Message::midi_recording_write_failed));
         recording_failed_ = files.recorder.failed();
-        if (!files.looper.owned() && bridge.sysex_ready(files.player.sysex_outputs())) files.player.poll(s.microseconds(), s.clock_available(), s);
+        if (!files.looper.file_transport_busy() && bridge.sysex_ready(files.player.sysex_outputs())) files.player.poll(s.microseconds(), s.clock_available(), s);
         files.loop_storage_poll();
         s.midi_flush();
         uint32_t elapsed = s.microseconds() - begin;

@@ -5,6 +5,7 @@
 #include "checked_array.h"
 
 namespace cntrl {
+namespace midi { class MidiFiles; }
 class PatchExecutor;
 struct StatePatch { unsigned operation; uint32_t value = 0; };
 
@@ -31,6 +32,10 @@ struct PatchOutputs {
     virtual midi::Bridge::Delivery midi_file_delivery(unsigned) const { return midi::Bridge::Delivery::cancelled; }
     virtual void cancel_midi_file(unsigned) {}
     virtual bool record_midi_file(const midi::RecordMidiFilePatch &) { return false; }
+    virtual bool record_midi_scene(const midi::RecordMidiFilePatch &) { return false; }
+    virtual midi::MidiFiles *midi_scene_files() { return nullptr; }
+    virtual bool prepare_midi_scene(const Document &) { return false; }
+    virtual uint64_t midi_scene_beat() { return 0; }
     virtual bool looper_action(unsigned, const char *) { return false; }
     virtual bool select_midi_streams(const Document &, unsigned) { return true; }
     virtual bool select_song_midi_streams(const Document *, unsigned) { return true; }

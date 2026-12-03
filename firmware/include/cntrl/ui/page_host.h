@@ -39,6 +39,16 @@ public:
         if (commit) platform_.animation_session().allow(pending_animations_);
     }
     void looper_files(midi::MidiFiles &files, midi::Sink &sink) { looper_files_ = &files; looper_sink_ = &sink; }
+    uint64_t looper_position() {
+        return looper_files_ ? looper_files_->looper.position(pages_.beat_position(platform_.microseconds())) : 0;
+    }
+    bool prepare_midi_scene(const Document &document) {
+        if (!looper_files_ || !looper_sink_) return false;
+        if (looper_files_->looper.configured()) return true;
+        const auto *p = document.looper_settings();
+        return p && looper_files_->looper.configure(
+            {u16(p + 8), u16(p + 6), u16(p + 10), u16(p + 12)}, *looper_sink_);
+    }
     void arpeggiator(midi::MidiArpeggiator &engine) { pages_.arpeggiator = &engine; }
     void memon_scores(files::FileSystem &filesystem) { memon_score_.attach(filesystem); }
     void invalidate_language() { renderer_.invalidate_language(); }
@@ -58,6 +68,9 @@ public:
 #endif
     bool looper_action(unsigned action, const char *filename) {
         if (!looper_files_ || (looper_files_->storage_busy() && action != 1 && action != 3 && action != 7)) return false;
+        if (looper_files_->recorder.active()
+            || (!looper_files_->looper.file_transport_busy()
+                && (looper_files_->player.active() || looper_files_->player.cleaning()))) return false;
         if ((action == 4 || action == 5) && !platform_.looper_storage_ready()) return false;
         auto &files = *looper_files_; auto &loop = files.looper;
         if (action == 0) return loop.record(pages_.beat_position(platform_.microseconds()),pages_.clock_period());

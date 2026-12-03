@@ -4,6 +4,7 @@
 #include "ui/prompts.h"
 #include "ui/fonts.h"
 #include "patch_executor.h"
+#include "midi_recorder_controls.h"
 #include "switch_gestures.h"
 #include "control_bindings.h"
 #include "memory.h"
@@ -80,7 +81,9 @@ public:
     std::optional<uint16_t> debounce_ms(unsigned button) const {
         if (!open_ || closing_) return std::nullopt;
         for (unsigned i = 0; i < count_; ++i)
-            if (states_[i].record[0] == button && states_[i].settings) return u16(states_[i].settings + gesture_debounce_offset);
+            if (states_[i].record[0] == button && states_[i].settings
+                && (!states_[i].recorder || !unavailable_recorder(*states_[i].recorder)))
+                return u16(states_[i].settings + gesture_debounce_offset);
         return std::nullopt;
     }
     bool closing() const { return closing_; }
@@ -147,6 +150,7 @@ private:
         state_storage_.swap(candidate.state_storage_); states_ = candidate.states_; candidate.states_ = nullptr;
         count_ = candidate.count_; candidate.count_ = 0;
         document_ = candidate.document_; bindings_ = candidate.bindings_; ++revision_;
+        recorder_refresh_ = 0;
         resolved_ = std::move(candidate.resolved_);
         scope_source_ = std::move(candidate.scope_source_);
         scope_song_ = candidate.context_song_;
@@ -200,10 +204,31 @@ private:
         selected_ = -1; clear_events(); transition_ = 0; hooks_enabled_ = false; exit_started_ = false;
         for (unsigned i = 0; i < count_; ++i) {
             State &s = states_[i]; s.executor.cancel();
-            if (!s.executor.retain_owner()) { hardware_.error(ui::i18n::text(ui::i18n::Message::switch_delivery_memory_unavailable)); open_ = false; unpin(); return; }
             s.document = bindings_ ? resolved_->switches[i].document : &document_;
             s.visual = bindings_ ? resolved_->switches[i].visual : nullptr;
             s.record = bindings_ ? resolved_->switches[i].record : document_.switch_assignment(i);
+            const auto *on = s.document->node(u16(s.record + 2));
+            if (bindings_.scene() && on && on[0] == 21 && bindings_.find(s.record[0]) == s.record) {
+                for (unsigned j = 0; j < i; ++j) {
+                    const auto &prior = states_[j];
+                    if (prior.recorder && prior.document->node(u16(prior.record + 2)) == on) {
+                        s.recorder = prior.recorder; break;
+                    }
+                }
+                if (!s.recorder) {
+                    s.recorder_owner.reset(new (std::nothrow) MidiRecorderControls(on + 4));
+                    if (!s.recorder_owner) { hardware_.error("MIDI recorder memory unavailable"); open_ = false; unpin(); return; }
+                    s.recorder = s.recorder_owner.get();
+                }
+                for (unsigned j = 0; j < bindings_.count() && bindings_.record(j) != s.record; ++j)
+                    if (u16(bindings_.record(j) + 2) == u16(s.record + 2)) ++s.recorder_slot;
+                ++s.recorder->count;
+                s.recorder->mask |= 1u << s.record[0];
+                s.settings = s.recorder->gesture(s.recorder_slot);
+                s.gesture.reset(s.settings);
+                continue;
+            }
+            if (!s.executor.retain_owner()) { hardware_.error(ui::i18n::text(ui::i18n::Message::switch_delivery_memory_unavailable)); open_ = false; unpin(); return; }
             if (bindings_ && u16(s.record + 70) == 65534)
                 live_tempo_ = live_tempo_ || std::strstr(reinterpret_cast<const char *>(s.record + 6), "\xef\x80\x80");
             s.actions = s.record + 2; s.shifted = bindings_ ? (u16(s.record + binding_shifted_offset) != 65535 ? s.record + binding_shifted_offset : nullptr) : document_.switch_shifted(s.record[0]);
@@ -274,13 +299,13 @@ public:
         if (down) {
             for (unsigned i = 0; i < count_; ++i) {
                 auto &state = states_[i];
-                if (state.record[0] == button && (!state.record[1] || (!state.requested && !state.active))
+                if (!state.recorder && state.record[0] == button && (!state.record[1] || (!state.requested && !state.active))
                     && !outputs_.prepare_owner_cycle(state.executor)) { hardware_.error(ui::i18n::text(ui::i18n::Message::switch_delivery_memory_unavailable)); return; }
             }
             // A tick can recognize three gesture actions. Reserve its release
             // bookkeeping before accepting the edge.
             if (hooks_enabled_ && !events_.reserve(event_count_ + 3)) { hardware_.error(ui::i18n::text(ui::i18n::Message::switch_event_memory_unavailable)); return; }
-            for (unsigned i = 0; i < count_; ++i) if (states_[i].record[0] == button
+            for (unsigned i = 0; i < count_; ++i) if (!states_[i].recorder && states_[i].record[0] == button
                 && (hooks_enabled_ || states_[i].settings || states_[i].hooks || states_[i].shifted))
                     if (!states_[i].queue.reserve(states_[i].queued + 3)) { hardware_.error(ui::i18n::text(ui::i18n::Message::switch_action_memory_unavailable)); return; }
         }
@@ -290,6 +315,17 @@ public:
         if (closing_) return;
         for (unsigned i = 0; i < count_; ++i) {
             auto &s = states_[i]; if (s.record[0] != button || (disarmed_ & bit)) continue;
+            if (s.recorder) {
+                if (unavailable_recorder(*s.recorder)) continue;
+                if (s.settings) {
+                    s.gesture.input(down, now);
+                    tick_recorder(s, now);
+                } else if (down) {
+                    press_recorder(s, 0);
+                    dirty_ = true;
+                }
+                continue;
+            }
             if (down && s.shifted) {
                 bool layer = shifted_;
                 if (s.input_layer != layer) {
@@ -343,6 +379,12 @@ public:
     void tick(uint32_t now = 0, std::optional<uint32_t> held = std::nullopt) {
         if (held) held_ = *held;
         if (!open_) { install_pending(); return; }
+        recorder_now_ = now;
+        if (uint32_t(now - recorder_refresh_) >= 200) {
+            recorder_refresh_ = now;
+            for (unsigned i = 0; i < count_; ++i)
+                if (states_[i].recorder_owner) { dirty_ = true; break; }
+        }
         bool boundary = outputs_.song_boundary();
         if (boundary != boundary_) { boundary_ = boundary; dirty_ = true; }
         ScreenGraphics song;
@@ -360,6 +402,10 @@ public:
         bool done = true;
         for (unsigned i = 0; i < count_; ++i) {
             auto &s = states_[i];
+            if (s.recorder) {
+                if (!closing_ && !unavailable_recorder(*s.recorder)) tick_recorder(s, now);
+                continue;
+            }
             synchronize(s);
             bool overflow = false;
             s.gesture.tick(now, !s.executor.busy() && !s.queued && !event_count_, [&](unsigned event) {
@@ -462,6 +508,9 @@ private:
         CheckedArray<PatchExecutor::Resource> resources;
         unsigned resource_count = 0, baseline_resources = 0;
         const uint8_t *record = nullptr;
+        std::unique_ptr<MidiRecorderControls> recorder_owner;
+        MidiRecorderControls *recorder = nullptr;
+        unsigned recorder_slot = 0;
         const uint8_t *actions = nullptr, *shifted = nullptr;
         bool layer = false, input_layer = false;
         unsigned presses = 0;
@@ -512,7 +561,33 @@ private:
     uint16_t song_foreground_ = 0, song_background_ = 0xffff;
     uint8_t song_font_ = 17;
     unsigned page_, owner_;
+    uint32_t recorder_now_ = 0, recorder_refresh_ = 0;
     bool rendering_;
+    unsigned unavailable_recorder(const MidiRecorderControls &recorder) const {
+        const auto back = hardware_.control_input(ControlRole::back);
+        const auto *navigation = hardware_.setup_navigation();
+        unsigned reserved = back < 32 ? 1u << back : 0;
+        if (outputs_.song_navigation_active()) {
+            if (navigation && navigation[0]) reserved = navigation[0];
+            if (navigation) reserved |= navigation[1];
+            for (unsigned i = 0; i < 2; ++i) {
+                const auto local = page_chord(i);
+                reserved |= local ? local : navigation ? navigation[i + 2] : 0;
+            }
+        }
+        return recorder.count != recorder.size() ? recorder.mask : recorder.mask & reserved;
+    }
+    void tick_recorder(State &state, uint32_t now) {
+        state.gesture.tick(now, false, [&](unsigned event) {
+            if (event != 0 && event != 2 && event != 4) return;
+            press_recorder(state, event);
+            dirty_ = true;
+        });
+    }
+    void press_recorder(State &state, unsigned event) {
+        if (outputs_.prepare_midi_scene(*state.document)) state.recorder->press(state.recorder_slot, event, outputs_);
+        else hardware_.error("MIDI recorder unavailable");
+    }
     int bank_ = -1, bank_page_ = -1;
     void clear_events() { events_.clear(); event_count_ = 0; }
     static void clear_queue(State &state) { state.queue.clear(); state.queued = 0; }
@@ -850,10 +925,20 @@ private:
                 auto &line = pane.lines[input < columns ? 2 : 0];
                 if (state.visual) style_line(line, *state.document, state.visual);
                 char label[64];
-                switch_text(state, label, sizeof(label), reinterpret_cast<const char *>(state.record + 6));
+                if (state.recorder) {
+                    if (auto *files = outputs_.midi_scene_files()) {
+                        std::snprintf(label, sizeof(label), "%s", unavailable_recorder(*state.recorder)
+                            ? "" : state.recorder->caption(state.recorder_slot, *files));
+                        if (state.recorder->dimmed(state.recorder_slot, *files)) {
+                            const auto a = line.graphics.foreground, b = line.graphics.background;
+                            line.graphics.background = uint16_t(((a & 0xf7de) >> 1) + ((b & 0xf7de) >> 1));
+                        }
+                    } else std::snprintf(label, sizeof(label), "MIDI unavailable");
+                } else switch_text(state, label, sizeof(label), reinterpret_cast<const char *>(state.record + 6));
                 if (view && (view[32] & 2)) std::snprintf(line.text, sizeof(line.text), "%s: %.56s", hardware_.input_label(input), label);
                 else std::snprintf(line.text, sizeof(line.text), "%s", label);
             }
+            recorder_window(pane, w, columns, displays, song_active);
             for (unsigned row = 0; row < 2 && w < columns; ++row) {
                 const unsigned input = w + row * columns;
                 if (input >= hardware_.input_count()) continue;
@@ -887,6 +972,72 @@ private:
                 middle.artwork_generation = document_.artwork_generation();
             }
             hardware_.show(w, pane);
+        }
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(switches_recorder_window)
+#endif
+    void recorder_window(Pane &pane, unsigned window, unsigned columns, unsigned displays, bool song_active) {
+        auto *files = outputs_.midi_scene_files();
+        if (!files || !columns) return;
+        const auto parent_owns = [&](unsigned w) {
+            return song_active && (displays == 1 || w == 1 || w == displays - 1);
+        };
+        bool band_used = false;
+        for (unsigned i = 0; i < count_; ++i) {
+            const auto &anchor = states_[i];
+            if (!anchor.recorder || anchor.recorder_slot) continue;
+            const auto &recorder = *anchor.recorder;
+            unsigned windows[3] = {displays, displays, displays};
+            for (unsigned j = 0; j < count_; ++j) {
+                const auto &state = states_[j];
+                if (state.recorder == &recorder && state.recorder_slot < 6)
+                    windows[state.recorder_slot / 2] = state.record[0] % columns;
+            }
+            unsigned primary = 0;
+            while (primary < 3 && (windows[primary] >= displays || parent_owns(windows[primary]))) ++primary;
+            const unsigned conflict = unavailable_recorder(recorder);
+            if (primary == 3 && conflict && displays > 1) {
+                if (!window && !band_used) {
+                    unsigned input = 0;
+                    while (!(conflict & (1u << input))) ++input;
+                    pane.split_middle = true;
+                    std::snprintf(pane.lines[3].text, sizeof(pane.lines[3].text), "%s reserved", hardware_.input_label(input));
+                    band_used = true;
+                }
+                continue;
+            }
+            if (primary == 3 && window != windows[0]) continue;
+            unsigned detail = 0;
+            while (detail < 3 && windows[detail] != window) ++detail;
+            if (detail == 3 || (primary < 3 && parent_owns(window))) continue;
+            char status[64] = {};
+            if (conflict) {
+                if (detail != (primary == 3 ? 0 : primary)) continue;
+                unsigned input = 0;
+                while (!(conflict & (1u << input))) ++input;
+                std::snprintf(status, sizeof(status), "%s reserved", hardware_.input_label(input));
+            } else {
+                const unsigned role = primary == 3 || detail == primary ? 0 : detail < primary ? detail + 1 : detail;
+                recorder.status(status, sizeof(status), role, *files, outputs_, recorder_now_);
+            }
+            if (!*status) continue;
+            if (primary == 3 || band_used) {
+                if (window != windows[0]) continue;
+                unsigned input = anchor.record[0];
+                if (conflict & (1u << input)) {
+                    const unsigned partner = input < columns ? input + columns : input - columns;
+                    if (!(recorder.mask & (1u << partner)) || (conflict & (1u << partner))) continue;
+                    input = partner;
+                }
+                ui::copy_caption(pane.lines[input < columns ? 2 : 0], status);
+            } else {
+                if (!window) {
+                    pane.split_middle = true;
+                    ui::copy_caption(pane.lines[3], status);
+                } else ui::copy_caption(pane.lines[1], status);
+                band_used = true;
+            }
         }
     }
     void switch_text(const State &state, char *text, unsigned size, const char *source) const {

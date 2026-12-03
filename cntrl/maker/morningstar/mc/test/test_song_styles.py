@@ -79,6 +79,103 @@ def test_scene_reads_tapped_tempo_in_switch_label_and_status(tmp_path: Path) -> 
         assert not [m for m in session.messages if m.kind in ('midi', 'error')]
 
 
+@pytest.mark.parametrize('switches', [1, 2, 3])
+def test_scene_recorder_records_and_plays_latest(tmp_path: Path, switches: int) -> None:
+    target = cli.load_target(profiles.export(None, 'mc6_pro', tmp_path / 'profile'))
+    source = {'pages': {'empty': {'type': 'None'}}, 'use_animations': False}
+    raw = compiler.compile_show(source, {}, [], target)
+    bundle = tmp_path / 'setup.bin'
+    bundle.write_bytes(
+        setup_bundle.build({'show': raw}, {'show': source}, target.memory).pack()
+    )
+    library = songs.Library.model_validate(
+        {
+            'patches': {
+                'take': {
+                    'operation': 'midi-recorder',
+                    'switches': switches,
+                    'post_delay': 10,
+                },
+                'verse': {'scene': {'a': 'take'}},
+            },
+            'songs': [{'name': 'First', 'patches': ['verse']}],
+            'setlists': [{'name': 'Tonight', 'songs': ['First']}],
+        }
+    )
+    data = songs.encode(library, target)
+    header = struct.pack('<4sIIII', b'CSG8', 1, len(data), crc32(data), 0)
+    storage = tmp_path / 'session'
+    folder = storage / 'cntrl/songs'
+    folder.mkdir(parents=True)
+    (folder / '0.bin').write_bytes(
+        header + struct.pack('<I', crc32(header)) + data + b'DONE'
+    )
+    folder = storage / 'cntrl/global'
+    folder.mkdir()
+    (folder / '0.bin').write_bytes(
+        device_globals.journal(Overlay(startup_set='Tonight'))
+    )
+    midi = storage / 'cntrl/midi'
+    midi.mkdir()
+    executable = backend.build(target, tmp_path / 'native', BASE.parents[3])
+    layout = EmulatorLayout.load(BASE / 'emulator/mc6-pro.toml')
+    with backend.Session(layout, target, executable, storage, bundle) as session:
+
+        def tap(button: str) -> None:
+            session.button(button, True)
+            session.advance(session.time_us + 60_000)
+            session.button(button, False)
+            session.advance(session.time_us + 60_000)
+
+        def hold(button: str) -> None:
+            session.button(button, True)
+            session.advance(session.time_us + 600_000)
+            session.button(button, False)
+            session.advance(session.time_us + 60_000)
+
+        def primary() -> None:
+            tap('a')
+            if switches == 1:
+                session.advance(session.time_us + 350_000)
+
+        def secondary() -> None:
+            if switches == 1:
+                tap('a')
+                tap('a')
+            else:
+                tap('d')
+
+        session.advance(1_000_000)
+        tap('f')
+        session.advance(session.time_us + 500_000)
+        if switches < 3:
+            hold('a' if switches == 1 else 'd')
+        else:
+            tap('b')  # Commands follows A and D.
+        primary()
+        primary()
+        secondary()  # Record file.
+        primary()
+        session.midi('din', b'\x90\x3c\x60')
+        session.advance(session.time_us + 100_000)
+        session.midi('din', b'\x80\x3c\x00')
+        session.advance(session.time_us + 100_000)
+        primary()
+        (recorded,) = midi.glob('*.mid')
+        assert b'\x90\x3c\x60' in recorded.read_bytes()
+        start = len(session.messages)
+        secondary()  # Play latest.
+        session.advance(session.time_us + 1_000_000)
+        note_on = b'\x90\x3c\x60'
+        assert any(e.data == note_on for e in session.messages[start:])
+        primary()  # Stop while the first playback is still in its post-delay.
+        start = len(session.messages)
+        primary()
+        session.advance(session.time_us + 1_000_000)
+        assert any(e.data == note_on for e in session.messages[start:])
+        assert not [e for e in session.messages if e.kind == 'error']
+
+
 def test_song_styles_supply_patch_defaults_and_preserve_overrides(
     tmp_path: Path, file_regression: FileRegressionFixture
 ) -> None:

@@ -549,6 +549,16 @@ def compile_show(
     if show.inline_patches and not errors:
         compiler.inline_references()
     show = show.model_copy(update={'counters': compiler.counters})
+    if show.page_settings.looper is None and any(
+        isinstance(p, models.MidiRecorder) for p in compiler.values
+    ):
+        show = show.model_copy(
+            update={
+                'page_settings': show.page_settings.model_copy(
+                    update={'looper': models.LooperSettings()}
+                )
+            }
+        )
     for alias, instrument in instruments.items():
         instrument_records.append(
             struct.pack(

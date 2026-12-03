@@ -14,6 +14,7 @@
 #include <cntrl/slot_storage.h>
 #include <cntrl/ui/application_hardware.h>
 #include <cntrl/ui/page_host.h>
+#include <cntrl/startup_counter.h>
 #include <cntrl/ui/input.h>
 #include <cntrl/ui/song_sources.h>
 #include <cntrl/ui/font_storage.h>
@@ -123,6 +124,7 @@ public:
     }
     ui::PageHost<Board> *host = nullptr;
     midi::MidiFiles *files = nullptr;
+    StartupCounter startup_counter;
     Switches *switches = nullptr;
     ui::SongSources *song_sources = nullptr;
     ExpressionPedals *expression = nullptr;
@@ -300,7 +302,15 @@ public:
         std::vector<uint8_t> bytes{7}; integer(bytes,time,8); frame(bytes);
     }
     unsigned midi_file_clock_outputs() const { return files->player.clock_outputs(); }
-    ui::PerformanceStatus status() const { ui::PerformanceStatus value; value.ram_used[1] = memory_used; value.ram_free[1] = memory_budget > memory_used ? memory_budget - memory_used : 0; return value; }
+    ui::PerformanceStatus status() const {
+        ui::PerformanceStatus value;
+        value.ram_used[1] = memory_used;
+        value.ram_free[1] = memory_budget > memory_used ? memory_budget - memory_used : 0;
+        value.starts = startup_counter.count;
+        value.starts_status = ui::StartsStatus(startup_counter.status);
+        std::snprintf(value.starts_error, sizeof(value.starts_error), "%s", startup_counter.error);
+        return value;
+    }
     bool send(const char *name,const uint8_t *bytes,unsigned count) override { auto *endpoint = midi_outputs().find(name); return endpoint && bridge.pedal(endpoint->route,bytes,count); }
     bool send_memon(const char *name, const uint8_t *bytes, unsigned count, bool legato) override {
         if (!send(name, bytes, count)) return false;
@@ -370,7 +380,15 @@ public:
     bool play_midi_file(unsigned owner,const midi::PlayMidiFilePatch &settings) override { return files->play(owner,settings); }
     midi::Bridge::Delivery midi_file_delivery(unsigned owner) const override { return files->player.delivery(owner); }
     void cancel_midi_file(unsigned owner) override { if (owner == files->player.owner()) files->player.cancel(); }
-    bool record_midi_file(const midi::RecordMidiFilePatch &settings) override { return files->record(settings,0,false,microseconds()); }
+    bool record_midi_file(const midi::RecordMidiFilePatch &settings) override {
+        return files->record(settings, startup_counter.count, startup_counter.status == StartupCounter::Status::ready, microseconds());
+    }
+    bool record_midi_scene(const midi::RecordMidiFilePatch &settings) override {
+        return files->record(settings, startup_counter.count, startup_counter.status == StartupCounter::Status::ready, microseconds(), true);
+    }
+    midi::MidiFiles *midi_scene_files() override { return files; }
+    bool prepare_midi_scene(const Document &document) override { return host->prepare_midi_scene(document); }
+    uint64_t midi_scene_beat() override { return host->looper_position(); }
     bool looper_action(unsigned action,const char *filename) override { return host->looper_action(action,filename); }
     bool activate(const SongSelection &s,const SongContinuation &c,bool resume) override { return song_sources->activate(s,c,resume); }
     SongExecution execution_status() const override { return song_sources->execution_status(); }
@@ -477,7 +495,7 @@ public:
           songs(song_storage,board), application(board,documents,primary,board,board,songs,board,true),
           song_sources(board,board,board,storage.setups(),documents,application,songs),
           midi_source(filesystem), midi_index(filesystem), recording(filesystem), midi_directory(filesystem),
-          midi_files(filesystem,midi_source,midi_index,recording,midi_directory,target::midi_connections.mask(true),"/cntrl/midi","/cntrl/midi/.playback-index"),
+          midi_files(filesystem,midi_source,midi_index,recording,midi_directory,target::midi_connections.mask(true),"/cntrl/midi","/cntrl/midi/.cntrl-playback-index"),
           expression(target::port_count,filesystem,1,1),
           switches(board,board,board), work(target::maximum_display_area),
           renderer(display,fonts,work.data(),unsigned(work.size())),
@@ -497,7 +515,11 @@ public:
         host.memon_scores(filesystem);
         board.bridge.prepare(); board.midi_runtime.prepare(board.midi_outputs());
         if (!auxiliary.prepare(board)) throw std::runtime_error("auxiliary switch memory unavailable");
-        filesystem.make_directory("/cntrl"); filesystem.make_directory("/cntrl/midi"); filesystem.make_directory("/cntrl/midi/.playback-index");
+        filesystem.make_directory("/cntrl"); filesystem.make_directory("/cntrl/midi");
+        host::File starts(filesystem);
+        starts.open(StartupCounter::path, files::Mode::create);
+        board.startup_counter.start(starts);
+        starts.close();
         import(setup,replace_setup); import_movies(); expression.load_calibrations(); midi_files.boot();
         if (!storage.boot()) throw std::runtime_error("emulator setup bundle failed validation");
         if (!global_settings.boot()) throw std::runtime_error("emulator global settings journal is invalid");

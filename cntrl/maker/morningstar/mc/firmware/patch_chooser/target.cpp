@@ -368,6 +368,13 @@ public:
             startup_counter.status == cntrl::StartupCounter::Status::ready, micros());
     }
     bool looper_action(unsigned action, const char *filename) override { return ui_.looper_action(action,filename); }
+    bool record_midi_scene(const cntrl::midi::RecordMidiFilePatch &settings) override {
+        return midi_files.record(settings, startup_counter.count,
+            startup_counter.status == cntrl::StartupCounter::Status::ready, micros(), true);
+    }
+    cntrl::midi::MidiFiles *midi_scene_files() override { return &midi_files; }
+    bool prepare_midi_scene(const cntrl::Document &document) override { return ui_.prepare_midi_scene(document); }
+    uint64_t midi_scene_beat() override { return ui_.looper_position(); }
     bool looper_storage_ready() const { return midi_storage_idle(); }
     FLASHMEM bool state(unsigned operation, uint32_t value) override { return application.state(operation, value, *this); }
     bool song_navigation_active() const override { return application.song_navigation_active(); }

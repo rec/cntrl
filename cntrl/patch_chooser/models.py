@@ -492,8 +492,7 @@ class MidiFilenameError(ValueError):
     """A MIDI file name cannot be represented on the pedal."""
 
 
-class PlayMidiFile(Presentation, frozen=True):
-    operation: Literal['play-midi-file']
+class MidiPlaybackSettings(Presentation, frozen=True):
     filename: Annotated[str, Field(max_length=95)] = ''
     outputs: Annotated[list[str], Field(min_length=1)] | None = None
     loops: Annotated[int, Field(strict=True, ge=0, le=4294967295)] = 1
@@ -524,6 +523,10 @@ class PlayMidiFile(Presentation, frozen=True):
         return value
 
 
+class PlayMidiFile(MidiPlaybackSettings, frozen=True):
+    operation: Literal['play-midi-file']
+
+
 class TapTempo(Presentation, frozen=True):
     operation: Literal['tap-tempo']
     switch_label: str | None = 'Tempo {tempo}'
@@ -545,20 +548,29 @@ class MidiLooperAction(Presentation, frozen=True):
         return self
 
 
-class RecordMidiFile(Presentation, frozen=True):
-    operation: Literal['record-midi-file']
+class MidiRecordingSettings(Presentation, frozen=True):
     channels: Annotated[
         list[Annotated[int, Field(strict=True, ge=1, le=16)]], Field(min_length=1)
     ] = Field(default_factory=lambda: list(range(1, 17)))
     inputs: Annotated[list[str], Field(min_length=1)] | None = None
 
     @model_validator(mode='after')
-    def unique_filters(self) -> 'RecordMidiFile':
+    def unique_filters(self) -> 'MidiRecordingSettings':
         if len(self.channels) != len(set(self.channels)) or (
             self.inputs is not None and len(self.inputs) != len(set(self.inputs))
         ):
             raise ValueError('duplicate MIDI recording filter')
         return self
+
+
+class RecordMidiFile(MidiRecordingSettings, frozen=True):
+    operation: Literal['record-midi-file']
+
+
+class MidiRecorder(MidiPlaybackSettings, MidiRecordingSettings, frozen=True):
+    operation: Literal['midi-recorder']
+    switches: Annotated[int, Field(strict=True, ge=1, le=6)] = 1
+    extend: Literal['left', 'right'] | None = None
 
 
 class StockFirmware(Presentation, frozen=True):
@@ -647,6 +659,7 @@ ConcretePatch = (
         | StockFirmware
         | PlayMidiFile
         | RecordMidiFile
+        | MidiRecorder
         | TapTempo
         | MidiLooperAction
         | MidiStream

@@ -93,14 +93,38 @@ public:
     cntrl::midi::MidiFilePlayer player{source_, index_};
     cntrl::midi::MidiFileRecorder recorder{recording_};
     MidiLooper looper{player,recorder};
+    // Outside the controller and banked-switch owner ranges. File playback
+    // adds 0xe000 to the owner to identify its notes during cleanup.
+    static constexpr unsigned recorder_player_owner = 0xfff;
     bool storage_busy() const { return saving_ || loading_; }
+    const char *latest() const { return latest_; }
+    const char *recording_name() const { return recording_name_; }
+    const char *playing_name() const { return playing_name_; }
+    unsigned recording_seconds(uint32_t now) const { return uint32_t(now - recording_started_) / 1000000; }
+    std::unique_ptr<files::Directory> browse() {
+        auto directory = filesystem_.directory();
+        if (directory && !directory->open(directory_)) directory.reset();
+        return directory;
+    }
+    bool next_file(files::Directory &directory, char (&name)[96]) const {
+        bool is_directory = false;
+        while (directory.next(name, sizeof(name), is_directory)) {
+            const auto length = std::strlen(name);
+            if (is_directory || length < 5 || name[0] == '.' || !basename(name)
+                || !midi_extension(name + length - 4)
+                || ((recorder.active() || saving_) && !std::strcmp(name, recording_name_))) continue;
+            return true;
+        }
+        name[0] = 0;
+        return false;
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(files_stop_setup)
 #endif
     bool stop_setup(uint32_t now) {
         player.cancel();
         if (saving_) { loop_storage_poll(); return false; }
-        const bool loop_recording = looper.owned();
+        const bool loop_recording = looper.file_transport_busy();
         looper.disable();
         if (!loop_recording && recorder.active()) {
             recorder.request_finish(now); recorder.poll(now);
@@ -128,7 +152,7 @@ public:
 #endif
     bool load_loop(const char *filename) {
         if (storage_busy() || !basename(filename)) return false;
-        if (!looper.owned() && (player.active() || player.cleaning() || recorder.active())) return false;
+        if (!looper.file_transport_busy() && (player.active() || player.cleaning() || recorder.active())) return false;
         char path[128];
         int n = std::snprintf(path,sizeof(path),"%s/%s",directory_,filename);
         if (n < 0 || unsigned(n) >= sizeof(path) || !source_.open(path,files::Mode::read)) return false;
@@ -185,7 +209,8 @@ public:
     CNTRL_FLASH_ROUTINE(files_play)
 #endif
     bool play(unsigned invocation, const cntrl::midi::PlayMidiFilePatch &settings) {
-        if (looper.owned() || storage_busy() || player.active() || player.cleaning()) return false;
+        if ((invocation == recorder_player_owner ? looper.file_transport_busy() || recorder.active() : looper.owned())
+            || storage_busy() || player.active() || player.cleaning()) return false;
         const char *filename = settings.filename[0] ? settings.filename : latest_;
         if (!filename[0] || (recorder.active() && !std::strcmp(filename, recording_name_))) return false;
         char path[128]; std::snprintf(path, sizeof(path), "%s/%s", directory_, filename);
@@ -193,13 +218,16 @@ public:
         source_.open(path, files::Mode::read);
         index_.open(index_path_, files::Mode::truncate);
         if (!source_.opened() || !index_.opened()) return false;
-        return player.bind(source_,index_) && player.start(settings, invocation);
+        if (!player.bind(source_,index_) || !player.start(settings, invocation)) return false;
+        std::strcpy(playing_name_, filename);
+        return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(files_record)
 #endif
-    bool record(const cntrl::midi::RecordMidiFilePatch &settings, uint64_t start_count, bool start_counter_ready, uint32_t now) {
-        if (looper.owned() || storage_busy()) return false;
+    bool record(const cntrl::midi::RecordMidiFilePatch &settings, uint64_t start_count, bool start_counter_ready, uint32_t now, bool combined = false) {
+        if ((combined ? looper.file_transport_busy() || player.active() || player.cleaning() : looper.owned())
+            || storage_busy()) return false;
         if (recorder.active()) {
             bool ok = recorder.finish(now); recording_.close();
             if (ok) std::strcpy(latest_, recording_name_);
@@ -207,11 +235,12 @@ public:
         }
         if (!open_recording(start_count,start_counter_ready)) return false;
         for (auto &parser : parsers_) parser.reset();
+        recording_started_ = now;
         return recorder.bind(recording_) && recorder.start(settings, now);
     }
     void receive(unsigned input, const cntrl::midi::Packet &packet, uint32_t now, BeatPosition clock = {}) {
         if (looper.configured()) looper.receive(input,packet.source < 256 ? packet.source % 16 : 0,packet,clock);
-        if (looper.owned() || !recorder.active()) return;
+        if (looper.file_transport_busy() || !recorder.active()) return;
         for (unsigned i = 0; i < packet.size(); ++i) receive(input, packet.bytes[i], now, clock);
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -222,7 +251,7 @@ public:
         cntrl::midi::Packet packet;
         if (parsers_[input].receive(byte, packet)) {
             if (looper.configured()) looper.receive(input,0,packet,clock);
-            if (!looper.owned()) recorder.receive(input,packet,now);
+            if (!looper.file_transport_busy()) recorder.receive(input,packet,now);
         }
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -252,6 +281,12 @@ public:
         entries_.close();
     }
 private:
+    char playing_name_[96] = {};
+    uint32_t recording_started_ = 0;
+    static bool midi_extension(const char *text) {
+        return text[0] == '.' && (text[1] == 'M' || text[1] == 'm')
+            && (text[2] == 'I' || text[2] == 'i') && (text[3] == 'D' || text[3] == 'd');
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(files_recording_identity)
 #endif

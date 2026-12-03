@@ -92,6 +92,21 @@ void stopping_an_unowned_session_does_not_cancel_an_ordinary_recording() {
     Session s; assert(s.recorder.start({},0)); s.loop.stop(); assert(s.recorder.active());
     assert(!s.loop.record(s.clock(),500000)); assert(s.recorder.active());
 }
+void stopped_loop_retains_its_take_during_file_recording() {
+    Session s; s.take();
+    assert(s.loop.file_transport_busy());
+    s.loop.stop(); s.poll(s.position);
+    assert(s.loop.owned() && !s.loop.file_transport_busy());
+    assert(s.recorder.start({},0));
+    assert(!s.loop.play_stop(s.clock()));
+    assert(!s.loop.record(s.clock(),500000));
+    s.loop.stop();
+    assert(s.recorder.active() && s.loop.length() == MidiLooper::beat);
+    s.recorder.cancel();
+    assert(s.loop.play_stop(s.clock()));
+    s.poll(MidiLooper::beat * 3);
+    assert(s.loop.playing());
+}
 void a_blocked_destination_retires_without_stalling_a_healthy_destination() {
     Session s(512,3); s.take(); s.sink.blocked = 2;
     s.poll(MidiLooper::beat * 2 + MidiLooper::beat / 2);
@@ -534,6 +549,7 @@ int main() {
     a_silent_take_has_a_positive_length_and_can_be_stopped();
     overdub_is_published_at_a_boundary_and_undo_has_one_level();
     stopping_an_unowned_session_does_not_cancel_an_ordinary_recording();
+    stopped_loop_retains_its_take_during_file_recording();
     a_blocked_destination_retires_without_stalling_a_healthy_destination();
     capacity_failure_discards_only_the_candidate();
     fine_controls_and_parameters_are_complete_atomic_transactions();
