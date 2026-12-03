@@ -1,6 +1,6 @@
 """Internal supervised worker for the public cntrl qualification flow."""
 
-from build_entry import load_target  # ty: ignore[unresolved-import]
+from build_entry import load_target  # ty: ignore[import-not-found]
 
 if __name__ == '__main__':
     load_target('usb_reliability').worker_main()
