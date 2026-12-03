@@ -12,7 +12,14 @@ import tomlkit
 import tyro
 from pydantic import BaseModel, ValidationError
 
-from . import compiler_errors, data_files, global_config, models
+from . import (
+    compiler_errors,
+    data_files,
+    device_globals,
+    global_config,
+    global_overlay,
+    models,
+)
 
 
 class SetupCreationCancelled(EOFError):
@@ -140,6 +147,9 @@ def run(command: Create) -> None:
         .joinpath('instrument-definitions.md')
         .read_bytes()
     )
+    message = (
+        _ask_front_page_message() if device_globals.saved_contact() is None else None
+    )
     print('\nFiles to create:')
     for path in generated:
         print(f'  {output / path}')
@@ -150,19 +160,15 @@ def run(command: Create) -> None:
         print('Cancelled; no files written.')
         return
     publish_download(generated, output)
+    if message is not None and device_globals.saved_contact() is None:
+        device_globals.save_contact(message)
     print(f'\nCreated {root}. From {output}, compile with:\n{invocation}')
     print('This starter has no new patches or program names. Fill those in next.')
 
 
 def ask(prompt: str, default: str = '') -> str:
     suffix = f' [{default}]' if default else ''
-    try:
-        answer = input(f'{prompt}{suffix}: ')
-    except EOFError as error:
-        raise SetupCreationCancelled(
-            'Input ended; setup creation cancelled.'
-        ) from error
-    return answer.strip() or default
+    return _read_answer(f'{prompt}{suffix}: ').strip() or default
 
 
 def instrument_text(alias: str, routing: dict[str, object]) -> str:
@@ -205,3 +211,29 @@ def ask_name(prompt: str, default: str = '', *, allow_empty: bool = False) -> st
             return data_files.validate_name(name)
         except data_files.InvalidSetupName as error:
             print(error)
+
+
+def _ask_front_page_message() -> str:
+    while True:
+        print(
+            '\nEnter a front page message. This is the first thing\n'
+            'you see when you turn on the pedal, so you can put\n'
+            'contact information there if you like.\n\n'
+            '(Press return twice to finish)'
+        )
+        lines: list[str] = []
+        while line := _read_answer(''):
+            lines.append(line)
+        try:
+            return global_overlay.contact_text('\n'.join(lines))
+        except ValueError as error:
+            print(error)
+
+
+def _read_answer(prompt: str) -> str:
+    try:
+        return input(prompt)
+    except EOFError as error:
+        raise SetupCreationCancelled(
+            'Input ended; setup creation cancelled.'
+        ) from error

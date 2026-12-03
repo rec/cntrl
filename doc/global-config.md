@@ -230,7 +230,10 @@ different set.
 ## Owner name and contact
 
 `name_and_contact` is one device-wide text field with up to 127 UTF-8 bytes.
-Set it on your computer with a quoted multiline value.
+The first setup creation prompts for this front page message. End your message
+with a blank line. The wizard saves it when you confirm creation, and the next
+compile or upload applies it to the pedal. You can also set it on your
+computer with a quoted multiline value.
 
 ```sh
 cntrl global set name_and_contact 'Alex Example

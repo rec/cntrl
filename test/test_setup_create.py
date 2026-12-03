@@ -10,6 +10,7 @@ from cntrl.patch_chooser import (
     cli,
     compiler_errors,
     data_files,
+    device_globals,
     global_config,
     setup_create,
 )
@@ -37,7 +38,8 @@ def test_bare_cli_creates_compilable_commented_project(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr('sys.argv', ['cntrl', *arguments])
-    prompts = answer(monkeypatch, ['', '', '', '', '', '', ''])
+    lines = ['Alex Example', 'owner@example.org']
+    prompts = answer(monkeypatch, ['', '', '', '', '', '', *lines, '', ''])
     cli.main()
     assert prompts[0] == 'Target directory [.]: '
     assert (tmp_path / 'setup.toml').exists()
@@ -47,13 +49,24 @@ def test_bare_cli_creates_compilable_commented_project(
     }
     assert instrument.read_text().count('#') > 20
     assert (tmp_path / 'doc/instrument-definitions.md').is_file()
+    owner = global_config.user_path().with_name('owner.toml')
+    assert tomlkit.parse(owner.read_text()).unwrap() == {
+        'name_and_contact': '\n'.join(lines)
+    }
     source = data_files.Sources(
         document=['setup.toml'],
         target=[str(ROOT / 'firmware/test/target.json')],
     )
     bundle = compile_inputs(source)
     assert bundle.names == ['setup']
-    assert 'cntrl compile setup=setup.toml --target' in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert 'cntrl compile setup=setup.toml --target' in printed
+    assert (
+        'Enter a front page message. This is the first thing\n'
+        'you see when you turn on the pedal, so you can put\n'
+        'contact information there if you like.\n\n'
+        '(Press return twice to finish)'
+    ) in printed
 
 
 def test_multiple_instruments_and_reviewed_cancellation_write_nothing(
@@ -61,10 +74,12 @@ def test_multiple_instruments_and_reviewed_cancellation_write_nothing(
 ) -> None:
     output = tmp_path / 'new'
     answer(
-        monkeypatch, ['Live', 'Bass synth', 'din', '17', '2', 'Keys', '', '', '', 'no']
+        monkeypatch,
+        ['Live', 'Bass synth', 'din', '17', '2', 'Keys', '', '', '', 'Owner', '', 'no'],
     )
     setup_create.run(setup_create.Create(output=output))
     assert not output.exists()
+    assert device_globals.saved_contact() is None
     answer(
         monkeypatch,
         [
@@ -79,10 +94,12 @@ def test_multiple_instruments_and_reviewed_cancellation_write_nothing(
             '',
             '',
             '',
+            '',
             'yes',
         ],
     )
     setup_create.run(setup_create.Create(output=output))
+    assert device_globals.saved_contact() == ''
     assert tomlkit.parse(
         (output / 'instruments/Bass synth.toml').read_text()
     ).unwrap() == {'instruments': {'Bass synth': {'output': 'din', 'channel': 2}}}
@@ -118,10 +135,12 @@ program = 10
 Live = ['sound']
 """
     defaults.write_text(text)
+    device_globals.save_contact('Existing message')
     output = tmp_path / 'new'
     answer(monkeypatch, ['Live', '', ''])
     setup_create.run(setup_create.Create(output=output))
     assert defaults.read_text() == text
+    assert device_globals.saved_contact() == 'Existing message'
     assert tomlkit.parse((output / 'Live.toml').read_text()).unwrap() == {
         'instrument_files': ['instruments/1-synth.toml']
     }
@@ -148,19 +167,20 @@ def test_existing_file_prevents_all_writes(
     existing = tmp_path / 'instruments/synth.toml'
     existing.parent.mkdir()
     existing.write_text('keep me')
-    answer(monkeypatch, ['', '', '', '', '', ''])
+    answer(monkeypatch, ['', '', '', '', '', 'Owner', '', ''])
     with pytest.raises(compiler_errors.CompilationError, match='exists'):
         setup_create.run(setup_create.Create(output=tmp_path))
     assert existing.read_text() == 'keep me'
     assert not (tmp_path / 'setup.toml').exists()
     assert not (tmp_path / 'doc').exists()
+    assert device_globals.saved_contact() is None
 
 
 def test_explicit_setup_create_and_help(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr('sys.argv', ['cntrl', 'setup', 'create', '-o', str(tmp_path)])
-    answer(monkeypatch, ['', '', '', '', '', ''])
+    answer(monkeypatch, ['', '', '', '', '', '', ''])
     cli.main()
     assert (tmp_path / 'setup.toml').exists()
     monkeypatch.setattr('sys.argv', ['cntrl', '--help'])

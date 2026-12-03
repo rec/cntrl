@@ -190,7 +190,7 @@ def sync_contact(
     client.set_name_and_contact(value)
 
 
-def save_contact(value: str, port: Path | None) -> None:
+def save_contact(value: str) -> str:
     from . import setup_sync_store
 
     path = global_config.user_path().with_name('owner.toml')
@@ -205,7 +205,7 @@ def save_contact(value: str, port: Path | None) -> None:
         )
     except OSError as error:
         raise GlobalRestoreError(f'{path}: {error}') from error
-    sync_contact(value, port=port)
+    return value
 
 
 def capture(client: transport.SetupClient) -> global_overlay.Overlay | None:
@@ -223,7 +223,8 @@ def load_saved(path: Path, data: bytes) -> global_overlay.Overlay:
 
 def run(command: List | Set | Clear | Restore) -> None:
     if isinstance(command, (Set, Clear)) and command.setting == 'name_and_contact':
-        save_contact(command.value if isinstance(command, Set) else '', command.port)
+        value = save_contact(command.value if isinstance(command, Set) else '')
+        sync_contact(value, port=command.port)
         return
     if (
         isinstance(command, List)
