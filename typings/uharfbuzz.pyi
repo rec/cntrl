@@ -1,0 +1,49 @@
+"""HarfBuzz bindings used by CNTRL's font pipeline."""
+
+from collections.abc import Sequence
+
+class Blob: ...
+
+class Face:
+    def __init__(self, blob: Blob | bytes | None = None, index: int = 0) -> None: ...
+
+class Font:
+    def __init__(self, face: Face | Font) -> None: ...
+    scale: tuple[int, int]
+
+class Buffer:
+    direction: str
+    language: str
+    script: str
+    @property
+    def glyph_infos(self) -> list[GlyphInfo]: ...
+    @property
+    def glyph_positions(self) -> list[GlyphPosition] | None: ...
+    def add_codepoints(
+        self, codepoints: list[int], item_offset: int = 0, item_length: int = -1
+    ) -> None: ...
+    def guess_segment_properties(self) -> None: ...
+
+class GlyphInfo:
+    @property
+    def cluster(self) -> int: ...
+    @property
+    def codepoint(self) -> int: ...
+
+class GlyphPosition:
+    @property
+    def x_advance(self) -> int: ...
+    @property
+    def x_offset(self) -> int: ...
+    @property
+    def y_advance(self) -> int: ...
+    @property
+    def y_offset(self) -> int: ...
+
+def ot_font_set_funcs(font: Font) -> None: ...
+def shape(
+    font: Font,
+    buffer: Buffer,
+    features: dict[str, int | Sequence[tuple[int, int, int]]] | None = None,
+    shapers: list[str] | None = None,
+) -> None: ...

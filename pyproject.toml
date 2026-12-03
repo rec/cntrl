@@ -55,7 +55,7 @@ exclude = [
 [tool.hatch.build.targets.sdist]
 include = [
     "/cntrl", "/firmware", "/scripts", "/test", "/doc", "/plan",
-    "/examples", "/instruments", "/assets", "/.github", "/*.toml",
+    "/examples", "/instruments", "/assets", "/typings", "/.github", "/*.toml",
     "/uv.lock", "/README*.md", "/LICENSE", "/AGENTS.md", "/.python-version",
     "/.gitignore", "/.gitattributes", "/conftest.py",
 ]
@@ -76,6 +76,9 @@ line-length = 88
 
 [tool.ruff.format]
 quote-style = "single"
+
+[tool.ty.environment]
+extra-paths = ["typings"]
 
 [tool.uv.sources]
 reccy = { git = "https://github.com/rec/reccy.git", rev = "a2bbdc5daadcbf18660f2f184e2a38ea1903c6a0" }

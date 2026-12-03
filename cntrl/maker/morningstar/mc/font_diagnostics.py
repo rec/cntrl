@@ -26,7 +26,7 @@ def diagnose(options: Diagnostic) -> None:
         for c in range(32, 127):
             face.load_char(
                 chr(c),
-                freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO,  # ty: ignore[missing-attribute]  # Public C extension API.
+                freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO,
             )
             slot = face.glyph
             bitmap = slot.bitmap

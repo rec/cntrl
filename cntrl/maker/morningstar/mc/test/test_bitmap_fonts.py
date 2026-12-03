@@ -79,7 +79,7 @@ def test_firmware_glyphs_preserve_pixels_and_baseline(
             )
             raster.face.load_char(
                 chr(c),
-                freetype.FT_LOAD_TARGET_MONO | freetype.FT_LOAD_FORCE_AUTOHINT,  # ty: ignore[missing-attribute]  # Public C extension API.
+                freetype.FT_LOAD_TARGET_MONO | freetype.FT_LOAD_FORCE_AUTOHINT,
             )
             assert advance == round(raster.face.glyph.advance.x / 64)
         else:
@@ -91,7 +91,7 @@ def test_firmware_glyphs_preserve_pixels_and_baseline(
             # from the pinned library, whose mono raster has a fixed word size.
             face.load_char(
                 chr(c),
-                freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO,  # ty: ignore[missing-attribute]  # Public C extension API.
+                freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO,
             )
             slot = face.glyph
             bitmap = slot.bitmap

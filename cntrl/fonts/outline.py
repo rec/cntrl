@@ -55,8 +55,8 @@ class Outline:
         self.hinting = hinting
         self.data = source_files.read(path, source_snapshots)
         self.face = freetype.Face.from_bytes(self.data)
-        self.hb = uharfbuzz.Font(uharfbuzz.Face(self.data))  # ty: ignore[missing-attribute]  # Public C extension API.
-        uharfbuzz.ot_font_set_funcs(self.hb)  # ty: ignore[missing-attribute]  # Public C extension API.
+        self.hb = uharfbuzz.Font(uharfbuzz.Face(self.data))
+        uharfbuzz.ot_font_set_funcs(self.hb)
         self.glyphs: dict[tuple[int, int], Glyph] = {}
         self.runs: dict[tuple[int, str], Run] = {}
 
@@ -74,14 +74,14 @@ class Outline:
             )
             self.face.load_glyph(
                 identifier,
-                freetype.FT_LOAD_RENDER  # ty: ignore[missing-attribute]  # Public C extension API.
-                | freetype.FT_LOAD_TARGET_MONO  # ty: ignore[missing-attribute]  # Public C extension API.
+                freetype.FT_LOAD_RENDER
+                | freetype.FT_LOAD_TARGET_MONO
                 | (
-                    freetype.FT_LOAD_FORCE_AUTOHINT  # ty: ignore[missing-attribute]  # Public C extension API.
+                    freetype.FT_LOAD_FORCE_AUTOHINT
                     if self.hinting == 'auto'
-                    else freetype.FT_LOAD_NO_HINTING  # ty: ignore[missing-attribute]  # Public C extension API.
+                    else freetype.FT_LOAD_NO_HINTING
                     if self.hinting == 'none'
-                    else freetype.FT_LOAD_NO_AUTOHINT  # ty: ignore[missing-attribute]  # Public C extension API.
+                    else freetype.FT_LOAD_NO_AUTOHINT
                 ),
             )
             slot = self.face.glyph
@@ -113,13 +113,13 @@ class Outline:
         left = right = top = bottom = 0
         missing: set[str] = set()
         for start, end, level, script in text_runs(text):
-            buffer = uharfbuzz.Buffer()  # ty: ignore[missing-attribute]  # Public C extension API.
+            buffer = uharfbuzz.Buffer()
             buffer.add_codepoints([ord(c) for c in text[start:end]])
             buffer.guess_segment_properties()
             buffer.direction = 'rtl' if level % 2 else 'ltr'
             buffer.script = script
             buffer.language = 'und'
-            uharfbuzz.shape(self.hb, buffer)  # ty: ignore[missing-attribute]  # Public C extension API.
+            uharfbuzz.shape(self.hb, buffer)
             info, offsets = buffer.glyph_infos, buffer.glyph_positions
             assert offsets is not None
             for item in info:

@@ -34,19 +34,19 @@ def raster_data(
     else:
         face = Outline(path).face
         face.set_pixel_sizes(size, size)
-        face.load_char('H', freetype.FT_LOAD_DEFAULT)  # ty: ignore[missing-attribute]  # Public C extension API.
-        cap = face.glyph.get_glyph().get_cbox(freetype.FT_GLYPH_BBOX_PIXELS).yMax  # ty: ignore[missing-attribute]  # Public C extension API.
+        face.load_char('H', freetype.FT_LOAD_DEFAULT)
+        cap = face.glyph.get_glyph().get_cbox(freetype.FT_GLYPH_BBOX_PIXELS).yMax
         masks, widths, heights, lefts, offsets, advances = [], [], [], [], [], []
         for c in range(32, 127):
-            face.load_char(chr(c), freetype.FT_LOAD_TARGET_MONO)  # ty: ignore[missing-attribute]  # Public C extension API.
+            face.load_char(chr(c), freetype.FT_LOAD_TARGET_MONO)
             slot = face.glyph
-            box = slot.get_glyph().get_cbox(freetype.FT_GLYPH_BBOX_PIXELS)  # ty: ignore[missing-attribute]  # Public C extension API.
+            box = slot.get_glyph().get_cbox(freetype.FT_GLYPH_BBOX_PIXELS)
             left = min(0, box.xMin)
             width = max(round(slot.advance.x / 64), box.xMax) - left
             height = max(0, box.yMax) - min(0, box.yMin)
             face.load_char(
                 chr(c),
-                freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO,  # ty: ignore[missing-attribute]  # Public C extension API.
+                freetype.FT_LOAD_RENDER | freetype.FT_LOAD_TARGET_MONO,
             )
             bitmap = slot.bitmap
             pixels = bytes(bitmap.buffer)
@@ -65,6 +65,6 @@ def raster_data(
             heights.append(height)
             lefts.append(left)
             offsets.append(min(0, box.yMin))
-            face.load_char(chr(c), freetype.FT_LOAD_DEFAULT)  # ty: ignore[missing-attribute]  # Public C extension API.
+            face.load_char(chr(c), freetype.FT_LOAD_DEFAULT)
             advances.append(round(face.glyph.advance.x / 64))
     return masks, [widths, heights, lefts, offsets, advances], cap
