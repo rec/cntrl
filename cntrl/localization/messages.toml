@@ -1446,8 +1446,8 @@ en = 'Instrument channel'
 context = 'Setup editor field for the shared instrument MIDI channel'
 
 [messages.owner_contact]
-en = 'Contact'
-context = 'Status page owner contact information view'
+en = 'Information'
+context = 'Heading for the front page message shown when Status opens'
 
 [messages.settings]
 en = 'Settings'

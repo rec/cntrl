@@ -383,7 +383,7 @@ text = 'Edytuj ten wpis'
 text = 'Kanał instrumentu'
 
 [messages.owner_contact]
-text = 'Kontakt'
+text = 'Informacje'
 
 [messages.settings]
 text = "Ustawienia"

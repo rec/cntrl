@@ -383,7 +383,7 @@ text = 'Dit item bewerken'
 text = 'Instrumentkanaal'
 
 [messages.owner_contact]
-text = 'Contact'
+text = 'Informatie'
 
 [messages.settings]
 text = "Instellingen"

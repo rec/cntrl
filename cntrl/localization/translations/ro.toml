@@ -383,7 +383,7 @@ text = 'Editează această intrare'
 text = 'Canalul instrumentului'
 
 [messages.owner_contact]
-text = 'Contact'
+text = 'Informații'
 
 [messages.settings]
 text = "Setări"

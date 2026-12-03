@@ -248,14 +248,14 @@ With no pedal connected, the computer keeps the value for the next compile or
 upload. The pedal needs firmware that supports the field.
 
 The pedal saves the text in its SD-card settings journal. On the MC6 Pro, open
-Status to see the read-only Contact view first. Press C to switch to diagnostics
-and press C again to return to Contact.
+Status to see the read-only Information view first. Press C to switch to
+diagnostics and press C again to return to Information.
 Use `cntrl global list name_and_contact --from-pedal` to read the full text over USB.
 To clear both copies, run `cntrl global clear name_and_contact` with the pedal connected.
 Clearing it offline saves an empty value to apply on the next sync.
-The translated Contact caption requires the language packs built for this firmware.
+The translated Information caption requires the language packs built for this firmware.
 
-The setup file accepts a Contact body style like this.
+The setup file accepts an Information body style like this.
 The image sits behind the text. CNTRL checks the contrast under the lettering
 and uses black or white with an outline where needed. Choose a built-in UI font
 or omit the font to use the current language's font.

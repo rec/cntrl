@@ -383,7 +383,7 @@ text = 'Bu girdiyi düzenle'
 text = 'Enstrüman kanalı'
 
 [messages.owner_contact]
-text = 'İletişim'
+text = 'Bilgi'
 
 [messages.settings]
 text = "Ayarlar"

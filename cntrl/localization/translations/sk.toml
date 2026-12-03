@@ -383,7 +383,7 @@ text = 'Upraviť túto položku'
 text = 'Kanál nástroja'
 
 [messages.owner_contact]
-text = 'Kontakt'
+text = 'Informácie'
 
 [messages.settings]
 text = "Nastavenia"

@@ -383,7 +383,7 @@ text = 'Rediger denne oppføringen'
 text = 'Instrumentkanal'
 
 [messages.owner_contact]
-text = 'Kontakt'
+text = 'Informasjon'
 
 [messages.settings]
 text = "Innstillinger"

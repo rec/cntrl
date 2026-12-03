@@ -1099,7 +1099,7 @@ text = 'Modifier cette entrée'
 text = 'Canal de l’instrument'
 
 [messages.owner_contact]
-text = 'Coordonnées'
+text = 'Informations'
 
 [messages.settings]
 text = "Réglages"

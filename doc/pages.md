@@ -74,8 +74,8 @@ patches. The song picker starts on the playing song when one is active.
 Saving a rename updates each setlist occurrence and the live song name.
 The review shows the new name or the patch and position before saving.
 
-**Status** opens on the read-only **Contact** view. Press C to toggle between
-Contact and diagnostics. See
+**Status** opens on the read-only **Information** view. Press C to toggle between
+Information and diagnostics. See
 [Owner name and contact](global-config.md#owner-name-and-contact) to set the
 displayed text from a computer.
 

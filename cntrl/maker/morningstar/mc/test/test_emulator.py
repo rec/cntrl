@@ -374,7 +374,7 @@ def test_status_switch_c_toggles_the_saved_owner_contact(
             r.original
             for r in session.correction_regions
             if r.message == 'owner_contact'
-        ] == ['Contact']
+        ] == ['Information']
         if styled:
             frame = multiline['lcd-1']
             body = frame[30 * 160 * 2 : 53 * 160 * 2]
