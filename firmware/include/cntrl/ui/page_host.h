@@ -278,7 +278,6 @@ public:
     CNTRL_FLASH_ROUTINE(page_host_enter_page)
 #endif
     void enter_page() {
-        if (pages_.page() == Pages::Page::status && !pages_.showing_contact()) pages_.toggle_contact();
         if (pages_.page() == Pages::Page::language) {
             const unsigned count = platform_.language_count();
             unsigned selected = 0;
@@ -383,6 +382,7 @@ public:
             for (unsigned i = 0; i < count; ++i) {
                 cursor = cursor == count ? (reverse ? count - 1 : 0) : (cursor + (reverse ? count - 1 : 1)) % count;
                 const unsigned index = layout.ordered_page(cursor);
+                if (!layout.available(index, *documents_.name_and_contact())) continue;
                 const auto type = layout.page(index)[0];
                 if (type == PageLayout::patch_chooser || type == PageLayout::banked) continue;
 #if !CNTRL_CABLE_TEST
@@ -406,7 +406,7 @@ public:
             return;
         }
         auto previous = pages_.save_view();
-        pages_.browse(reverse);
+        pages_.browse(reverse, *documents_.name_and_contact());
         unsigned selected = pages_.index();
         pages_.restore_view(previous);
         const auto &span = application_.allocation.region(application_.allocation.focus());
@@ -417,6 +417,7 @@ public:
     CNTRL_FLASH_ROUTINE(page_host_select_page)
 #endif
     void select_page(unsigned index) {
+        if (!application_.layout.available(index, *documents_.name_and_contact())) return;
         unsigned region = application_.layout.page_region(index);
         if (region == application_.layout.regions()) return;
         cancel_focus(); save_view();
@@ -445,10 +446,6 @@ public:
     CNTRL_FLASH_ROUTINE(page_host_tap)
 #endif
     bool time_button(unsigned input, uint8_t events, uint32_t now) {
-        if (pages_.page() == Pages::Page::status && input == controls_.confirm) {
-            if (events & press_event) pages_.toggle_contact();
-            return true;
-        }
         if (pages_.page() != Pages::Page::time) return false;
         if (input == controls_.confirm) {
             if (events & press_event) pages_.tap(now);
@@ -523,6 +520,7 @@ public:
     CNTRL_FLASH_ROUTINE(page_host_display)
 #endif
     void display(uint32_t now, bool transfer_busy) {
+        update_contact_visibility();
         memon_.tick(platform_.milliseconds(), platform_);
         if (application_.stopping_setup()) return;
 #if CNTRL_PANIC
@@ -680,12 +678,39 @@ private:
             i18n::text(i18n::Message::settings));
     }
     void save_view() { if (pages_.index() < application_.views.size()) application_.views[pages_.index()] = pages_.save_view(); }
-    void load_view(unsigned page) { if (page < application_.views.size()) pages_.restore_view(application_.views[page]); }
+    void load_view(unsigned page) {
+        if (page < application_.views.size()) pages_.restore_view(application_.views[page]);
+        else {
+            Pages::ViewState empty;
+            empty.index = page;
+            pages_.restore_view(empty);
+        }
+    }
+    void update_contact_visibility() {
+        const bool has_contact = *documents_.name_and_contact();
+        const auto previous = application_.allocation.selected();
+        const bool changed = application_.allocation.update_contact(has_contact);
+        if (application_.utility_visible() && !application_.layout.available(application_.utility_page, has_contact)) {
+            browse_page(false);
+            if (!application_.layout.available(application_.utility_page, has_contact)) {
+                application_.utility_page = PageLayout::max_pages;
+                platform_.blank_performance();
+                platform_.refresh_switches();
+                application_.song_ui.refresh();
+            }
+        }
+        if (changed) {
+            if (!application_.utility_visible() && previous != application_.allocation.selected()) {
+                load_view(application_.allocation.selected()); enter_page(); save_view();
+            }
+            application_.refresh(platform_);
+        }
+    }
     bool other_selected(Pages::Page type) const {
         if (!documents_.document().valid() || application_.layout.records != documents_.document().page_layout().records) return false;
         for (unsigned r = 0; r < application_.layout.regions(); ++r) {
             unsigned selected = application_.allocation.region(r).selected;
-            if (selected != pages_.index() && application_.layout.page(selected)[0] == unsigned(type)) return true;
+            if (selected < application_.layout.pages() && selected != pages_.index() && application_.layout.page(selected)[0] == unsigned(type)) return true;
         }
         return false;
     }

@@ -5,14 +5,14 @@ regions. Page types include
 `patch-chooser`, `status`, `time`, `cable-test`, `panic`,
 `midi-monitor`, `arpeggiator`, `banked`, `language`,
 `setups`, `songs-and-setlists`, `switches`, `settings`, `pong`, `doom`,
-`memon`, and `None`.
+`memon`, `contact`, and `None`.
 In Patch mode, press F
 to cycle pages in the focused region. In Song and Setlist modes, the default
 controls are hold F to browse utility pages forward, or click F and hold the
 second press to browse backward.
 Page and region names contain 1 to 31 printable ASCII characters.
 
-The default utility pages are Status, MIDI Cable Test, Panic,
+The default utility pages are Information, Status, MIDI Cable Test, Panic,
 MIDI Monitor, Arpeggiator, Time, Language, Setups,
 Songs and setlists, Switches, Settings, Calibration, Pong, Doom, and Memon,
 in that order as supported by the target.
@@ -74,10 +74,11 @@ patches. The song picker starts on the playing song when one is active.
 Saving a rename updates each setlist occurrence and the live song name.
 The review shows the new name or the patch and position before saving.
 
-**Status** opens on the read-only **Information** view. Press C to toggle between
-Information and diagnostics. See
-[Owner name and contact](global-config.md#owner-name-and-contact) to set the
-displayed text from a computer.
+**Information** is the read-only contact page. It appears when the active
+setup lists a page of type `contact` and the pedal has owner/contact text.
+The default page list includes it. **Status** opens directly to diagnostics.
+See [Owner name and contact](global-config.md#owner-name-and-contact) to set
+the displayed text from a computer.
 
 Open **Setups** from **Settings** to browse the saved setups. Choose one to
 select it or open its revision history.

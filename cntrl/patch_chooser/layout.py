@@ -412,6 +412,7 @@ PAGE_TYPES = (
     'switches',
     'settings',
     'memon',
+    'contact',
 )
 
 RETIRED_CLOCK_PAGES = (0, 7, 8)

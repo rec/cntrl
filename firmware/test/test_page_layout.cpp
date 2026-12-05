@@ -7,12 +7,23 @@
 int main(int argc,char **argv) {
     cntrl::memory_budget = 1024 * 1024;
     if (argc == 2 && !std::strcmp(argv[1],"caps")) {
-        for (unsigned type = 0; type <= cntrl::PageLayout::memon; ++type) {
-            if (type == 0 || type == 2 || type == 18 || (type >= 5 && type <= 9)) continue; // Unassigned page IDs.
+        for (unsigned type = 0; type <= cntrl::PageLayout::contact; ++type) {
+            if (type == 0 || type == 2 || type == 13 || type == 18 || (type >= 5 && type <= 9)) continue; // Unassigned page IDs.
             for (unsigned displays : {1u,3u,5u}) std::printf("%u ",cntrl::PageLayout::maximum_displays(type,displays));
             std::puts("");
         }
         return 0;
+    }
+    {
+        auto bytes = page_fixture(2,{cntrl::PageLayout::contact,1},{{0},{1}});
+        cntrl::PageLayout layout{bytes.data()}; cntrl::PageAllocation allocation;
+        assert(allocation.prepare(layout)); allocation.finish(true);
+        allocation.configure(layout, false);
+        assert(allocation.region(0).count == 0 && allocation.region(1).first == 0);
+        assert(allocation.update_contact(true));
+        assert(allocation.region(0).selected == 0 && allocation.region(1).first == 1);
+        assert(allocation.update_contact(false));
+        assert(allocation.region(0).count == 0 && allocation.region(1).first == 0);
     }
     for (unsigned displays : {1u,2u,5u,17u,255u}) {
         auto bytes = page_fixture(displays,{11,1},{{0,1}});

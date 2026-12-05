@@ -8,6 +8,7 @@ namespace cntrl {
 struct PageLayout {
     // The layout header stores page counts in one byte.
     static constexpr unsigned max_pages = UINT8_MAX, max_controllers = max_pages, patch_chooser = 11, midi_monitor = 12, arpeggiator = 14, banked = 15, pong = 16, language = 17, time = 19, calibrate = 20, doom = 21, setups = 22, songs = 23, switches = 24, settings = 25, memon = 26;
+    static constexpr unsigned contact = 27;
     const uint8_t *records = nullptr;
     unsigned pages() const { return records ? records[4] : 0; }
     unsigned displays() const { return records ? records[5] : 0; }
@@ -20,6 +21,9 @@ struct PageLayout {
     const uint8_t *record(unsigned index) const { return records + 12 + displays() * 32 + index * (34 + displays()); }
     const char *name(unsigned index) const { return reinterpret_cast<const char *>(record(index)); }
     const uint8_t *page(unsigned index) const { return record(index) + 32; }
+    bool available(unsigned index, bool has_contact) const {
+        return index < pages() && (page(index)[0] != contact || has_contact);
+    }
     unsigned controllers() const {
         unsigned count = 0;
         for (unsigned i = 0; i < pages(); ++i) count += page(i)[0] == patch_chooser;
@@ -71,11 +75,24 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_allocation_configure)
 #endif
-    void configure(PageLayout value) {
-        layout = value; focus_ = layout.initial_focus();
+    void configure(PageLayout value, bool has_contact = false) {
+        layout = value; focus_ = layout.initial_focus(); has_contact_ = has_contact;
         if (!layout.regions()) regions_.release();
-        for (unsigned r = 0; r < layout.regions(); ++r) regions_[r].selected = layout.region_page(r,0);
+        for (unsigned r = 0; r < layout.regions(); ++r) regions_[r].selected = first_available(r, has_contact);
         allocate();
+    }
+    bool update_contact(bool has_contact) {
+        if (has_contact == has_contact_) return false;
+        has_contact_ = has_contact;
+        bool changed = false;
+        for (unsigned r = 0; r < layout.regions(); ++r) {
+            auto &selected = regions_[r].selected;
+            if (layout.available(selected, has_contact)) continue;
+            const auto next = first_available(r, has_contact);
+            if (next != selected) { selected = next; changed = true; }
+        }
+        if (changed) allocate();
+        return changed;
     }
     const Region &region(unsigned index) const { return regions_[index]; }
     unsigned focus() const { return focus_; }
@@ -108,16 +125,25 @@ public:
         return int(physical);
     }
 private:
+    unsigned first_available(unsigned region, bool has_contact) const {
+        for (unsigned i = 0; i < layout.region_size(region); ++i) {
+            const unsigned index = layout.region_page(region, i);
+            if (layout.available(index, has_contact)) return index;
+        }
+        return layout.pages();
+    }
     CheckedArray<Region> regions_, pending_;
     unsigned focus_ = 0;
+    bool has_contact_ = false;
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_allocation_allocate)
 #endif
     void allocate() {
         unsigned spare = layout.displays();
-        for (auto &r : regions_) { r.count = layout.minimum_displays(r.selected); spare -= r.count; }
+        for (auto &r : regions_) { r.count = r.selected < layout.pages() ? layout.minimum_displays(r.selected) : 0; spare -= r.count; }
         for (unsigned i = 0; i < regions_.size(); ++i) {
             auto &r = regions_[layout.left_wins() ? i : regions_.size() - i - 1];
+            if (r.selected >= layout.pages()) continue;
             unsigned extra = std::min(spare,PageLayout::maximum_displays(layout.page(r.selected)[0],layout.displays()) - r.count);
             r.count += extra; spare -= extra;
         }

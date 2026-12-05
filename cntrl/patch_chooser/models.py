@@ -1257,6 +1257,7 @@ class Page(BaseModel, frozen=True):
     type: Literal[
         'patch-chooser',
         'time',
+        'contact',
         'status',
         'cable-test',
         'panic',
@@ -1391,6 +1392,7 @@ class Setup(BindingScope, frozen=True):
             **{
                 t: Page(type=t)
                 for t in (
+                    'contact',
                     'status',
                     'cable-test',
                     'panic',

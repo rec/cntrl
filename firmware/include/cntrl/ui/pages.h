@@ -69,12 +69,12 @@ public:
         if (display == 0) for (unsigned i = 0; i < 4; ++i) result.circles[i] = content.circles[i];
         return result;
     }
-    enum class Page { status = 1, cable = 3, panic, none = 10, patch_chooser, midi_monitor, arpeggiator = PageLayout::arpeggiator, banked, pong, language, time = PageLayout::time, calibrate, doom, setups, songs, switches, settings, memon };
+    enum class Page { status = 1, cable = 3, panic, none = 10, patch_chooser, midi_monitor, arpeggiator = PageLayout::arpeggiator, banked, pong, language, time = PageLayout::time, calibrate, doom, setups, songs, switches, settings, memon, contact = PageLayout::contact };
     struct ViewState {
         unsigned index = 0;
         Picker language;
         Page page = Page::none;
-        bool dirty = true, flashing = false, held = false, contact = false;
+        bool dirty = true, flashing = false, held = false;
         uint32_t refreshed = 0;
         Pong pong;
     };
@@ -83,7 +83,6 @@ public:
         view.index = index_; view.page = page_;
         view.language = language;
         view.dirty = dirty_; view.flashing = flashing_; view.held = held_; view.refreshed = refreshed_;
-        view.contact = contact_;
         view.pong = pong;
         return view;
     }
@@ -91,7 +90,6 @@ public:
         index_ = view.index; page_ = view.page;
         language = view.language;
         dirty_ = view.dirty; flashing_ = view.flashing; held_ = view.held; refreshed_ = view.refreshed;
-        contact_ = view.contact;
         pong = view.pong;
     }
     midi::MidiArpeggiator *arpeggiator = nullptr;
@@ -126,7 +124,7 @@ public:
         selected_clock_ = 0; sending_clock_ = waiting_for_clock_ = false;
         held_ = flashing_ = false; clock_changed_ = dirty_ = true;
     }
-    void browse(bool reverse) {
+    void browse(bool reverse, bool has_contact = false) {
         if (!layout_.pages()) return;
         unsigned region = layout_.page_region(index_);
         if (region == layout_.regions()) return;
@@ -135,14 +133,16 @@ public:
         for (unsigned i = 0; i < count;) {
             ++i;
             position = (position + count + (reverse ? -1 : 1)) % count;
-            index_ = layout_.region_page(region,position);
-            page_ = Page(layout_.page(index_)[0]);
+            const unsigned next = layout_.region_page(region,position);
+            if (!layout_.available(next, has_contact)) continue;
+            const auto page = Page(layout_.page(next)[0]);
 #if defined(CNTRL_CABLE_TEST) && !CNTRL_CABLE_TEST
-            if (page_ == Page::cable) continue;
+            if (page == Page::cable) continue;
 #endif
 #if defined(CNTRL_PANIC) && !CNTRL_PANIC
-            if (page_ == Page::panic) continue;
+            if (page == Page::panic) continue;
 #endif
+            index_ = next; page_ = page;
             break;
         }
         dirty_ = true;
@@ -179,8 +179,6 @@ public:
         return sending_clock_ && selected_clock_ && input == clock_input(selected_clock_) ? clock_outputs() : 0;
     }
     Page page() const { return page_; }
-    void toggle_contact() { contact_ = !contact_; revisit(); }
-    bool showing_contact() const { return page_ == Page::status && contact_; }
     void revisit() {
         dirty_ = true;
     }
@@ -292,7 +290,8 @@ public:
         if (page_ == Page::midi_monitor) return uint32_t(now - refreshed_) >= midi::Monitor::refresh_ms;
         if (page_ == Page::arpeggiator) return uint32_t(now - refreshed_) >= 50;
         if (page_ == Page::cable || page_ == Page::panic) return uint32_t(now - refreshed_) >= 80;
-        if (page_ == Page::status) return uint32_t(now - refreshed_) >= settings_[R::refresh];
+        if (page_ == Page::status || page_ == Page::contact)
+            return uint32_t(now - refreshed_) >= settings_[R::refresh];
         return page_ == Page::time && (uint32_t(now - refreshed_) >= 50 || (held_ || tap_.flash(now, settings_[R::flash_fraction])) != flashing_);
     }
 
@@ -366,11 +365,7 @@ public:
         cntrl::Pane pane;
         pane.graphics.background = settings_[R::background];
         pane.graphics.foreground = 0; pane.graphics.pad = uint8_t(settings_[R::padding]);
-        bool contact_visible = showing_contact();
-#ifdef CNTRL_EMULATOR
-        contact_visible = contact_visible && !preview_size_;
-#endif
-        if (contact_visible) { contact_view(pane, contact, contact_style, contact_artwork); return pane; }
+        if (page_ == Page::contact) { contact_view(pane, contact, contact_style, contact_artwork); return pane; }
         if (page_ == Page::time && display == 0) { time_view(pane); return pane; }
         if (page_ == Page::doom) {
             pane.bitmap = {&doom_artwork, 0, 0, DoomArtwork::width, DoomArtwork::height};
@@ -585,7 +580,6 @@ private:
         page_heading(pane, i18n::text(i18n::Message::owner_contact), true);
         pane.bitmap = artwork;
         pane.styled_body = style != nullptr;
-        if (!*contact) contact = i18n::text(i18n::Message::empty);
         const unsigned top = pane.lines[0].graphics.line_height + std::max(2u, unsigned(pane.graphics.pad));
         const unsigned width = viewport_.width > 2 * pane.graphics.pad ? viewport_.width - 2 * pane.graphics.pad : 0;
         for (unsigned size = style ? style[1] : 16; size >= 8; --size) {
@@ -836,7 +830,7 @@ private:
 #endif
         auto &l = pane.lines[index];
         utf8::copy(l.text, sizeof(l.text), text);
-        const bool ordinary = !preview && page_ != Page::cable && page_ != Page::status && page_ != Page::time && page_ != Page::pong && page_ != Page::memon && page_ != Page::calibrate;
+        const bool ordinary = !preview && page_ != Page::cable && page_ != Page::status && page_ != Page::contact && page_ != Page::time && page_ != Page::pong && page_ != Page::memon && page_ != Page::calibrate;
         if (ordinary) {
             face = 17;
             maximum_size = std::min(maximum_size, index ? (page_ == Page::panic ? 24u : 12u) : 16u);
@@ -967,7 +961,6 @@ private:
     cntrl::TapTempo tap_;
     cntrl::ClockTempo clocks_[2];
     Page page_ = Page::status;
-    bool contact_ = false;
     uint64_t uptime_ = 0;
     uint32_t previous_ = 0, refreshed_ = 0;
     bool dirty_ = false, flashing_ = false, held_ = false;

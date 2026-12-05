@@ -276,7 +276,7 @@ public:
     void configure(const Document &document, ApplicationServices &services) {
         stopping_setup_ = false;
         layout = document.valid() ? document.page_layout() : PageLayout{}; visible_index = 0; pending_page = PageLayout::max_pages;
-        allocation.configure(layout); utility_page = PageLayout::max_pages; editing_tool = 0;
+        allocation.configure(layout, *documents_.name_and_contact()); utility_page = PageLayout::max_pages; editing_tool = 0;
         for (unsigned i = 1; i <= controllers_.size / sizeof(Controller); ++i) {
             processing_index = i;
             if (i < layout.controllers()) at(i).activate(document, false); else at(i).deactivate();

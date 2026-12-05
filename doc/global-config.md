@@ -250,9 +250,10 @@ Setup and song uploads apply the saved value to the pedal receiving the upload.
 With no pedal connected, the computer keeps the value for the next compile or
 upload. The pedal needs firmware that supports the field.
 
-The pedal saves the text in its SD-card settings journal. On the MC6 Pro, open
-Status to see the read-only Information view first. Press C to switch to
-diagnostics and press C again to return to Information.
+The pedal saves the text in its SD-card settings journal. Browse to Information
+to read it on the pedal. The default page list includes Information. If you
+write your own page list, include a page with `type = 'contact'`. The browser
+skips the page while the text is empty. Status displays diagnostics separately.
 Use `cntrl global list name_and_contact --from-pedal` to read the full text over USB.
 To clear both copies, run `cntrl global clear name_and_contact` with the pedal connected.
 Clearing it offline saves an empty value to apply on the next sync.

@@ -440,7 +440,6 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
     };
     const auto click = [&](unsigned input, uint32_t now) { edge(input, true, now); edge(input, false, now + 1); };
     assert(host.pages_.page() == cntrl::ui::Pages::Page::status && !app.focused_controller() && app.visible());
-    assert(host.pages_.showing_contact());
     hardware.operations.clear(); click(1, 1000);
     assert(std::find(hardware.operations.begin(), hardware.operations.end(), 3u) != hardware.operations.end());
     const unsigned sent = hardware.sent; click(0, 1100); assert(hardware.sent > sent);
@@ -448,9 +447,8 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
     assert(std::find(hardware.operations.begin(), hardware.operations.end(), 8u) != hardware.operations.end());
     hardware.operations.clear(); click(4, 1300);
     assert(std::find(hardware.operations.begin(), hardware.operations.end(), 5u) != hardware.operations.end());
-    const unsigned taps = hardware.taps; click(2, 1400);
-    assert(host.pages_.page() == cntrl::ui::Pages::Page::status && !host.pages_.showing_contact());
-    assert(hardware.taps == taps);
+    click(2, 1400);
+    assert(host.pages_.page() == cntrl::ui::Pages::Page::status);
     const auto performance = primary.navigation();
     std::vector<uint8_t> performance_bytes(performance.encoded_size());
     assert(performance.encode(performance_bytes.data(), unsigned(performance_bytes.size())));

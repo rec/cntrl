@@ -325,13 +325,13 @@ def test_exported_profiles_build_without_the_physical_sdk(
 
 
 @pytest.mark.parametrize('styled', [False, True])
-def test_status_switch_c_toggles_the_saved_owner_contact(
+def test_information_and_status_are_separate_pages(
     tmp_path: Path, styled: bool
 ) -> None:
     target = cli.load_target(export(None, 'mc6_pro', tmp_path / 'profile'))
     layout = EmulatorLayout.load(Path(__file__).parents[1] / 'emulator/mc6-pro.toml')
     source: dict[str, object] = {
-        'pages': {'status': {'type': 'status'}},
+        'pages': {'contact': {'type': 'contact'}, 'status': {'type': 'status'}},
         'use_animations': False,
     }
     if styled:
@@ -360,10 +360,10 @@ def test_status_switch_c_toggles_the_saved_owner_contact(
     )
     executable = backend.build(target, tmp_path / 'native', Path(__file__).parents[5])
 
-    def press_c(session: backend.Session) -> None:
-        session.button('c', True)
+    def next_page(session: backend.Session) -> None:
+        session.button('f', True)
         session.advance(session.time_us + 60_000)
-        session.button('c', False)
+        session.button('f', False)
         session.advance(session.time_us + 80_000)
 
     with backend.Session(layout, target, executable, storage, setup) as session:
@@ -381,24 +381,43 @@ def test_status_switch_c_toggles_the_saved_owner_contact(
             colors = {body[i : i + 2] for i in range(0, len(body), 2)}
             assert {b'\0\x10', b'\xff\xff'} <= colors
         assert not [m for m in session.messages if m.kind in ('midi', 'error')]
-        press_c(session)
+        next_page(session)
         assert session.frames != multiline
         assert any(r.message == 'status' for r in session.correction_regions)
-        press_c(session)
+        next_page(session)
         assert session.frames == multiline
 
-    journal.write_bytes(
-        device_globals.journal(Overlay(name_and_contact='Alex Example'))
-    )
+    journal.write_bytes(device_globals.journal(Overlay()))
     with backend.Session(layout, target, executable, storage, setup) as session:
         session.advance(150_000)
-        assert session.frames != multiline
+        session.capture_corrections(True)
+        assert any(r.message == 'status' for r in session.correction_regions)
+        next_page(session)
+        assert any(r.message == 'status' for r in session.correction_regions)
+
+    if not styled:
+        source = {'pages': {'status': {'type': 'status'}}, 'use_animations': False}
+        raw = compiler.compile_show(source, {}, [], target)
+        setup.write_bytes(
+            setup_bundle.build(
+                {'status': raw}, {'status': source}, target.memory
+            ).pack()
+        )
+        journal.write_bytes(
+            device_globals.journal(Overlay(name_and_contact='Alex Example'))
+        )
+        with backend.Session(layout, target, executable, storage, setup) as session:
+            session.advance(150_000)
+            session.capture_corrections(True)
+            assert any(r.message == 'status' for r in session.correction_regions)
+            next_page(session)
+            assert all(r.message != 'owner_contact' for r in session.correction_regions)
 
 
-def test_status_contact_only_toggles_with_keyboard_connected(tmp_path: Path) -> None:
+def test_information_is_read_only_with_keyboard_connected(tmp_path: Path) -> None:
     target = cli.load_target(export(None, 'mc6_pro', tmp_path / 'profile'))
     layout = EmulatorLayout.load(Path(__file__).parents[1] / 'emulator/mc6-pro.toml')
-    source = {'pages': {'status': {'type': 'status'}}, 'use_animations': False}
+    source = {'pages': {'contact': {'type': 'contact'}}, 'use_animations': False}
     setup = tmp_path / 'status.bin'
     raw = compiler.compile_show(source, {}, [], target)
     setup.write_bytes(
@@ -423,16 +442,11 @@ def test_status_contact_only_toggles_with_keyboard_connected(tmp_path: Path) -> 
         session.external_keyboard(True)
         assert session.frames == contact
         press_c()
-        diagnostics = dict(session.frames)
-        assert diagnostics != contact
-        press_c()
         assert session.frames == contact
         assert not session.editing_name
         session.key(ord('!'))
         session.advance(session.time_us + 350_000)
         assert session.frames == contact
-        press_c()
-        assert session.frames == diagnostics
         assert not [m for m in session.messages if m.kind in ('midi', 'error')]
 
     assert journal.read_bytes() == device_globals.journal(Overlay(name_and_contact='É'))

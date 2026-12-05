@@ -155,6 +155,7 @@ def test_default_tools_rotation_adds_one_blank_after_the_default_pages() -> None
     data = compiler.compile_show({'fill_in_styles': False}, {}, [], device)
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert exported['regions']['tools']['pages'] == [
+        'contact',
         'status',
         'cable-test',
         'panic',
