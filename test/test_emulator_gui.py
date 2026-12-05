@@ -1278,6 +1278,44 @@ def test_hover_uses_screen_page_button_focus_and_active_language(
     ]
 
 
+def test_hover_shows_information_and_logs_a_tooltip_mismatch(
+    application: QtWidgets.QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = CapturedSession()
+    session.tooltip_context = ('contact', (('contact', 1),))
+    window = EmulatorWindow(session)
+    window.timer.stop()
+    canvas = window.canvas
+    screen = canvas.placement_rect(session.layout.displays['screen']).center().toPoint()
+    shown: list[str] = []
+    monkeypatch.setattr(
+        QtWidgets.QToolTip, 'showText', lambda position, text, *args: shown.append(text)
+    )
+
+    def hover() -> None:
+        event = QtGui.QHelpEvent(
+            QtCore.QEvent.Type.ToolTip, screen, canvas.mapToGlobal(screen)
+        )
+        application.sendEvent(canvas, event)
+
+    def mismatched_catalogue(language: str) -> dict[str, dict[str, str]]:
+        raise ValueError(
+            f'Tooltip configuration does not match the pages for {language}'
+        )
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(gui, 'tooltip_messages', mismatched_catalogue)
+            hover()
+            hover()
+            assert window.log.toPlainText().count('Tooltip error:') == 1
+            assert shown == []
+        hover()
+        assert shown == ['<p>Owner name and contact information</p>']
+    finally:
+        wait_for(window.close)
+
+
 def test_hover_shows_the_doom_launcher_tooltip(
     application: QtWidgets.QApplication, monkeypatch: pytest.MonkeyPatch
 ) -> None:

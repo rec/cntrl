@@ -10,6 +10,9 @@
 [status.en]
 display-1 = 'Status'
 
+[contact.en]
+display-1 = 'Owner name and contact information'
+
 [cable-test.en]
 display-1 = 'MIDI Cable Test'
 button-c = 'C toggles the cable test On/Off'

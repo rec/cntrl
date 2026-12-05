@@ -168,6 +168,7 @@ class CaptionEditor(QtWidgets.QLineEdit):
 
 class ControllerCanvas(QtWidgets.QWidget):
     doom_button = QtCore.Signal(str, bool)
+    tooltip_error = QtCore.Signal(str)
 
     def __init__(
         self, session: Session, submit: Callable[[Callable[[], None]], None]
@@ -182,6 +183,7 @@ class ControllerCanvas(QtWidgets.QWidget):
         self.editable_caption_at: Callable[[QtCore.QPointF], bool] | None = None
         self.caption_geometry_changed: Callable[[], None] | None = None
         self.tooltip_context = session.tooltip_context, session.language
+        self.last_tooltip_error: str | None = None
         self.pointer: set[str] = set()
         self.keyboard: set[str] = set()
         self.memon_keys: dict[int, str] = {}
@@ -251,7 +253,17 @@ class ControllerCanvas(QtWidgets.QWidget):
             isinstance(event, QtGui.QHelpEvent)
             and event.type() == QtCore.QEvent.Type.ToolTip
         ):
-            text, area = self.tooltip_at(event.pos())
+            try:
+                text, area = self.tooltip_at(event.pos())
+            except (OSError, ValueError) as error:
+                message = str(error)
+                if message != self.last_tooltip_error:
+                    self.last_tooltip_error = message
+                    self.tooltip_error.emit(f'Tooltip error: {message}')
+                QtWidgets.QToolTip.hideText()
+                event.ignore()
+                return True
+            self.last_tooltip_error = None
             if text:
                 body = escape(text).replace('\n', '<br>')
                 QtWidgets.QToolTip.showText(
@@ -625,6 +637,7 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         self.log.setReadOnly(True)
         self.log.document().setMaximumBlockCount(2000)
         self.canvas = ControllerCanvas(session, self.submit)
+        self.canvas.tooltip_error.connect(self.log.appendPlainText)
         self.canvas.edit_caption = self.open_correction
         self.canvas.editable_caption_at = lambda point: (
             self.correction_at(point) is not None

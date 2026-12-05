@@ -20,11 +20,21 @@ def tooltip_messages(language: str) -> dict[str, dict[str, str]]:
         tomlkit.parse(Path(__file__).with_name('tooltips.toml').read_text()).unwrap()
     )
     locales = set(catalogue.locales())
-    if pages.keys() != {p for p in TOOLTIP_PAGES if p and p != 'None'}:
-        raise ValueError('tooltip configuration does not match the emulator pages')
+    expected = {p for p in TOOLTIP_PAGES if p and p != 'None'}
+    if pages.keys() != expected:
+        details = []
+        if missing := expected - pages.keys():
+            details.append(f'missing pages: {", ".join(sorted(missing))}')
+        if unexpected := pages.keys() - expected:
+            details.append(f'unexpected pages: {", ".join(sorted(unexpected))}')
+        raise ValueError(
+            'Tooltip configuration does not match the emulator pages '
+            f'({". ".join(details)})'
+        )
     translated = {}
     for page, translations in pages.items():
-        reference = translations['en']
+        if (reference := translations.get('en')) is None:
+            raise ValueError(f'Tooltip page {page!r} is missing its English entries')
         for locale, entries in translations.items():
             if locale not in locales or entries.keys() - reference.keys():
                 raise ValueError(f'unknown tooltip language or slot: {page}/{locale}')
