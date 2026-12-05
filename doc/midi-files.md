@@ -38,6 +38,9 @@ Set `switches = 6` on the patch for that layout. From the middle window, also
 set `extend = 'left'` or `'right'` when the patch needs a second window. The
 whole footprint must be free. Patch Chooser keeps Back, so use a smaller
 footprint there. Song navigation also keeps its configured switches.
+For a one-Scene song on a six-switch controller, set `song_navigation = false`
+on the Scene to give the recorder all six switches. The usual song controls
+still enter the Scene. On the MC6 Pro, C+F still opens Settings during the Scene.
 
 Use the playback and recording fields below on `midi-recorder` to configure
 the respective jobs. A named `filename` is the initial playback selection.

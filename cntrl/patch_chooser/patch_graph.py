@@ -996,6 +996,11 @@ class PatchCompiler:
                 | (8 if status else 0)
                 | (16 if scene else 0)
                 | (
+                    32
+                    if isinstance(value, models.Scene) and not value.song_navigation
+                    else 0
+                )
+                | (
                     1
                     if binding_view is not None
                     else 2

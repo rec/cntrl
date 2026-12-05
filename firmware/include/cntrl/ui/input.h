@@ -44,8 +44,9 @@ public:
         application_.held &= ~uint64_t(hidden);
         uint8_t assigned_pages = 0;
         const auto *setup = browser_scene ? nullptr : application_.layout.navigation();
-        const bool song_gestures = performing && !setup && controls_.back < controls_.count;
-        route_chords(services, events, pressed, performing, consumed, assigned_pages, setup);
+        const bool song_navigation = performing && (application_.song_boundary() || !application_services_.scene_owns_song_navigation());
+        const bool song_gestures = song_navigation && !setup && controls_.back < controls_.count;
+        route_chords(services, events, pressed, performing, song_navigation, consumed, assigned_pages, setup);
         route_song_gestures(services.actions(), events, song_gestures && !consumed, assigned_pages);
         if (song_gestures && application_.song_boundary() && application_.binding_return_songs && !application_.utility_visible())
             for (auto &event : events) event &= release_event;
@@ -148,7 +149,7 @@ private:
     CNTRL_FLASH_ROUTINE(input_navigation_chords)
 #endif
     void route_chords(Services &services, std::array<uint8_t, 8> &events, uint8_t pressed, bool performing,
-                      bool consumed, uint8_t &assigned_pages, const uint8_t *setup) {
+                      bool song_navigation, bool consumed, uint8_t &assigned_pages, const uint8_t *setup) {
         if (!setup && !performing && !pending_members_) return;
         uint8_t chords[4] = {};
         if (setup) std::copy_n(setup, 4, chords);
@@ -158,9 +159,10 @@ private:
         }
         const uint8_t back = controls_.back < 8 ? uint8_t(1u << controls_.back) : 0;
         if (performing && !application_.utility_visible()) {
-            if (setup && !chords[0]) chords[0] = back;
+            if (!song_navigation) chords[0] = chords[1] = 0;
+            else if (setup && !chords[0]) chords[0] = back;
             for (unsigned i = 2; i < 4; ++i) {
-                if (!setup && (chords[i] & back)) chords[i] = 0;
+                if (song_navigation && !setup && (chords[i] & back)) chords[i] = 0;
                 for (unsigned song = 0; song < 2; ++song)
                     if (chords[song] && (chords[i] & chords[song]) == chords[song]) chords[i] = 0;
             }

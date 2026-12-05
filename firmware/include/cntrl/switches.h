@@ -21,6 +21,7 @@ public:
     void language_changed() { if (open_) render(); }
     bool performance() const { return bool(bindings_); }
     bool scene_active() const { return open_ && bindings_.scene(); }
+    bool scene_owns_song_navigation() const { return open_ && bindings_.scene_owns_song_navigation(); }
     unsigned revision() const { return revision_; }
     ExpressionAssignment expression(unsigned input) const { return resolved_ ? resolved_->expressions[input] : ExpressionAssignment{}; }
     bool binding_context(const Document *document = nullptr, unsigned song = ~0u) {
@@ -568,8 +569,8 @@ private:
         const auto *navigation = hardware_.setup_navigation();
         unsigned reserved = back < 32 ? 1u << back : 0;
         if (outputs_.song_navigation_active()) {
-            if (navigation && navigation[0]) reserved = navigation[0];
-            if (navigation) reserved |= navigation[1];
+            if (bindings_.scene_owns_song_navigation()) reserved = 0;
+            else if (navigation) reserved = (navigation[0] ? navigation[0] : reserved) | navigation[1];
             for (unsigned i = 0; i < 2; ++i) {
                 const auto local = page_chord(i);
                 reserved |= local ? local : navigation ? navigation[i + 2] : 0;
@@ -946,12 +947,13 @@ private:
                 const auto back = hardware_.control_input(ControlRole::back);
                 if (!song_active) {
                     if (input == back) ui::copy_caption(line, ui::i18n::text(ui::i18n::Message::back));
-                } else if (!navigation && input == back) {
+                } else if (!navigation && input == back && !bindings_.scene_owns_song_navigation()) {
                     ui::copy_caption(line, ui::i18n::text(ui::i18n::Message::next));
                 } else {
                     unsigned masks[4] = {back < 8 ? 1u << back : 0, 0, page_chord(0), page_chord(1)};
                     if (navigation) for (unsigned i = 0; i < 4; ++i)
                         if (navigation[i] && (i < 2 || !masks[i])) masks[i] = navigation[i];
+                    if (bindings_.scene_owns_song_navigation()) masks[0] = masks[1] = 0;
                     const ui::i18n::Message labels[] = {ui::i18n::Message::next_action, ui::i18n::Message::back, ui::i18n::Message::next_action, ui::i18n::Message::back};
                     for (unsigned i = 0; i < 4; ++i) if (masks[i] == (1u << input)) {
                         std::snprintf(line.text, sizeof(line.text), "%s %s", hardware_.input_label(input), ui::i18n::text(labels[i])); break;

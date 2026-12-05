@@ -309,6 +309,13 @@ public:
         return false;
 #endif
     }
+    bool scene_owns_song_navigation() const override {
+#if CNTRL_SWITCHES
+        return switches.scene_owns_song_navigation();
+#else
+        return false;
+#endif
+    }
     uint8_t scene_page_chord(unsigned i) const override {
 #if CNTRL_SWITCHES
         return switches.page_chord(i);

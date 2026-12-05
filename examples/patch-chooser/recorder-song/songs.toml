@@ -2,6 +2,9 @@
 operation = 'midi-recorder'
 switches = 6
 
+[patches.take]
+song_navigation = false
+
 [patches.take.scene]
 a = 'recorder'
 

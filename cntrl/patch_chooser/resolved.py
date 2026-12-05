@@ -1316,6 +1316,8 @@ def _patch(
             labels,
         )
         if data[cursor + 67] & 16:
+            if data[cursor + 67] & 32:
+                value['song_navigation'] = False
             return entry | value
         bindings = page_settings.unpack_expression(
             data,

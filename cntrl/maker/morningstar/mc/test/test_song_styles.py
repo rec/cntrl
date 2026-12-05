@@ -79,7 +79,7 @@ def test_scene_reads_tapped_tempo_in_switch_label_and_status(tmp_path: Path) -> 
         assert not [m for m in session.messages if m.kind in ('midi', 'error')]
 
 
-@pytest.mark.parametrize('switches', [1, 2, 3])
+@pytest.mark.parametrize('switches', [1, 2, 3, 6])
 def test_scene_recorder_records_and_plays_latest(tmp_path: Path, switches: int) -> None:
     target = cli.load_target(profiles.export(None, 'mc6_pro', tmp_path / 'profile'))
     source = {'pages': {'empty': {'type': 'None'}}, 'use_animations': False}
@@ -96,7 +96,10 @@ def test_scene_recorder_records_and_plays_latest(tmp_path: Path, switches: int) 
                     'switches': switches,
                     'post_delay': 10,
                 },
-                'verse': {'scene': {'a': 'take'}},
+                'verse': {
+                    'scene': {'a': 'take'},
+                    'song_navigation': switches != 6,
+                },
             },
             'songs': [{'name': 'First', 'patches': ['verse']}],
             'setlists': [{'name': 'Tonight', 'songs': ['First']}],
@@ -155,6 +158,9 @@ def test_scene_recorder_records_and_plays_latest(tmp_path: Path, switches: int) 
         primary()
         primary()
         secondary()  # Record file.
+        if switches == 6:
+            tap('f')  # Recorder Save is inactive in this job. F must stay in the Scene.
+            session.advance(session.time_us + 500_000)
         primary()
         session.midi('din', b'\x90\x3c\x60')
         session.advance(session.time_us + 100_000)

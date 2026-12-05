@@ -6,7 +6,5 @@ type = 'songs-and-setlists'
 [pages.time]
 type = 'time'
 
-# The fourth MC8 Pro window carries song navigation.
-[navigation]
-song_forward = 'd'
-song_backward = 'h'
+[pages.settings]
+type = 'settings'
