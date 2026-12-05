@@ -51,7 +51,8 @@ public:
     }
     static constexpr unsigned serial_budget = 512, command_budget = 128;
 private:
-    uint32_t scan_interval_, last_scan_ = 0;
+    uint32_t scan_interval_;
+    volatile uint32_t last_scan_ = 0; // The display completion callback can check the scan deadline.
     bool scanned_ = false;
 };
 } // namespace cntrl

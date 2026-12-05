@@ -172,6 +172,10 @@ def linker_script(original: str, *, diagnostics: bool = False) -> str:
             # Startup and explicit reconfiguration, not drawing, MIDI I/O,
             # UART interrupts or SPI transfers.
             '*(.text._Z19initialize_displaysb*)',
+            # Keep the display completion and switch scan paths in ITCM.
+            '*(.text._Z27initialize_display_panoramav*)',
+            '*(.text._Z24set_display_fast_refreshb*)',
+            '*(.text._ZN5cntrl2ui5Pages9time_viewERNS_4PaneE*)',
             '*(.text._ZN8SPIClass5beginEv*)',
             '*(.text._ZN19HardwareSerialIMXRT5beginEmt*)',
             '*(.text._ZN8TrsPorts9configureE*)',

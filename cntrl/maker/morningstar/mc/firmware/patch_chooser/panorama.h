@@ -18,6 +18,8 @@ void start_display_dma();
 bool display_dma_pending();
 bool display_spi_busy();
 bool take_display_dma_error();
+int take_display_switch_sample();
+unsigned display_switch_scan_count();
 
 void initialize_display_panorama();
 void set_display_fast_refresh(bool enabled);

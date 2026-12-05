@@ -66,6 +66,11 @@ TESTS = [
         ['-DCNTRL_PANORAMA'],
     ),
     (
+        'panorama-dma-switch-scan',
+        ['test_displays.cpp', 'patch_chooser/displays.cpp'],
+        ['-DCNTRL_PANORAMA', '-DCNTRL_DMA_SWITCH_SCAN=1'],
+    ),
+    (
         'scroll-displays',
         ['test_displays.cpp', 'scroll_probe/displays.cpp'],
         ['-DCNTRL_SCROLL_PROBE'],

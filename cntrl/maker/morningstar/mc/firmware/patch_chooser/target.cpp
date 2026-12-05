@@ -101,10 +101,10 @@ FLASHMEM void append_cpu_status(char *text, unsigned capacity) {
     const auto load = cpu_load.reading();
     const unsigned size = std::strlen(text);
     std::snprintf(text + size, capacity - size,
-        " cpu_bp=%u cpu_midi_bp=%u cpu_display_bp=%u cpu_input_bp=%u cpu_storage_bp=%u cpu_window_ms=%lu cpu_scan_gap_ms=%lu",
+        " cpu_bp=%u cpu_midi_bp=%u cpu_display_bp=%u cpu_input_bp=%u cpu_storage_bp=%u cpu_window_ms=%lu cpu_scan_gap_ms=%lu dma_switch_scans=%u",
         load.total_basis_points, load.work(CpuWork::midi), load.work(CpuWork::display),
         load.work(CpuWork::input), load.work(CpuWork::storage),
-        (unsigned long)load.window_ms, (unsigned long)load.max_scan_gap_ms);
+        (unsigned long)load.window_ms, (unsigned long)load.max_scan_gap_ms, display_switch_scan_count());
 }
 
 cntrl::ui::AssetFonts fonts(embedded_fonts, sizeof(embedded_fonts) / sizeof(*embedded_fonts));
@@ -1453,12 +1453,13 @@ public:
     }
     bool scan_available() const { return !display_spi_busy(); }
     void scan(uint32_t now, uint32_t gap) {
+        const int sample = take_display_switch_sample();
         if (deployment.pending() || !deployment.ready()) return;
         CNTRL_RUNTIME_TRACE(scan);
         const CpuWorkScope work(cpu_load, CpuWork::input);
         cpu_load.scanned(now);
         if (gap) board.scanned(gap);
-        const uint8_t raw = read_buttons();
+        const uint8_t raw = sample >= 0 ? uint8_t(sample) : read_buttons();
         uint8_t logical = 0;
         for (unsigned i = 0; i < cntrl::target::button_count; ++i)
             if (!(raw & (1u << button_bits[i]))) logical |= uint8_t(1u << i);

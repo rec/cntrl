@@ -37,6 +37,14 @@ static std::vector<unsigned> selections;
 static bool scan_due = false;
 bool switch_scan_due() { return scan_due; }
 #endif
+#if CNTRL_DMA_SWITCH_SCAN
+static unsigned switch_bits_read = 0;
+int digitalReadFast(uint8_t pin) {
+    assert(pin == 12 && !spi_active && data_gpio && clock_gpio);
+    assert(switch_bits_read < 8);
+    return (0xa5 >> (7 - switch_bits_read++)) & 1;
+}
+#endif
 
 void SPIClass::begin() {
     assert(!spi_active);
@@ -85,7 +93,13 @@ void complete_dma() {
     assert(dma_pixels && dma_event);
     for (size_t i = 0; i < dma_count; ++i) SPI.transfer(dma_pixels[i]);
     dma_pixels = nullptr;
+#if CNTRL_DMA_SWITCH_SCAN
+    SCB_ICSR = 16 + IRQ_DMA_CH0;
+#endif
     dma_event->triggerEvent(); dma_event = nullptr;
+#if CNTRL_DMA_SWITCH_SCAN
+    SCB_ICSR = 0;
+#endif
 }
 
 void SPIClass::endTransaction() {
@@ -132,6 +146,13 @@ void digitalWrite(uint8_t pin, uint8_t value) {
 }
 
 void digitalWriteFast(uint8_t pin, uint8_t value) {
+#if CNTRL_DMA_SWITCH_SCAN
+    if (pin == 28 || pin == 29 || (pin == 13 && clock_gpio && data_gpio)) {
+        assert(!spi_active && clock_gpio && data_gpio);
+        levels[pin] = value;
+        return;
+    }
+#endif
     digitalWrite(pin, value);
 }
 
@@ -155,6 +176,9 @@ void delay(unsigned long milliseconds) {
 }
 
 void delayMicroseconds(unsigned int microseconds) {
+#if CNTRL_DMA_SWITCH_SCAN
+    if (microseconds == 3) { assert(!spi_active && clock_gpio && data_gpio); return; }
+#endif
     assert(microseconds == 1);
 }
 
@@ -332,6 +356,9 @@ int main() {
     assert(display_spi_busy());
     complete_dma(); poll_display_dma();
     assert(!display_spi_busy() && !spi_active && levels[chip_selects[2]]);
+#if CNTRL_DMA_SWITCH_SCAN
+    assert(display_irq_priority == 144 && take_display_switch_sample() == -1);
+#endif
     const auto &dma_transfer = transfers[2];
     assert((dma_transfer[dma_transfer.size() - 3].bytes == std::vector<uint8_t>{0x2a, 0, 25, 0, 29}));
     assert((dma_transfer[dma_transfer.size() - 2].bytes == std::vector<uint8_t>{0x2b, 0, 5, 0, 12}));
@@ -345,6 +372,18 @@ int main() {
     scan_due = false;
     start_display_dma(); complete_dma(); poll_display_dma();
     assert(!display_dma_pending() && !spi_active);
+#if CNTRL_DMA_SWITCH_SCAN
+    assert(take_display_switch_sample() == -1);
+    auto *scan_band = acquire_display_band(); *scan_band = *first_band;
+    queue_display_band(*scan_band); start_display_dma();
+    scan_due = true;
+    complete_dma();
+    assert(!display_spi_busy() && !spi_active && switch_bits_read == 8);
+    assert(take_display_switch_sample() == 0xa5);
+    assert(take_display_switch_sample() == -1);
+    assert(display_switch_scan_count() == 1);
+    scan_due = false;
+#endif
     auto *failed_band = acquire_display_band(); *failed_band = *first_band;
     queue_display_band(*failed_band); reject_dma = true; start_display_dma();
     assert(take_display_dma_error() && !take_display_dma_error());

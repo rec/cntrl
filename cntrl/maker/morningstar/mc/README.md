@@ -89,6 +89,11 @@ font files and notices. Generated headers keep their timestamps when their
 contents match. The build revision lives in a separate compilation unit, so
 changing the Git ref alone recompiles that file and relinks the firmware.
 
+Display DMA can read due footswitches after releasing the SPI bus. The
+firmware build enables this by default and runs the display DMA callback below
+the MIDI UART and USB interrupts. Set `CNTRL_DMA_SWITCH_SCAN=0` in the build
+environment to keep all switch reads in the foreground loop.
+
 Builds do not flash anything. See [packaged firmware installation](firmware-distribution.md)
 for flashing from an installed package without a compiler or checkout.
 

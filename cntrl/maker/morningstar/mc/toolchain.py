@@ -151,6 +151,9 @@ def compile_command(
         f'"-I{(root / "usb_probe").as_posix()}"'
     )
     common = '-DCNTRL_EXTERNAL_FLASH_CONFIG -DCNTRL_USB_INTERFACE'
+    dma_switch_scan = os.environ.get('CNTRL_DMA_SWITCH_SCAN', '1')
+    if dma_switch_scan not in ('0', '1'):
+        raise ValueError('CNTRL_DMA_SWITCH_SCAN must be 0 or 1')
     cpp = (
         '-std=gnu++17 -fno-exceptions -fpermissive -fno-rtti '
         '-fno-threadsafe-statics -felide-constructors -Wno-error=narrowing '
@@ -158,6 +161,7 @@ def compile_command(
         '-DCNTRL_CABLE_TEST=1 -DCNTRL_ORIGINAL_FIRMWARE=1 '
         '-DCNTRL_PANIC=1 -DCNTRL_SWITCHES=1'
     )
+    cpp += f' -DCNTRL_DMA_SWITCH_SCAN={dma_switch_scan}'
     if diagnostics:
         cpp += ' -DCNTRL_MEMORY_QUALIFICATION'
     if doom:
