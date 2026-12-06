@@ -50,7 +50,7 @@
 | **Derived patch**, **parent patch** | A patch that starts with another patch's settings and overrides fields you specify. The patch named in `parent` supplies those starting settings. |
 | **Patch sequence** | An ordered list of actions run by a single patch. A delay can leave time between actions, for example while an instrument loads a sound. |
 | **Patch cycle** | A named list of patches you can browse in Patch Chooser. Browsing within a cycle selects another candidate. Changing cycles selects a different list. |
-| **Patch Chooser**, **patch mode** | The page for browsing and sending patches directly. It shows the next candidate, the last sent patch, and an Undo preview as space permits. With one screen it shows the last sent patch. Each Patch Chooser page keeps its own browsing and recall history. |
+| **Patch Chooser**, **patch mode** | The page for browsing and sending patches directly. It shows the next candidate, the last sent patch, and an Undo preview as space permits. Each Patch Chooser page keeps its own browsing and recall history. |
 | **Selected patch**, **candidate** | The highlighted patch ready to send. **Activate selection** runs it. **Save as song** and **Use selected patch** use this highlight even if you have sent a different patch. |
 | **Sent patch**, **current patch** | In Patch Chooser, the last patch that completed successfully. MIDI delivery here means CNTRL handed the messages to its output, with no confirmation expected from the receiving instrument. |
 | **Pending**, **unknown remote state** | Pending means CNTRL is still working on an action. Unknown remote state means CNTRL cannot tell which values the receiving instrument now has, for example after an output disconnects during a send. |

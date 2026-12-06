@@ -45,6 +45,21 @@ int main(int argc,char **argv) {
     assert(shared_allocation.controller_display(0,0) == -1);
     assert(shared_allocation.controller_display(0,1) == 1);
     assert(shared_allocation.controller_display(0,2) == -1);
+    for (unsigned tool : {cntrl::PageLayout::time, cntrl::PageLayout::language}) {
+        auto bytes = page_fixture(3, {cntrl::PageLayout::patch_chooser, 1, tool}, {{0}, {1, 2}});
+        cntrl::PageLayout layout{bytes.data()};
+        cntrl::PageAllocation allocation;
+        assert(allocation.prepare(layout)); allocation.finish(true); allocation.configure(layout);
+        assert(allocation.controller_display(0, 0) == 0 && allocation.controller_display(0, 1) == 1);
+        allocation.select(2);
+        assert(allocation.region(1).first == 1 && allocation.region(1).count == 2);
+        assert(allocation.controller_display(0, 0) == 0);
+        assert(allocation.controller_display(0, 1) == -1 && allocation.controller_display(0, 2) == -1);
+        // An explicitly prioritized sent pane can still take the surviving display.
+        auto *priority = bytes.data() + (layout.page(0) - bytes.data()) + 2;
+        std::swap(priority[1], priority[2]);
+        assert(allocation.controller_display(0, 0) == -1 && allocation.controller_display(0, 1) == 0);
+    }
     shared_allocation.select(1);
     assert(shared_allocation.controller_display(0,0) == 0);
     assert(shared_allocation.controller_display(0,1) == 1);

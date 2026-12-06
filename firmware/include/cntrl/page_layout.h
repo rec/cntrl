@@ -113,8 +113,15 @@ public:
         if (index == layout.pages() || r == layout.regions() || regions_[r].selected != index) return -1;
         const auto &region = regions_[r];
         unsigned visible = region.count;
-        // The sent-patch pane is the sole view when only one screen is available.
-        if (visible == 1) return logical == 1 ? int(region.first) : -1;
+        if (visible == 1) {
+            const bool two_display_tool = std::any_of(regions_.begin(), regions_.end(), [&](const Region &other) {
+                if (other.count != 2) return false;
+                const auto type = layout.page(other.selected)[0];
+                return type != PageLayout::patch_chooser && type != PageLayout::banked;
+            });
+            // A two-display tool takes only the panes the chooser gives up.
+            if (!two_display_tool) return logical == 1 ? int(region.first) : -1;
+        }
         if (logical >= layout.displays()) return -1;
         const auto *p = layout.page(index);
         bool removed[256] = {};

@@ -293,9 +293,10 @@ first, defaulting to the reverse target display order. Surviving slots keep
 their logical order and map into the region's physical span. These names do
 not anchor content to a physical side.
 
-When Patch Chooser has one display, it shows the last successfully sent patch
-using `displays.sent`, regardless of `give_up_displays`. The display is blank
-until a patch is sent.
+When a two-display utility leaves Patch Chooser one display, its
+`give_up_displays` order determines which pane remains. The default order keeps
+the candidate pane. In other one-display layouts, Patch Chooser shows the last
+successfully sent patch using `displays.sent` and is blank until a patch is sent.
 
 The encoded layout supports up to 255 named pages, subject to available memory.
 Display IDs and display counts follow the target's declared displays.
