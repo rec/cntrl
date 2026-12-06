@@ -54,6 +54,62 @@ def test_backup_reader_preserves_exact_setup_bytes(tmp_path: Path) -> None:
     assert backups.read_setup_binaries(tmp_path) == {'Evening': data}
 
 
+def test_flash_backup_can_restore_setups_and_history_with_retired_looper_page(
+    tmp_path: Path, target: models.Target, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = bytearray(
+        compiler.compile_show(
+            {
+                'pages': {
+                    'status': {'type': 'status'},
+                    'looper': {'type': 'status'},
+                    'live': {'type': 'patch-chooser'},
+                },
+                'regions': {'main': {'pages': ['status', 'looper', 'live']}},
+            },
+            {},
+            [],
+            target,
+        )
+    )
+    offset = old.index(b'CPAG')
+    displays = old[offset + 5]
+    looper_type = offset + 12 + displays * 32 + (34 + displays) + 32
+    old[looper_type] = 13  # Page ID written by firmware with the MIDI Looper page.
+    struct.pack_into('<I', old, 20, crc32(old[28:]))
+    saved = binary_format.wrap(bytes(old))
+    revision = history.Revision(number=3, modified=1, length=len(saved), label='Take')
+    client = Mock(spec=transport.SetupClient)
+    client.request.side_effect = {
+        'CNTRL STATUS': 'CNTRL READY 34 0 00000000',
+        'CNTRL STORAGE SCAN': 'CNTRL STORAGE 34359738368 32768000000 - 32768',
+        'CNTRL STORAGE NEXT': 'CNTRL STORAGE END 0',
+    }.__getitem__
+    client.current.return_value = 'Evening'
+    client.catalogue.return_value = [
+        transport.SetupEntry(
+            name='Evening', modified=1, length=len(saved), checksum=0, valid=True
+        )
+    ]
+    client.download.return_value = saved
+    monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
+    monkeypatch.setattr(history, 'revisions', lambda client, name: [revision])
+    monkeypatch.setattr(songs, 'download', lambda client: songs.encode(songs.Library()))
+
+    before = tmp_path / 'before'
+    backups.backup_pedal(before, Path('/unused'), Mock(spec=transport.SerialConnection))
+    prepared = backups.prepare_restore(before, tmp_path / 'restore', target)
+
+    assert backups.read_setup_binaries(before) == {'Evening': saved}
+    assert backups.read_history_binaries(before) == [('Evening', revision, saved)]
+    assert (prepared / 'selected.txt').read_text() == 'Evening'
+    restored = backups.read_setup_binaries(prepared)['Evening']
+    assert backups.read_history_binaries(prepared)[0][2] == restored
+    layout = tomlkit.parse(resolved.export(restored)).unwrap()
+    assert list(layout['pages']) == ['status', 'live']
+    assert layout['regions']['main']['pages'] == ['status', 'live']
+
+
 @pytest.mark.parametrize('font', [0, 1, 2, 5, 9, 18])
 @pytest.mark.parametrize('wrapped', [False, True])
 def test_restore_replaces_removed_ui_fonts_without_changing_originals(
