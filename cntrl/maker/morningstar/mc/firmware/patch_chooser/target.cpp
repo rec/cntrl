@@ -461,6 +461,7 @@ public:
         return application.controller().selection(operation, document, node);
     }
     void selection_complete(unsigned operation) override { application.controller().selection_complete(operation); }
+    CNTRL_FLASH_ROUTINE(board_prepare_scene_departure)
     cntrl::midi::Bridge::Delivery prepare_scene_departure(cntrl::PatchExecutor &invocation) override {
 #if CNTRL_SWITCHES
         return switches.prepare_scene_departure(invocation);

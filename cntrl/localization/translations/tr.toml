@@ -333,7 +333,6 @@ monitor_control = { text = 'Kn{channel:u} CC {controller:u} = {value:u}' }
 monitor_program = { text = 'Kn{channel:u} Program {program:u}' }
 monitor_pressure = { text = 'Kn{channel:u} Basınç {pressure:u}' }
 monitor_bend = { text = 'Kn{channel:u} Perde {value:d}' }
-monitor_time_code = { text = 'Zaman kodu' }
 monitor_song_position = { text = 'Şarkı konumu' }
 monitor_song_select = { text = 'Şarkı seçimi' }
 monitor_tune_request = { text = 'Akort isteği' }

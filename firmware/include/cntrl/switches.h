@@ -372,6 +372,9 @@ public:
         clear_events(); held_ = disarmed_ = 0; transition_ = 0;
         open_ = closing_ = shifted_ = hooks_enabled_ = false; ++revision_;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(switches_close)
+#endif
     void close() {
         if (!open_) return;
         if (closing_) {
@@ -599,6 +602,9 @@ private:
     unsigned page_, owner_;
     uint32_t recorder_now_ = 0, recorder_refresh_ = 0;
     bool rendering_;
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(switches_finish_scene_cleanup)
+#endif
     bool finish_scene_cleanup() {
         unsigned node = bindings_.scene_cleanup();
         if (node == 65535) return true;

@@ -80,7 +80,7 @@ public:
         } else if (value == 0xf4 || value == 0xf5 || value == 0xf7 || (value < 0x80 && !in_sysex && !d.status)) {
             flush(d, direction, route, cable);
         }
-        if (value & 0x80) d.status = value < 0xf0 || value == 0xf1 || value == 0xf2 || value == 0xf3 ? value : 0;
+        if (value & 0x80) d.status = value < 0xf0 || value == 0xf2 || value == 0xf3 ? value : 0;
     }
     void packet(Direction direction, unsigned route, unsigned cable, const Packet &packet, uint32_t now, bool diagnostic_traffic = false) {
         for (unsigned i = 0; i < packet.size(); ++i) byte(direction, route, cable, packet.bytes[i], now, diagnostic_traffic);
@@ -139,7 +139,7 @@ public:
         case 13: ui::i18n::format(text, size, Message::monitor_pressure, channel, a); return;
         case 14: ui::i18n::format(text, size, Message::monitor_bend, channel, int(a | (b << 7)) - 8192); return;
         }
-        const auto name = e.bytes[0] == 0xf1 ? Message::monitor_time_code : e.bytes[0] == 0xf2 ? Message::monitor_song_position : e.bytes[0] == 0xf3 ? Message::monitor_song_select
+        const auto name = e.bytes[0] == 0xf2 ? Message::monitor_song_position : e.bytes[0] == 0xf3 ? Message::monitor_song_select
             : e.bytes[0] == 0xf6 ? Message::monitor_tune_request : e.bytes[0] == 0xf8 ? Message::monitor_clock : e.bytes[0] == 0xfa ? Message::monitor_start
             : e.bytes[0] == 0xfb ? Message::monitor_continue : e.bytes[0] == 0xfc ? Message::monitor_stop : e.bytes[0] == 0xfe ? Message::monitor_active_sensing : Message::monitor_reset;
         if (e.size > 1) ui::i18n::format(text, size, Message::monitor_system_value, ui::i18n::text(name), e.size == 3 ? a | (b << 7) : a);

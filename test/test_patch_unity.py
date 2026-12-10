@@ -147,7 +147,6 @@ def test_switch_only_setup_needs_no_catalogue(target: models.Target) -> None:
         {'type': 'note-on', 'output': 'din', 'channel': 0, 'note': 60, 'velocity': 90},
         {'type': 'note-on', 'output': 'din', 'channel': 1, 'note': 60, 'velocity': 128},
         {'type': 'start', 'output': 'din', 'bytes': [250]},
-        {'type': 'time-code-quarter-frame', 'output': 'din', 'piece': 8, 'value': 0},
         {'type': 'song-position-pointer', 'output': 'din', 'position': 16384},
         {
             'type': 'program-change',
@@ -575,7 +574,6 @@ def test_edited_program_does_not_move_its_old_synthesizer_name(
         ),
         ({'type': 'channel-pressure', 'channel': 3, 'pressure': 127}, 'd27f'),
         ({'type': 'program-change', 'channel': 16, 'program': 128}, 'cf7f'),
-        ({'type': 'time-code-quarter-frame', 'piece': 6, 'value': 11}, 'f16b'),
         ({'type': 'song-position-pointer', 'position': 513}, 'f20104'),
         ({'type': 'song-select', 'song': 12}, 'f30c'),
         ({'type': 'tune-request'}, 'f6'),

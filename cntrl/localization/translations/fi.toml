@@ -333,7 +333,6 @@ monitor_control = { text = 'Kan{channel:u} CC {controller:u} = {value:u}' }
 monitor_program = { text = 'Kan{channel:u} Ohjelma {program:u}' }
 monitor_pressure = { text = 'Kan{channel:u} Paine {pressure:u}' }
 monitor_bend = { text = 'Kan{channel:u} Taivutus {value:d}' }
-monitor_time_code = { text = 'Aikakoodi' }
 monitor_song_position = { text = 'Kappaleen kohta' }
 monitor_song_select = { text = 'Kappaleen valinta' }
 monitor_tune_request = { text = 'Virityspyyntö' }

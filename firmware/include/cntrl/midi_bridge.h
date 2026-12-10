@@ -27,7 +27,7 @@ inline bool message_valid(const uint8_t *bytes, unsigned size) {
         if (size < 2 || bytes[size - 1] != 0xf7) return false;
         for (unsigned i = 1; i + 1 < size; ++i) if (bytes[i] & 0x80) return false;
         return true;
-    } else if (status == 0xf1 || status == 0xf3) expected = 2;
+    } else if (status == 0xf3) expected = 2;
     else if (status == 0xf2) expected = 3;
     else if (status == 0xf6 || status == 0xf8 || status == 0xfa || status == 0xfb
              || status == 0xfc || status == 0xfe || status == 0xff) expected = 1;
@@ -44,7 +44,7 @@ inline bool stream_valid(const uint8_t *bytes, unsigned size) {
         else if (status == 0xf0) {
             while (offset + n < size && bytes[offset + n] != 0xf7) ++n;
             ++n;
-        } else if (status == 0xf1 || status == 0xf3) n = 2;
+        } else if (status == 0xf3) n = 2;
         else if (status == 0xf2) n = 3;
         if (n > size - offset || !message_valid(bytes + offset, n)) return false;
         offset += n;
@@ -95,7 +95,7 @@ public:
             used_ = 0; std::memset(data_, 0, 3);
             if (b == 0xf0) { status_ = 0; sysex_ = true; data_[used_++] = b; return false; }
             if (b == 0xf6) { status_ = 0; p = {5, {b, 0, 0}}; return true; }
-            status_ = (b <= 0xef || b == 0xf1 || b == 0xf2 || b == 0xf3) ? b : 0;
+            status_ = (b <= 0xef || b == 0xf2 || b == 0xf3) ? b : 0;
             return false;
         }
         if (!status_) return false;
@@ -986,7 +986,7 @@ private:
         if (p.cin >= 8 && p.cin <= 14) {
             if (p.bytes[0] >> 4 != p.cin) return false;
         } else if (p.cin == 2) {
-            if (p.bytes[0] != 0xf1 && p.bytes[0] != 0xf3) return false;
+            if (p.bytes[0] != 0xf3) return false;
         } else if (p.cin == 3) {
             if (p.bytes[0] != 0xf2) return false;
         } else if (p.cin == 5 && p.bytes[0] == 0xf6) return true;

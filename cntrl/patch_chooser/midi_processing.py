@@ -757,7 +757,6 @@ TYPES = {
     'nrpn': 16,
     'rpn': 17,
     'sysex': 240,
-    'time-code-quarter-frame': 241,
     'song-position-pointer': 242,
     'song-select': 243,
     'tune-request': 246,
@@ -794,7 +793,6 @@ MESSAGE_FIELDS = {
             'rpn',
         )
     },
-    'time-code-quarter-frame': {'value'},
     'song-position-pointer': {'value'},
     'song-select': {'value'},
 }

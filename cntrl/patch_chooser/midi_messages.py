@@ -38,8 +38,6 @@ def encode(value: models.OutputMessage) -> bytes:
         status |= value.channel - 1
     if isinstance(value, models.ChannelProgramChange):
         return bytes((status, value.program - 1))
-    if isinstance(value, models.TimeCodeQuarterFrame):
-        return bytes((status, value.piece << 4 | value.value))
     if isinstance(value, models.SongPositionPointer):
         return bytes((status, value.position & 127, value.position >> 7))
     if isinstance(value, models.PitchBend):
@@ -64,9 +62,6 @@ def decode(message: bytes) -> dict[str, object]:
     if code == 0xC0:
         (program,) = data
         result['program'] = program + 1
-    elif code == 0xF1:
-        (packed,) = data
-        result.update(piece=packed >> 4, value=packed & 15)
     elif code in (0xE0, 0xF2):
         low, high = data
         number = low | high << 7
@@ -121,7 +116,6 @@ MESSAGES = {
     'program-change': (0xC0, ()),
     'channel-pressure': (0xD0, ('pressure',)),
     'pitch-bend': (0xE0, ()),
-    'time-code-quarter-frame': (0xF1, ()),
     'song-position-pointer': (0xF2, ()),
     'song-select': (0xF3, ('song',)),
     'tune-request': (0xF6, ()),

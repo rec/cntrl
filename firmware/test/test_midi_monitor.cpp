@@ -28,7 +28,7 @@ void test_every_message_category_and_literal_releases() {
     Monitor monitor; assert(monitor.open(0));
     const std::vector<std::vector<uint8_t>> messages = {
         {0x8f,60,64}, {0x9f,60,0}, {0xaf,60,100}, {0xbf,64,127}, {0xcf,127},
-        {0xdf,99}, {0xef,0,64}, {0xf1,0x12}, {0xf2,1,2}, {0xf3,4}, {0xf6},
+        {0xdf,99}, {0xef,0,64}, {0xf2,1,2}, {0xf3,4}, {0xf6},
         {0xf8}, {0xfa}, {0xfb}, {0xfc}, {0xfe}, {0xff},
     };
     for (const auto &message : messages) for (uint8_t byte : message) monitor.byte(Direction::incoming, 0, 0, byte, 10);
@@ -41,9 +41,9 @@ void test_every_message_category_and_literal_releases() {
     assert(summary(monitor, 1) == "Ch16 On 60 v0");
     assert(summary(monitor, 4) == "Ch16 Program 128");
     assert(summary(monitor, 6) == "Ch16 Bend 0");
-    assert(summary(monitor, 8) == "Song position 257");
-    assert(summary(monitor, 11) == "Clock");
-    assert(summary(monitor, 15) == "Active sensing");
+    assert(summary(monitor, 7) == "Song position 257");
+    assert(summary(monitor, 10) == "Clock");
+    assert(summary(monitor, 14) == "Active sensing");
 }
 
 void test_existing_traffic_is_described_in_the_selected_language() {

@@ -163,8 +163,8 @@ Each invocation of `record-midi-file` toggles recording. Channels default to all
 16 and inputs default to all four available input types. Recording observes
 input independently of MIDI forwarding. Channel messages obey the channel
 filter; SysEx and system messages have no channel and obey the input filter.
-System-common and real-time messages, including Clock, Start, Continue, Stop
-and time code, are retained as SMF escape events. A file containing MIDI Clock
+Supported system-common and real-time messages, including Clock, Start,
+Continue, and Stop, are retained as SMF escape events. A file containing MIDI Clock
 owns clock delivery on its selected outputs while active. The internal generator
 and forwarded clock are suppressed there. Start the internal generator again
 after playback if it should resume on those outputs.

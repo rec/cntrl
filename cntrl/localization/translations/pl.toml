@@ -333,7 +333,6 @@ monitor_control = { text = 'Kan{channel:u} CC {controller:u} = {value:u}' }
 monitor_program = { text = 'Kan{channel:u} Program {program:u}' }
 monitor_pressure = { text = 'Kan{channel:u} Docisk {pressure:u}' }
 monitor_bend = { text = 'Kan{channel:u} Bend {value:d}' }
-monitor_time_code = { text = 'Kod czasowy' }
 monitor_song_position = { text = 'Pozycja utworu' }
 monitor_song_select = { text = 'Wybór utworu' }
 monitor_tune_request = { text = 'Żądanie strojenia' }

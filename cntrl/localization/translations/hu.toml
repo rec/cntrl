@@ -333,7 +333,6 @@ monitor_control = { text = 'Cs{channel:u} CC {controller:u} = {value:u}' }
 monitor_program = { text = 'Cs{channel:u} Program {program:u}' }
 monitor_pressure = { text = 'Cs{channel:u} Nyomás {pressure:u}' }
 monitor_bend = { text = 'Cs{channel:u} Hajlítás {value:d}' }
-monitor_time_code = { text = 'Időkód' }
 monitor_song_position = { text = 'Dalpozíció' }
 monitor_song_select = { text = 'Dalválasztás' }
 monitor_tune_request = { text = 'Hangolási kérés' }

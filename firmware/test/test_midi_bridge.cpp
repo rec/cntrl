@@ -34,7 +34,7 @@ void test_messages_and_running_status() {
     b.configure(true); b.connected(true, 0);
     input(b, 6, {0x90, 60, 0xf8, 100, 61, 101, 0xc0, 12, 13, 0xf1, 2, 0xf2, 3, 4, 0xf3, 5, 0xf6});
     for (unsigned i = 0; i < 20; ++i) b.service(out, 0);
-    assert((out.bytes[6] == std::vector<uint8_t>{0xf8, 0x90, 60, 100, 0x90, 61, 101, 0xc0, 12, 0xc0, 13, 0xf1, 2, 0xf2, 3, 4, 0xf3, 5, 0xf6}));
+    assert((out.bytes[6] == std::vector<uint8_t>{0xf8, 0x90, 60, 100, 0x90, 61, 101, 0xc0, 12, 0xc0, 13, 0xf2, 3, 4, 0xf3, 5, 0xf6}));
     for (unsigned channel = 0; channel < 16; ++channel) {
         for (unsigned kind = 8; kind <= 14; ++kind) {
             unsigned route = channel % 6;
@@ -75,7 +75,7 @@ void test_unparsed_usb_bytes_preserve_messages_and_mixed_sysex() {
     for (uint8_t byte : unparsed)
         bridge.forward_packet(0, {15, {byte, 0, 0}}, 0);
     for (unsigned i = 0; i < 8; ++i) bridge.service(out, 0);
-    assert((out.bytes[0] == std::vector<uint8_t>{0x90, 60, 100, 0x90, 61, 101, 0xc0, 12, 0xf1, 2}));
+    assert((out.bytes[0] == std::vector<uint8_t>{0x90, 60, 100, 0x90, 61, 101, 0xc0, 12}));
     out.bytes[0].clear();
     std::vector<uint8_t> expected{0xf0, 0x7d};
     for (unsigned i = 0; i < 4096; ++i) expected.push_back(uint8_t(i % 128));

@@ -26,7 +26,6 @@ from cntrl.patch_chooser import (
         ('nrpn', {'parameter': 130, 'value': 300}),
         ('polyphonic-key-pressure', {'note': 64, 'pressure': 80}),
         ('channel-pressure', {'pressure': 80}),
-        ('time-code-quarter-frame', {'piece': 3, 'value': 4}),
         ('song-position-pointer', {'position': 500}),
         ('song-select', {'song': 3}),
         ('sysex', {'data': [125, 1]}),
@@ -40,7 +39,6 @@ def test_implied_type_compiles_and_round_trips_like_explicit_type(
     )
     route: dict[str, object] = {'output': 'din'}
     if kind not in (
-        'time-code-quarter-frame',
         'song-position-pointer',
         'song-select',
         'sysex',

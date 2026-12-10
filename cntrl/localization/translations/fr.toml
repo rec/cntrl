@@ -1007,9 +1007,6 @@ text = 'Can{channel:u} Pression {pressure:u}'
 [messages.monitor_bend]
 text = 'Can{channel:u} Pitch {value:d}'
 
-[messages.monitor_time_code]
-text = 'Code temporel'
-
 [messages.monitor_song_position]
 text = 'Position morceau'
 

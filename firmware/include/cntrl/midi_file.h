@@ -177,7 +177,7 @@ public:
                 return;
             }
             uint8_t cin = event.status < 0xf0 ? event.status >> 4
-                : event.status == 0xf1 || event.status == 0xf3 ? 2 : event.status == 0xf2 ? 3 : event.status == 0xf6 ? 5 : 15;
+                : event.status == 0xf3 ? 2 : event.status == 0xf2 ? 3 : event.status == 0xf6 ? 5 : 15;
             packet_ = {cin, {event.status, event.first, event.second}};
             unsigned kind = event.status >> 4;
             if (settings_.reverse && (kind == 8 || kind == 9)
@@ -303,6 +303,9 @@ private:
                 if (!source_->read(event.offset, raw, event.length)) return false;
                 if (raw[0] != 0xf0 && raw[0] != 0xf7 && message_valid(raw, event.length)) {
                     event.status = raw[0]; event.first = raw[1]; event.second = raw[2];
+                } else if (raw[0] > 0xf0 && raw[0] < 0xf7) {
+                    // Skip delivery without dropping the event's time delta.
+                    event.meta = true;
                 }
             }
         }

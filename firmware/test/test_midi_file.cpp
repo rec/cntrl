@@ -221,7 +221,7 @@ void test_recorded_system_messages_and_clock_are_preserved() {
     assert(recorder.start({},0));
     recorder.receive(0,{15,{0xfa,0,0}},0);
     recorder.receive(0,{15,{0xf8,0,0}},20000);
-    recorder.receive(0,{2,{0xf1,0x12,0}},30000);
+    recorder.receive(0,{2,{0xf3,0x12,0}},30000);
     recorder.receive(0,{3,{0xf2,1,2}},40000);
     recorder.receive(0,{5,{0xf6,0,0}},50000);
     recorder.receive(0,{15,{0xff,0,0}},60000);
@@ -230,7 +230,17 @@ void test_recorded_system_messages_and_clock_are_preserved() {
     File index; Sink sink; cntrl::midi::MidiFilePlayer player(source,index);
     prepare(player,sink); assert(player.clock_outputs() == 1);
     pump(player,sink,0); for (unsigned t = 10000; t <= 70000; t += 10000) pump(player,sink,t);
-    assert((sink.sent[0] == Bytes{0xfa,0xf8,0xf1,0x12,0xf2,1,2,0xf6,0xff,0xfc}));
+    assert((sink.sent[0] == Bytes{0xfa,0xf8,0xf3,0x12,0xf2,1,2,0xf6,0xff,0xfc}));
+}
+
+void test_reverse_playback_skips_unsupported_system_common_escape() {
+    auto source = smf({{0,0xf7,2,0xf1,0x12, 0,0xc0,12, 0,0xff,0x2f,0}});
+    File index; Sink sink; cntrl::midi::MidiFilePlayer player(source,index);
+    cntrl::midi::PlayMidiFilePatch settings; settings.reverse = true;
+    prepare(player,sink,settings);
+    pump(player,sink,0);
+    assert((sink.sent[0] == Bytes{0xc0,12}));
+    assert(player.status() == cntrl::midi::MidiFilePlayer::Status::complete);
 }
 
 void test_recording_serializes_independent_input_sysex_streams() {
@@ -364,6 +374,7 @@ int main() {
     test_a_new_invocation_keeps_the_previous_delivery_result();
     test_recording_serializes_independent_input_sysex_streams();
     test_recorded_system_messages_and_clock_are_preserved();
+    test_reverse_playback_skips_unsupported_system_common_escape();
     test_playback_releases_held_sustain();
     test_reverse_releases_a_note_held_at_recording_stop();
     test_recorded_sysex_plays_in_both_directions();

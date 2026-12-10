@@ -347,12 +347,6 @@ class PolyphonicKeyPressure(ChannelMessage, frozen=True):
     pressure: Annotated[int, Field(strict=True, ge=0, le=127)]
 
 
-class TimeCodeQuarterFrame(OutputMessage, frozen=True):
-    type: Literal['time-code-quarter-frame']
-    piece: Annotated[int, Field(strict=True, ge=0, le=7)]
-    value: Annotated[int, Field(strict=True, ge=0, le=15)]
-
-
 class SongPositionPointer(OutputMessage, frozen=True):
     type: Literal['song-position-pointer']
     position: Annotated[int, Field(strict=True, ge=0, le=16383)]
@@ -687,7 +681,6 @@ ConcretePatch = (
         | Note
         | ChannelPressure
         | PolyphonicKeyPressure
-        | TimeCodeQuarterFrame
         | SongPositionPointer
         | SongSelect
         | SystemMessage,
@@ -1762,7 +1755,6 @@ IMPLIED_MIDI_TYPES = {
     'parameter': 'nrpn',
     'data': 'sysex',
     'pressure': 'channel-pressure',
-    'piece': 'time-code-quarter-frame',
     'position': 'song-position-pointer',
     'song': 'song-select',
 }

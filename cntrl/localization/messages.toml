@@ -1294,10 +1294,6 @@ context = 'MIDI monitor channel pressure'
 en = 'Ch{channel:u} Bend {value:d}'
 context = 'MIDI monitor pitch bend'
 
-[messages.monitor_time_code]
-en = 'Time code'
-context = 'MIDI monitor time code'
-
 [messages.monitor_song_position]
 en = 'Song position'
 context = 'MIDI monitor song position'

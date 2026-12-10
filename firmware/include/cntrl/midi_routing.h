@@ -378,6 +378,7 @@ public:
     void receive(unsigned input, Packet packet, uint64_t now) {
         if (packet.source == 65535) packet.source = uint16_t(input * 16);
         if (input >= inputs_.size() || !inputs_[input].present) return;
+        if (packet.cin == 2 && packet.bytes[0] != 0xf3) return;
         current_time_ = now;
         unsigned kind = packet.bytes[0] >> 4;
         bool onset = kind == 9 && packet.bytes[2];
@@ -1258,7 +1259,7 @@ private:
         case 2: return kind >= 8 && kind <= 10 ? packet.bytes[1] : -1;
         case 3: return kind == 8 || kind == 9 ? packet.bytes[2] : -1;
         case 4: return kind == 11 ? packet.bytes[1] : -1;
-        case 5: return status == 0xf1 || status == 0xf3 ? int(packet.bytes[1]) : status == 0xf2 || kind == 14 ? int(packet.bytes[1] | unsigned(packet.bytes[2]) << 7) : kind == 11 ? packet.bytes[2] : -1;
+        case 5: return status == 0xf3 ? int(packet.bytes[1]) : status == 0xf2 || kind == 14 ? int(packet.bytes[1] | unsigned(packet.bytes[2]) << 7) : kind == 11 ? packet.bytes[2] : -1;
         case 6: return kind == 12 ? int(packet.bytes[1] + 1) : -1;
         case 7: return kind == 10 ? packet.bytes[2] : kind == 13 ? packet.bytes[1] : -1;
         case 8: return int(input);
@@ -1276,8 +1277,8 @@ private:
         unsigned kind = packet.bytes[0] >> 4;
         if (id == 0) {
             if (value >= 8 && value <= 14) { packet.bytes[0] = uint8_t(value << 4 | (packet.bytes[0] & 15)); packet.cin = uint8_t(value); return true; }
-            if (value == 0xf1 || value == 0xf2 || value == 0xf3 || value == 0xf6 || value >= 0xf8) {
-                packet.bytes[0] = uint8_t(value); packet.cin = value == 0xf2 ? 3 : value == 0xf1 || value == 0xf3 ? 2 : value == 0xf6 ? 5 : 15; return true;
+            if (value == 0xf2 || value == 0xf3 || value == 0xf6 || value >= 0xf8) {
+                packet.bytes[0] = uint8_t(value); packet.cin = value == 0xf2 ? 3 : value == 0xf3 ? 2 : value == 0xf6 ? 5 : 15; return true;
             }
             return false;
         }
@@ -1285,7 +1286,7 @@ private:
         if (id == 5 && (kind == 14 || packet.bytes[0] == 0xf2)) { value = std::clamp(value, 0, 16383); packet.bytes[1] = uint8_t(value & 127); packet.bytes[2] = uint8_t(value >> 7); return true; }
         if (id == 6) --value;
         if (value < 0 || value > 127) return false;
-        if ((id == 2 && kind >= 8 && kind <= 10) || (id == 4 && kind == 11) || (id == 6 && kind == 12) || (id == 7 && kind == 13) || (id == 5 && (packet.bytes[0] == 0xf1 || packet.bytes[0] == 0xf3))) packet.bytes[1] = uint8_t(value);
+        if ((id == 2 && kind >= 8 && kind <= 10) || (id == 4 && kind == 11) || (id == 6 && kind == 12) || (id == 7 && kind == 13) || (id == 5 && packet.bytes[0] == 0xf3)) packet.bytes[1] = uint8_t(value);
         else if ((id == 3 && (kind == 8 || kind == 9)) || (id == 5 && kind == 11) || (id == 7 && kind == 10)) packet.bytes[2] = uint8_t(value);
         else return false;
         return true;

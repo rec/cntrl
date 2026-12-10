@@ -801,7 +801,7 @@ public:
                     int maximum = assignment.field == 1 ? 16 : assignment.field == 6 ? 128 : assignment.field == 5 || assignment.field == 9 ? 16383 : 127;
                     if (assignment.field == 0) {
                         int type = assignment.value;
-                        if (!((type >= 8 && type <= 14) || type == 16 || type == 17 || type == 0xf1 || type == 0xf2 || type == 0xf3 || type == 0xf6 || type == 0xf8 || type == 0xfa || type == 0xfb || type == 0xfc || type == 0xfe || type == 0xff)) return false;
+                        if (!((type >= 8 && type <= 14) || type == 16 || type == 17 || type == 0xf2 || type == 0xf3 || type == 0xf6 || type == 0xf8 || type == 0xfa || type == 0xfb || type == 0xfc || type == 0xfe || type == 0xff)) return false;
                     } else if (assignment.value < minimum || assignment.value > maximum) return false;
                 }
                 if (!step.assignments.append(assignment)) return false;

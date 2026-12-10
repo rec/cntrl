@@ -327,7 +327,6 @@ enum class Message : uint16_t {
     monitor_program,
     monitor_pressure,
     monitor_bend,
-    monitor_time_code,
     monitor_song_position,
     monitor_song_select,
     monitor_tune_request,
@@ -382,8 +381,8 @@ enum class Message : uint16_t {
     delete_character,
     line_break,
 };
-inline constexpr unsigned message_count = 378;
-inline constexpr uint32_t catalogue_schema = 0xabf31f0du;
+inline constexpr unsigned message_count = 377;
+inline constexpr uint32_t catalogue_schema = 0x776e2f85u;
 inline const char *(*lookup)(Message, bool) = nullptr;
 inline bool translated_ui = false;
 inline const char patch_chooser_text[] CNTRL_I18N_STORAGE = "Patch Chooser";
@@ -1414,8 +1413,6 @@ inline const Field monitor_bend_fields[] CNTRL_I18N_STORAGE = {
     {monitor_bend_channel_name, monitor_bend_channel_spec},
     {monitor_bend_value_name, monitor_bend_value_spec},
 };
-inline const char monitor_time_code_text[] CNTRL_I18N_STORAGE = "Time code";
-inline const char monitor_time_code_short[] CNTRL_I18N_STORAGE = "";
 inline const char monitor_song_position_text[] CNTRL_I18N_STORAGE = "Song position";
 inline const char monitor_song_position_short[] CNTRL_I18N_STORAGE = "";
 inline const char monitor_song_select_text[] CNTRL_I18N_STORAGE = "Song select";
@@ -1897,7 +1894,6 @@ inline const Definition definitions[] CNTRL_I18N_STORAGE = {
     {monitor_program_text, monitor_program_short, monitor_program_fields, 2},
     {monitor_pressure_text, monitor_pressure_short, monitor_pressure_fields, 2},
     {monitor_bend_text, monitor_bend_short, monitor_bend_fields, 2},
-    {monitor_time_code_text, monitor_time_code_short, nullptr, 0},
     {monitor_song_position_text, monitor_song_position_short, nullptr, 0},
     {monitor_song_select_text, monitor_song_select_short, nullptr, 0},
     {monitor_tune_request_text, monitor_tune_request_short, nullptr, 0},

@@ -392,7 +392,6 @@ one instrument, all routing fields required by the message must be explicit.
 | `parameter`, `value` | `nrpn` |
 | `note`, `pressure` | `polyphonic-key-pressure` |
 | `pressure` | `channel-pressure` |
-| `piece`, `value` | `time-code-quarter-frame` |
 | `position` | `song-position-pointer` |
 | `song` | `song-select` |
 | `data` | `sysex` |
@@ -428,7 +427,6 @@ above.
 | `note-on`, `note-off` | `output`, `channel`, `note`, `velocity` | None |
 | `polyphonic-key-pressure` | `output`, `channel`, `note`, `pressure` | None |
 | `channel-pressure` | `output`, `channel`, `pressure` | None |
-| `time-code-quarter-frame` | `output`, `piece` (0..7), `value` (0..15) | None |
 | `song-position-pointer` | `output`, `position` (0..16383, in six-clock MIDI beats) | None |
 | `song-select` | `output`, `song` (0..127) | None |
 | `tune-request`, `timing-clock`, `start`, `continue`, `stop`, `active-sensing`, `system-reset` | `output` | None |
