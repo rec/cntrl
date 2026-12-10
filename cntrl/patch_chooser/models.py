@@ -606,6 +606,7 @@ class Scene(Sequence, frozen=True):
     scene: dict[str, 'StrictStr | SwitchBinding']
     patches: list['Patch'] = Field(default_factory=list)
     song_navigation: Annotated[bool, Field(strict=True)] = True
+    cleanup: 'Patch | None' = None
 
 
 class Reference(Presentation, frozen=True):

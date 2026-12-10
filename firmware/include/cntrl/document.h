@@ -1107,9 +1107,10 @@ private:
             case 10: {
                 const unsigned style = length >= 220 ? p[67] & 3 : 0;
                 if (!hardware.switch_capacity() || n[1] > 3 || length < 220 || u16(p) >= count || !label_valid(p + 2, 64)
-                    || p[66] > 8 || p[66] > input_count || p[67] > 62 || style > 2
-                    || ((p[67] & 32) && !(p[67] & 16))
-                    || length != 220u + binding_record_size * p[66] + (style == 1 ? binding_view_header_size + binding_view_record_size * p[66] : style == 2 ? 16 : 0) + ((p[67] & 4) ? 2 : 0) + ((p[67] & 8) ? 64 : 0)) return false;
+                    || p[66] > 8 || p[66] > input_count || p[67] > 126 || style > 2
+                    || ((p[67] & 96) && !(p[67] & 16))
+                    || length != 220u + binding_record_size * p[66] + (style == 1 ? binding_view_header_size + binding_view_record_size * p[66] : style == 2 ? 16 : 0) + ((p[67] & 4) ? 2 : 0) + ((p[67] & 8) ? 64 : 0) + ((p[67] & 64) ? 2 : 0)) return false;
+                if ((p[67] & 64) && u16(p + length - ((p[67] & 4) ? 2 : 0) - ((p[67] & 8) ? 64 : 0) - 2) >= count) return false;
                 if ((p[67] & 8) && !label_valid(p + length - ((p[67] & 4) ? 66 : 64), 64)) return false;
                 if (style == 2 && !graphics_valid(p + 220 + binding_record_size * p[66], hardware, true)) return false;
                 if (style == 1) {

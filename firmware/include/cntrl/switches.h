@@ -112,6 +112,10 @@ public:
         for (unsigned i = 0; i < count_; ++i) if (&states_[i].executor == &executor) return true;
         return false;
     }
+    midi::Bridge::Delivery prepare_scene_departure(PatchExecutor &invocation) {
+        return !open_ || bindings_.scene_cleanup() == 65535
+            ? midi::Bridge::Delivery::complete : prepare_leave(invocation);
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(switches_prepare_leave)
 #endif
@@ -130,7 +134,10 @@ public:
             if (s.unknown) return midi::Bridge::Delivery::cancelled;
             if (s.executor.busy() || s.active || s.presses || s.queued) done = false;
         }
-        return done ? midi::Bridge::Delivery::complete : midi::Bridge::Delivery::pending;
+        if (!done) return midi::Bridge::Delivery::pending;
+        if (bindings_.scene_cleanup() != 65535
+            && (!owns(invocation) || !finish_scene_cleanup())) return midi::Bridge::Delivery::pending;
+        return midi::Bridge::Delivery::complete;
     }
     // Targets with flash placement keep page setup out of instruction RAM.
 #ifdef CNTRL_FLASH_ROUTINE
@@ -147,6 +154,7 @@ private:
     CNTRL_FLASH_ROUTINE(switches_adopt)
 #endif
     void adopt(Switches &candidate) {
+        scene_cleanup_.reset();
         destroy_states(); unpin();
         state_storage_.swap(candidate.state_storage_); states_ = candidate.states_; candidate.states_ = nullptr;
         count_ = candidate.count_; candidate.count_ = 0;
@@ -357,6 +365,7 @@ public:
 #endif
     void stop() {
         // Setup replacement cancels actions, including repeating release hooks.
+        scene_cleanup_.reset();
         if (pending_invocation_) { pending_invocation_ = nullptr; sources_.end(); }
         prepared_controls_.reset(); pending_.clear(); pending_document_ = Document();
         destroy_states(); unpin(); bound_.clear(); bindings_ = {}; scope_source_.reset(); context_.reset(); resolved_ = {};
@@ -366,6 +375,7 @@ public:
     void close() {
         if (!open_) return;
         if (closing_) {
+            scene_cleanup_.reset();
             for (unsigned i = 0; i < count_; ++i) states_[i].executor.cancel();
             open_ = false; abandoned_ = true; unpin(); return;
         }
@@ -490,6 +500,7 @@ public:
             }
             if (s.executor.busy() || s.active || s.requested || s.presses || s.queued) done = false;
         }
+        if (scene_cleanup_) scene_cleanup_->tick(now);
         if (closing_ && done) {
             if (!exit_started_ && selected_ >= 0) {
                 exit_started_ = true;
@@ -498,6 +509,8 @@ public:
                     queue_node(s, u16(s.hooks + 2)); dirty_ = true; return;
                 }
             }
+            if (!finish_scene_cleanup()) return;
+            scene_cleanup_.reset();
             for (unsigned i = 0; i < count_; ++i) if (states_[i].unknown) abandoned_ = true;
             open_ = false; unpin();
             if (bindings_) { bindings_ = {}; ++revision_; }
@@ -563,6 +576,7 @@ private:
     unsigned context_song_ = ~0u, scope_song_ = ~0u;
     MemoryBuffer bound_, pending_;
     std::unique_ptr<Switches> prepared_controls_;
+    std::unique_ptr<PatchExecutor> scene_cleanup_;
     Document pending_document_;
     PatchExecutor *pending_invocation_ = nullptr;
     const uint8_t *pending_source_ = nullptr;
@@ -585,6 +599,18 @@ private:
     unsigned page_, owner_;
     uint32_t recorder_now_ = 0, recorder_refresh_ = 0;
     bool rendering_;
+    bool finish_scene_cleanup() {
+        unsigned node = bindings_.scene_cleanup();
+        if (node == 65535) return true;
+        if (scene_cleanup_) return !scene_cleanup_->busy();
+        constexpr unsigned cleanup_owner_base = 0x40000000u;
+        scene_cleanup_.reset(new (std::nothrow) PatchExecutor(hardware_, outputs_, sources_, cleanup_owner_base + owner_));
+        if (!scene_cleanup_) {
+            hardware_.error(ui::i18n::text(ui::i18n::Message::patch_memory_unavailable));
+            return true;
+        }
+        return !scene_cleanup_->start(document_, node, true);
+    }
     unsigned unavailable_recorder(const MidiRecorderControls &recorder) const {
         const auto back = hardware_.control_input(ControlRole::back);
         const auto *navigation = hardware_.setup_navigation();

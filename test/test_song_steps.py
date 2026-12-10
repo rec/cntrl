@@ -26,17 +26,27 @@ def test_scene_opens_from_browser_and_plays_in_songs(
     patches = {
         'tap': {'operation': 'tap-tempo', 'scene_status': '{tempo} BPM'},
         'accent': {'controller': 7, 'value': 100},
-        'verse': {'scene': {'a': 'tap', 'f': 'accent'}},
+        'verse': {
+            'scene': {'a': 'tap', 'f': 'accent'},
+            'cleanup': {'controller': 7, 'value': 0},
+        },
     }
     instruments = {'synth': {'output': 'din', 'channel': 1}}
     library = songs.Library(
         instruments=instruments,
         patches=patches,
-        songs=[songs.Song(name='Song', patches=['verse'])],
+        songs=[
+            songs.Song(
+                name='Song',
+                patches=[{'patch': p} for p in ('verse', 'accent', 'verse')],
+            )
+        ],
         setlists=[songs.Setlist(name='Set', songs=['Song'])],
     )
     encoded = songs.encode(library, target)
-    assert songs.decode(encoded).patches['verse']['scene'] == patches['verse']['scene']
+    verse = songs.decode(encoded).patches['verse']
+    assert isinstance(verse, dict)
+    assert verse['scene'] == patches['verse']['scene']
     fixture = tmp_path / 'songs.bin'
     fixture.write_bytes(encoded)
     setup = tmp_path / 'setup.bin'
@@ -53,6 +63,7 @@ def test_scene_opens_from_browser_and_plays_in_songs(
     )
     exported = tomlkit.parse(resolved.export(compiled)).unwrap()
     assert exported['patches']['verse']['scene'] == patches['verse']['scene']
+    assert exported['patches']['verse']['cleanup']['value'] == 0
     assert compiler.compile_show(exported, {}, [], target) == compiled
     setup.write_bytes(compiled)
     runner = native_programs.build('test/test_song_steps.cpp')

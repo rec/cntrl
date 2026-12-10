@@ -52,6 +52,7 @@ struct PatchOutputs {
     virtual bool selection(unsigned, const Document *&, unsigned &) { return false; }
     virtual void selection_complete(unsigned) {}
     virtual midi::Bridge::Delivery prepare_leave(PatchExecutor &) { return midi::Bridge::Delivery::complete; }
+    virtual midi::Bridge::Delivery prepare_scene_departure(PatchExecutor &) { return midi::Bridge::Delivery::complete; }
     virtual midi::Bridge::Delivery bind_controls(const Document &, unsigned, PatchExecutor &) { return midi::Bridge::Delivery::cancelled; }
     virtual bool binding_context(const Document * = nullptr, unsigned = ~0u) { return true; }
     virtual bool expression_available(unsigned) const { return true; }
@@ -102,8 +103,10 @@ public:
         return outputs_.state(patch.operation, patch.value);
     }
 
-    bool start(const Document &document, unsigned node, bool persistent = false, bool selection = false) {
+    bool start(const Document &document, unsigned node, bool persistent = false, bool selection = false,
+               bool leave_scene = false) {
         if (!resume(document, node, 0, 0, persistent)) return false;
+        leaving_scene_ = leave_scene || selection;
         if (selection && !outputs_.select_midi_streams(document_, root_))
             return fail(ui::i18n::Message::cannot_select_midi_streams);
         return true;
@@ -153,6 +156,12 @@ public:
     bool delaying() const { return delaying_; }
     void tick(uint32_t now = 0) {
         if (status_ != Status::pending) return;
+        if (leaving_scene_) {
+            const auto delivery = outputs_.prepare_scene_departure(*this);
+            if (delivery == midi::Bridge::Delivery::pending) return;
+            leaving_scene_ = false;
+            if (delivery != midi::Bridge::Delivery::complete) { fail(ui::i18n::Message::switch_cleanup_unknown); return; }
+        }
         if (file_waiting_) {
             auto delivery = outputs_.midi_file_delivery(owner_);
             if (delivery == midi::Bridge::Delivery::pending) return;
@@ -325,11 +334,13 @@ private:
     bool file_waiting_ = false;
     bool waiting_ = false, pinned_ = false, persistent_ = false, validating_ = false, reconstructing_ = false, started_ = false;
     bool invocation_prepared_ = false;
+    bool leaving_scene_ = false;
     bool state_complete_ = true;
     bool retain_counters_ = false;
     bool retained_owner_ = false;
 
     void reset() {
+        leaving_scene_ = false;
         cancel(); error_ = ui::i18n::Message(ui::i18n::message_count); root_ = completed_ = resource_count_ = binding_count_ = binding_cursor_ = 0; started_ = false; state_complete_ = true;
     }
     void finish(Status status) {

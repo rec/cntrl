@@ -347,7 +347,12 @@ class PatchCompiler:
                 path + '.entry',
                 self.labels[index] if isinstance(value, models.Scene) else name,
             )
-            payload = self.compile_bindings(value, child, path)
+            cleanup = (
+                self.add(value.cleanup, path + '.cleanup')
+                if isinstance(value, models.Scene) and value.cleanup is not None
+                else None
+            )
+            payload = self.compile_bindings(value, child, path, cleanup)
             inheritance = list(models.Inherits).index(value.inherits)
             self.nodes[index] = (
                 struct.pack('<BBH', 10, inheritance, len(payload)) + payload
@@ -701,7 +706,7 @@ class PatchCompiler:
         return switches
 
     def compile_bindings(
-        self, value: models.ConcretePatch, child: int, path: str
+        self, value: models.ConcretePatch, child: int, path: str, cleanup: int | None
     ) -> bytes:
         records: list[bytes] = []
         visuals: list[bytes] = []
@@ -999,6 +1004,7 @@ class PatchCompiler:
                 (4 if navigation else 0)
                 | (8 if status else 0)
                 | (16 if scene else 0)
+                | (64 if cleanup is not None else 0)
                 | (
                     32
                     if isinstance(value, models.Scene) and not value.song_navigation
@@ -1021,6 +1027,7 @@ class PatchCompiler:
                 if value.style is not None
                 else b''
             )
+            + (struct.pack('<H', cleanup) if cleanup is not None else b'')
             + status
             + navigation
         )
@@ -1770,6 +1777,9 @@ class PatchCompiler:
                             ),
                         )
                     ]
+                    if data[71] & 64:
+                        end = len(data) - (2 if data[71] & 4 else 0)
+                        offsets.append(end - (64 if data[71] & 8 else 0) - 2)
                     count, style = data[70], data[71] & 3
                     visual = 224 + count * BINDING_RECORD_SIZE
                     graphics_offsets = [visual] if style else []

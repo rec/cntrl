@@ -64,10 +64,12 @@ struct Board : TestPatchHardware, cntrl::Replies, cntrl::ui::ApplicationServices
     void scene_panels(cntrl::ScenePanel &scene, cntrl::ScenePanel &song, cntrl::ScenePanel &setlist, const cntrl::Document &document, const uint8_t *binding) const override { app->scene_panels(scene, song, setlist, document, binding); }
     bool song_boundary() const override { return app && app->song_boundary(); }
     cntrl::midi::Bridge::Delivery prepare_leave(cntrl::PatchExecutor &invocation) override { return switches.prepare_leave(invocation); }
+    cntrl::midi::Bridge::Delivery prepare_scene_departure(cntrl::PatchExecutor &invocation) override { return switches.prepare_scene_departure(invocation); }
     cntrl::midi::Bridge::Delivery bind_controls(const cntrl::Document &d, unsigned node, cntrl::PatchExecutor &invocation) override { return switches.bind_controls(d, node, invocation); }
     bool activate(const cntrl::SongSelection &selection, const cntrl::SongContinuation &, bool) override {
-        return entry.start(document, selection.node);
+        return entry.start(document, selection.node, false, false, true);
     }
+    cntrl::midi::Bridge::Delivery leave() override { return switches.prepare_scene_departure(entry); }
     cntrl::SongExecution execution_status() const override { return entry.busy() ? cntrl::SongExecution::pending : cntrl::SongExecution::completed; }
     bool capture_source(const cntrl::Document *&) override { return false; }
     bool revision(const cntrl::SongSelection &, uint32_t &) override { return false; }
@@ -193,14 +195,17 @@ int main(int argc, char **argv) {
         tap(0);
         assert(!std::strcmp(board.panes[0].lines[2].text, "Tempo 101"));
         click();
-        assert(!board.switches.open() && board.sent.empty());
+        wait(5);
+        assert(!board.switches.open() && board.sent.size() == 1 && board.sent.back().second == 0);
         assert(primary.selected_patch() == selection);
         tap(2);
         assert(board.switches.performance());
         click();
-        assert(!board.switches.open());
+        wait(5);
+        assert(!board.switches.open() && board.sent.size() == 2 && board.sent.back().second == 0);
 
         songs.choose("Set"); app.song_ui.perform();
+        board.sent.clear();
         next();
         assert(board.switches.performance());
         assert(!std::strcmp(board.panes[1].lines[1].text, "Song"));
@@ -208,7 +213,14 @@ int main(int argc, char **argv) {
         tap(0);
         assert(!std::strcmp(board.panes[0].lines[2].text, "Tempo 102"));
         next();
-        assert(songs.boundary() && board.sent.empty());
+        wait(5);
+        assert(!board.switches.open() && board.sent.size() == 2);
+        assert(board.sent[0].second == 0 && board.sent[1].second == 100);
+        next();
+        assert(board.switches.scene_active());
+        next();
+        wait(5);
+        assert(songs.boundary() && board.sent.size() == 3 && board.sent.back().second == 0);
         return 0;
     }
     auto settings = [&]() {

@@ -351,6 +351,7 @@ public:
     bool acquire(uint16_t index,const Document *&document,uint32_t &revision) override { return sources->acquire(index,document,revision); }
     uint32_t names_signature() const override { return sources ? sources->names_signature() : 0; }
     midi::Bridge::Delivery bind_controls(const Document &d,unsigned node,PatchExecutor &invocation) override { return switches->bind_controls(d,node,invocation); }
+    midi::Bridge::Delivery prepare_scene_departure(PatchExecutor &invocation) override { return switches->prepare_scene_departure(invocation); }
     midi::Bridge::Delivery prepare_leave(PatchExecutor &invocation) override {
         if (switches->open()) {
             const auto result = switches->prepare_leave(invocation);

@@ -1335,7 +1335,19 @@ def _patch(
             labels,
         )
         if data[cursor + 67] & 16:
-            if data[cursor + 67] & 32:
+            flags = data[cursor + 67]
+            if flags & 64:
+                end = cursor + struct.unpack_from('<H', data, cursor - 2)[0]
+                position = end - (2 if flags & 4 else 0) - (64 if flags & 8 else 0) - 2
+                value['cleanup'] = _patch(
+                    data,
+                    offset,
+                    struct.unpack_from('<H', data, position)[0],
+                    metadata,
+                    ancestors | {index},
+                    labels,
+                )
+            if flags & 32:
                 value['song_navigation'] = False
             return entry | value
         bindings = page_settings.unpack_expression(

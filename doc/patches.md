@@ -433,7 +433,7 @@ above.
 | `song-select` | `output`, `song` (0..127) | None |
 | `tune-request`, `timing-clock`, `start`, `continue`, `stop`, `active-sensing`, `system-reset` | `output` | None |
 | Controller action (omit `type`) | `operation` and the fields below | None |
-| Scene (omit `type`) | `scene`, a table mapping switch names to named patches | Entry actions in `patches` |
+| Scene (omit `type`) | `scene`, a table mapping switch names to named patches | Entry actions in `patches` and an optional `cleanup` patch |
 | Sequence (omit `type`) | `patches`, a list of patches, including string references | None |
 | Named reference (omit `type`) | A string containing the stable key, or a table with `patch` | `document`, presentation fields in a table |
 
@@ -442,6 +442,12 @@ metadata. Named definitions default their label to their key. Inline patches use
 a description of the operation. References inherit the target's presentation;
 metadata on the reference occurrence overrides it. Children of a sequence do not
 replace the parent performance display.
+
+A Scene's optional `cleanup` patch runs once on normal departure, after the
+Scene releases its controls and before the next patch plays. It runs when you
+press Back or step out of a Scene in a song, even if you used none of the
+Scene's switches. For example, `cleanup = {output = 'din', channel = 1, controller = 64, value = 0}`
+releases sustain on DIN channel 1. Use actions that can run during switch cleanup.
 
 Channels are 1..16. Programs use 1..128 or the existing program-name regular
 expression lookup. Volume, CC controllers and CC values use 0..127; pan uses

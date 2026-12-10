@@ -101,7 +101,7 @@ public:
             auto previous = application_.controller().navigation();
             if (!resume) application_.controller().external_selection();
             valid = resume ? node == context.node && executor.resume(*source, node, context.completed, context.sources_crc)
-                           : executor.start(*source, node);
+                           : executor.start(*source, node, false, false, true);
             if (valid) valid = outputs_.binding_context(scope_source, song_bindings);
             const bool entering = context.caller == 1 && (resume || songs_.boundary());
             if (valid && entering && song_bindings != ~0u) {

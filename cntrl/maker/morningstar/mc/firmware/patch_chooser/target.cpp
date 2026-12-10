@@ -461,6 +461,13 @@ public:
         return application.controller().selection(operation, document, node);
     }
     void selection_complete(unsigned operation) override { application.controller().selection_complete(operation); }
+    cntrl::midi::Bridge::Delivery prepare_scene_departure(cntrl::PatchExecutor &invocation) override {
+#if CNTRL_SWITCHES
+        return switches.prepare_scene_departure(invocation);
+#else
+        return cntrl::PatchOutputs::prepare_scene_departure(invocation);
+#endif
+    }
     cntrl::midi::Bridge::Delivery prepare_leave(cntrl::PatchExecutor &invocation) override {
 #if CNTRL_SWITCHES
         if (switches.open()) {

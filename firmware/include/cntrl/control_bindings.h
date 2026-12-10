@@ -15,6 +15,11 @@ struct ControlBindings {
     const uint8_t *style() const { return (data[67] & 3) ? record(count()) : nullptr; }
     bool scene() const { return data && (data[67] & 16); }
     bool scene_owns_song_navigation() const { return scene() && (data[67] & 32); }
+    unsigned scene_cleanup() const {
+        return data && (data[67] & 64)
+            ? u16(data + u16(data - 2) - ((data[67] & 4) ? 2 : 0) - ((data[67] & 8) ? 64 : 0) - 2)
+            : 65535;
+    }
     uint8_t page_chord(unsigned direction) const { return data && (data[67] & 4) ? data[u16(data - 2) - 2 + direction] : 0; }
     const char *scene_status() const {
         return data && (data[67] & 8)
