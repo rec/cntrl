@@ -38,6 +38,7 @@ struct Files {
         void clear() {}
         void stop() { playing = false; }
         bool owned() const { return false; }
+        bool file_transport_busy() const { return false; }
         template<class Sink> void poll(cntrl::midi::BeatPosition,bool,unsigned,Sink &,unsigned) {}
     } looper;
     Recorder recorder;
@@ -48,6 +49,7 @@ struct Files {
     void receive(unsigned, uint8_t, uint32_t, cntrl::midi::BeatPosition) { recorder.log->push_back("input"); }
     void forget_input(unsigned) {}
     void loop_storage_poll() {}
+    bool service_arpeggio(cntrl::midi::MidiArpeggiator &, cntrl::midi::BeatPosition, uint32_t, cntrl::midi::Sink &) { return false; }
 };
 struct Generator {
     std::vector<std::string> *log;

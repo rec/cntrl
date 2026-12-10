@@ -41,7 +41,7 @@ pages = ["patch-chooser"]
 
 [regions.tools]
 
-pages = ["status", "cable-test", "panic", "midi-monitor", "arpeggiator", "time", "language", "setups", "songs-and-setlists", "switches", "settings", "calibration", "pong", "memon"]
+pages = ["contact", "status", "cable-test", "panic", "midi-monitor", "arpeggiator", "time", "language", "setups", "songs-and-setlists", "switches", "settings", "calibration", "pong", "memon"]
 
 [layout]
 
@@ -151,6 +151,8 @@ inputs = ["usb"]
 outputs = ["usb"]
 channels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 events = 128
+transpose = 0
+output_channel = 1
 mode = "poly"
 gate = "4/5"
 seed = 42
@@ -170,8 +172,18 @@ inputs = ["usb"]
 outputs = ["usb"]
 channels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 events = 512
+transpose = 0
+output_channel = 1
 
 [page_settings.expression]
+
+[pages.contact]
+
+type = "contact"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
 
 [pages.status]
 

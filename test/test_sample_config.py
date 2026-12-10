@@ -16,10 +16,10 @@ class ExamplePageSettings(models.PageSettings, frozen=True):
         font_name='Arimo',
     )
     arpeggiator: models.ArpeggiatorSettings | None = models.ArpeggiatorSettings(
-        inputs=['usb'], outputs=['usb']
+        inputs=['usb'], outputs=['usb'], output_channel=1
     )
     looper: models.LooperSettings | None = models.LooperSettings(
-        inputs=['usb'], outputs=['usb']
+        inputs=['usb'], outputs=['usb'], output_channel=1
     )
 
 

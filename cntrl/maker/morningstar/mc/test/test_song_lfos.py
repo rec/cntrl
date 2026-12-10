@@ -21,7 +21,9 @@ def test_utility_page_cycles_place_the_blank_stop(
     source: dict[str, object] = {'use_animations': False}
     if rotation == 'default':
         utilities = [
-            p.type for p in models.Setup().pages.values() if p.type != 'patch-chooser'
+            p.type
+            for p in models.Setup().pages.values()
+            if p.type not in ('patch-chooser', 'contact')
         ]
     else:
         utilities = ['status', 'language']

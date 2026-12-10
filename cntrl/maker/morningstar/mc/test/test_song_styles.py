@@ -218,17 +218,19 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
     bundle.write_bytes(
         setup_bundle.build({'show': raw}, {'show': source}, target.memory).pack()
     )
+    programs = {
+        f'Sound {i}': {
+            'output': 'din',
+            'channel': 1,
+            'program': i,
+            'name': f'Sound {i}',
+        }
+        for i in range(1, 7)
+    }
+    switches = dict(zip('abcdef', programs, strict=True))
     scene = {
         'display_name': 'Song controls',
-        'bindings': {
-            b: {
-                'output': 'din',
-                'channel': 1,
-                'program': i + 1,
-                'name': f'Sound {i + 1}',
-            }
-            for i, b in enumerate('abcdef')
-        },
+        'scene': switches,
         'binding_view': {'status': 'Ready'},
     }
     mixed_artwork = tmp_path / 'mixed.png'
@@ -238,14 +240,16 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
     library = songs.Library.model_validate(
         {
             'patches': {
-                'scene': scene | {'style': {'image': str(mixed_artwork)}},
+                **programs,
+                'controls': scene | {'style': {'image': str(mixed_artwork)}},
                 'override': scene
                 | {
                     'style': {'foreground_color': 'red', 'font_name': 'CaveatBold'},
                     'navigation': {'page_forward': 'a+e'},
                 },
                 'ordinary': {
-                    'bindings': scene['bindings'],
+                    'patches': [],
+                    'bindings': switches,
                     'style': {'foreground_color': 'red'},
                 },
             },
@@ -256,7 +260,7 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
                     'navigation': {'page_forward': 'd+e'},
                     'enter': {'output': 'din', 'channel': 1, 'program': 11},
                     'exit': {'output': 'din', 'channel': 1, 'program': 12},
-                    'patches': ['scene', 'override', 'ordinary'],
+                    'patches': ['controls', 'override', 'ordinary'],
                     'style': {
                         'image': str(artwork),
                         'foreground_color': 'navy',
@@ -266,7 +270,7 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
                 },
                 {
                     'name': 'Next song',
-                    'patches': ['scene'],
+                    'patches': ['controls'],
                     'style': {
                         'foreground_color': 'white',
                         'background_color': 'navy',
@@ -276,7 +280,7 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
                 {
                     'name': 'Final song',
                     'display_name': 'Final song',
-                    'patches': ['scene'],
+                    'patches': ['controls'],
                     'style': {
                         'image': str(mixed_artwork),
                         'background_color': 'blue',
@@ -346,7 +350,7 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
             0x0010,
         }
         left = first['lcd-1']
-        assert left[(48 * 160 + 8) * 2 :][:2] == b'\xf8\x00'
+        assert left[(48 * 160 + 28) * 2 :][:2] == b'\xf8\x00'
         assert first['lcd-3'][(48 * 160 + 8) * 2 :][:2] == b'\xf8\x00'
         assert left[:2] == b'\0\0'  # The rounded corner is clipped.
         upper_edge = (32 * 160 + 8) * 2

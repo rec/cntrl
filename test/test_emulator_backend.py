@@ -259,7 +259,7 @@ def test_calibrate_page_saves_each_expression_jack(
             heel, toe = ranges[jack]
             move(jack, 512, heel)
             move(jack, heel, toe)
-        session.advance(session.time_us + 2100000)
+            session.advance(session.time_us + 1100000)
         press('a')
         if settings:
             assert 'heel' not in calibration.read_text()
