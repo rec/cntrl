@@ -781,11 +781,12 @@ bit 1 to disable automatic source selection; other bits are reserved. See
 The `stock-firmware` patch action starts the stock-firmware handoff and specifies
 the exit-button pair. The handoff preserves boot selection and navigation continuation.
 
-Target-pulse `delay` defaults to 2 seconds. Each newly selected pending patch stays
-at the configured pulse maximum for this delay before starting the smooth throb.
-Holding any button suppresses the pulse; releasing all buttons starts a fresh
-delay. Sending the patch cancels it. Use `delay = 0` for an immediate throb.
-The setting uses seconds and accepts unit strings, like the pulse period.
+Target-pulse `delay` defaults to 2 seconds. When a different pending patch appears
+or the pending patch becomes visible again, the pane stays at the configured
+pulse maximum for this delay before starting the smooth throb. Holding or
+releasing a button leaves the pulse running while the same pending patch stays
+visible. Sending the patch cancels the pulse. Use `delay = 0` for an immediate
+throb. The setting uses seconds and accepts unit strings, like the pulse period.
 
 ```toml
 [target_pulse]

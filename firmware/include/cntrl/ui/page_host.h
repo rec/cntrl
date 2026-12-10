@@ -637,7 +637,7 @@ public:
         const int patch_screen = application_.allocation.controller_display(application_.visible_index, 0);
         unsigned screen = patch_screen >= 0 ? unsigned(patch_screen) : 0;
         renderer_.target_brightness(throb_.brightness(
-            patch_screen >= 0 && !splash_visible_ && !brightness_feedback_ ? pending_patch_ : -1, now, 128, application_.held),screen);
+            patch_screen >= 0 && !splash_visible_ && !brightness_feedback_ ? pending_patch_ : -1, now, 128),screen);
         uint8_t brightness = brightness_feedback_ ? feedback_brightness_ : platform_.animation_session().brightness(platform_.runtime.brightness, now);
         if (brightness != applied_brightness_) {
             platform_.display_brightness(brightness); applied_brightness_ = brightness;

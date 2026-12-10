@@ -379,10 +379,16 @@ static void legacy_single_patch_chooser_preserves_performance_while_cycling_tool
         pane.pending_patch = 0; host.show(0, pane); host.show(1, pane);
         for (unsigned i = 0; i < 1000; ++i) renderer.draw(i * 1000);
         assert(display.pixels[0].back() == 0xffff && display.pixels[1].back() == 0xffff);
+        app.held |= uint64_t(1) << controls.confirm;
         host.apply_brightness(2000);
         for (unsigned i = 0; i < 1000; ++i) renderer.draw(i * 1000);
-        assert(display.pixels[0].back() != 0xffff && display.pixels[0].back() != 0);
+        const uint16_t dimmed = display.pixels[0].back();
+        assert(dimmed != 0xffff && dimmed != 0);
         assert(display.pixels[1].back() == 0xffff);
+        app.held &= ~(uint64_t(1) << controls.confirm);
+        host.apply_brightness(3000);
+        for (unsigned i = 0; i < 1000; ++i) renderer.draw(i * 1000);
+        assert(display.pixels[0].back() > dimmed && display.pixels[0].back() < 0xffff);
         pane.pending_patch = -1; host.show(0, pane);
         for (unsigned i = 0; i < 1000; ++i) renderer.draw(i * 1000);
         assert(display.pixels[0].back() == 0xffff);

@@ -8,8 +8,8 @@ public:
         period_ms = period; half_period_ms = period / 2;
         minimum = low; maximum = high; delay_ms = delay; patch_ = -1;
     }
-    uint8_t brightness(int patch, uint32_t now, uint8_t normal, uint64_t held_buttons) {
-        if (patch < 0 || held_buttons || !period_ms) { patch_ = -1; return normal; }
+    uint8_t brightness(int patch, uint32_t now, uint8_t normal) {
+        if (patch < 0 || !period_ms) { patch_ = -1; return normal; }
         if (patch != patch_) { patch_ = patch; started_ = now; waiting_ = true; }
         if (waiting_) {
             if (uint32_t(now - started_) < delay_ms) return uint8_t(maximum);
