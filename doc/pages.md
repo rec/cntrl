@@ -17,6 +17,7 @@ MIDI Monitor, Arpeggiator, Time, Language, Setups,
 Songs and setlists, Switches, Settings, Calibration, Pong, Doom, and Memon,
 in that order as supported by the target.
 Press C on Setups, Songs and setlists, Switches, or Settings to open its editor.
+Utility page text titles use the same `page_settings.title_font` as Status.
 Pong requires three displays. Time and Language require two.
 Arpeggiator needs an enabled MIDI input and output. Use patch actions for the
 [MIDI looper](midi-looper.md) and [MIDI file player and recorder](midi-files.md).

@@ -46,7 +46,7 @@ def test_language_page_scrolls_selects_and_keeps_the_language_after_restart(
     utility_pages = [
         p.type
         for p in models.Setup.model_validate(source).pages.values()
-        if p.type != 'patch-chooser'
+        if p.type not in ('patch-chooser', 'contact')
     ]
     language_position = utility_pages.index('language')
     raw = compiler.compile_show(source, {}, [], target)

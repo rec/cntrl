@@ -243,7 +243,7 @@ public:
         constexpr uint16_t green = 0x03e0, red = 0xf800;
         const unsigned split = viewport_.width / 3;
         line(pane, 0, i18n::text(active ? i18n::Message::press_heel_then_toe : i18n::Message::calibrate),
-            vertical(4), vertical(18), localized_face, false, nullptr, 0, viewport_.width, 12, true);
+            vertical(4), vertical(18), title_face(), false, nullptr, 0, viewport_.width, 12, true);
         if (active) pane.lines[0].graphics.foreground = green;
         line(pane, 1, i18n::text(i18n::Message::calibration_heel), vertical(23), vertical(16), localized_face, true, nullptr, 0, split);
         line(pane, 2, i18n::text(i18n::Message::calibration_toe), vertical(23), vertical(16), localized_face, true, nullptr, split, 2 * split);
@@ -340,7 +340,7 @@ public:
                 pane.lines[i].graphics.foreground = art.label_color(i, on);
             }
         } else {
-            row(0, "Memon", true);
+            line(pane, 0, "Memon", vertical(4), vertical(22), title_face(), true, nullptr, 0, 0, 21);
             using Phase = Memon::Phase;
             using Result = Memon::Result;
             const auto phase = game.phase();
@@ -703,7 +703,8 @@ private:
         const unsigned font = settings_[cntrl::PageSettings::status_font];
         char score[32];
         i18n::format(score, sizeof(score), i18n::Message::player_score, display == 0 ? 1 : 2, display == 0 ? pong.left_score : pong.right_score);
-        line(pane, 0, display == 1 ? "PONG" : score, vertical(3), vertical(18), font, true, nullptr, 0, 0, 16);
+        line(pane, 0, display == 1 ? "PONG" : score, vertical(3), vertical(18),
+             display == 1 ? title_face() : font, true, nullptr, 0, 0, 16);
         pane.lines[0].graphics.foreground = display == 0 ? 0x07ff : display == 2 ? 0xf81f : 0xffff;
         const char *hint = display == 0 ? prompt(i18n::Message::up_down_prompt, controls_.previous_section, controls_.previous)
             : display == 2 ? prompt(i18n::Message::up_down_prompt, controls_.back, controls_.confirm)
@@ -719,7 +720,7 @@ private:
 #endif
     void arpeggiator_view(Pane &pane) {
         using R = cntrl::PageSettings;
-        line(pane,0,i18n::text(i18n::Message::arpeggiator),2,18,settings_[R::title_font],true);
+        line(pane,0,i18n::text(i18n::Message::arpeggiator),2,18,title_face(),true);
         const char *states[] = {i18n::text(i18n::Message::off),i18n::text(i18n::Message::waiting),i18n::text(i18n::Message::playing),i18n::text(i18n::Message::record_armed),i18n::text(i18n::Message::recording),i18n::text(i18n::Message::finish_armed)};
         const char *selections[] = {i18n::text(i18n::Message::forward),i18n::text(i18n::Message::reverse),i18n::text(i18n::Message::played),i18n::text(i18n::Message::back_and_forth),i18n::text(i18n::Message::random),i18n::text(i18n::Message::random_walk),i18n::text(i18n::Message::mod),i18n::text(i18n::Message::shuffle),i18n::text(i18n::Message::outside_in)};
         const char *errors[] = {"",i18n::text(i18n::Message::capacity_exceeded),i18n::text(i18n::Message::clock_unavailable),i18n::text(i18n::Message::output_blocked)};
@@ -742,7 +743,7 @@ private:
         const char *heading = direction == Direction::both ? i18n::text(i18n::Message::midi_monitor) : direction == Direction::incoming ? i18n::text(i18n::Message::incoming) : i18n::text(i18n::Message::outgoing);
         const unsigned pad = pane.graphics.pad;
         const unsigned title = std::min(unsigned(settings_[R::title_height]) + 4, viewport_.height / 4);
-        line(pane, 0, heading, pad, title, settings_[R::title_font], true);
+        line(pane, 0, heading, pad, title, title_face(), true);
         pane.heading_band = true;
         auto &header = pane.lines[0];
         header.graphics.foreground = 0xffff; header.graphics.background = 0;
@@ -832,7 +833,7 @@ private:
         utf8::copy(l.text, sizeof(l.text), text);
         const bool ordinary = !preview && page_ != Page::cable && page_ != Page::status && page_ != Page::contact && page_ != Page::time && page_ != Page::pong && page_ != Page::memon && page_ != Page::calibrate;
         if (ordinary) {
-            face = 17;
+            if (index) face = 17;
             maximum_size = std::min(maximum_size, index ? (page_ == Page::panic ? 24u : 12u) : 16u);
         } else if (!preview && page_ == Page::status && index) face = status_face;
         if (!preview && i18n::translated_ui && face != status_face && page_ != Page::memon) face = localized_face;
@@ -946,12 +947,16 @@ private:
 #ifdef CNTRL_EMULATOR
         if (page_ == Page::status && preview_size_) sample = nullptr;
 #endif
-        line(pane, 0, text, pad + 2, height, page_ == Page::cable ? 16 : settings_[R::title_font], true, sample);
+        line(pane, 0, text, pad + 2, height, title_face(), true, sample);
         pane.heading_band = true;
         auto &header = pane.lines[0];
         header.graphics.line_height += 4;
         header.graphics.foreground = 0xffff; header.graphics.background = 0;
         header.graphics.top = header.y; header.y = 0;
+    }
+    unsigned title_face() const {
+        const unsigned face = settings_[cntrl::PageSettings::title_font];
+        return i18n::translated_ui && face != status_face ? localized_face : face;
     }
     cntrl::PageSettings settings_;
 #ifdef CNTRL_EMULATOR

@@ -719,8 +719,9 @@ each computed beat, defaulting to 40%. Holding C clears the tap measurement.
 Tap tempo survives page changes and pauses between taps.
 
 Status snapshots the setup name on entry and refreshes other values every second.
-All page headings use the same font, size and weight, fitted against MIDI Cable Test
-within 1.5 times the configured title height, with white text on black.
+Utility page text headings use the configured title font. Standard heading
+bands fit it against MIDI Cable Test within 1.5 times the configured title
+height and display white text on black.
 Status labels are dark blue (#00008B) and values green (#008000). The six
 body rows share the remaining height equally and all use the same configured
 status font at the largest size that fits every field. The setup line is centered.

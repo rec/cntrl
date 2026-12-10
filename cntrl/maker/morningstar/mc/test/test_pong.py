@@ -28,7 +28,11 @@ def test_pong_spans_screens_and_releases_navigation_controls(
     raw = compiler.compile_show(source, {}, [], target)
     if default_catalogue:
         exported = tomlkit.parse(resolved.export(raw)).unwrap()
-        rotation = exported['regions']['tools']['pages']
+        rotation = [
+            n
+            for n in exported['regions']['tools']['pages']
+            if exported['pages'][n].get('type') != 'contact'
+        ]
         steps_back_to_pong = len(rotation) - 1
     else:
         steps_back_to_pong = 1

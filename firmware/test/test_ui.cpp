@@ -330,7 +330,40 @@ static void panic_keeps_its_caption_visible_and_shows_the_current_phase_when_pre
     for (unsigned i = 1; i < cntrl::max_lines; ++i) assert(!released.lines[i].text[0]);
     assert(released.circles[0].color == button.color && released.circles[0].diameter == 25);
 }
-static void cable_test_preserves_its_original_font_and_indicators() {
+static void utility_titles_use_the_status_title_font() {
+    using Page = cntrl::ui::Pages::Page;
+    using R = cntrl::PageSettings;
+    Fonts fonts; cntrl::ui::Pages pages(fonts, {160, 128, 0, 0});
+    R settings;
+    settings.words[R::title_height] = 18;
+    settings.words[R::title_font] = 8;
+    settings.words[R::status_font] = 19;
+    pages.configure(settings);
+    auto layout = page_fixture(3, {unsigned(Page::status)}, {{0}});
+    pages.layout({layout.data()});
+    auto view = pages.save_view();
+    const auto status = pages.view(0, {}).lines[0];
+    assert(!std::strcmp(status.text, "Status") && status.graphics.font == 8);
+    const auto check_title = [&](Page page, unsigned display = 0, unsigned count = 1) {
+        view.page = page; pages.restore_view(view);
+        const auto title = pages.view(0, {}, {}, cntrl::Panic::Status::ready, display, count).lines[0];
+        assert(title.text[0] && title.graphics.font == status.graphics.font);
+    };
+    for (auto page : {Page::contact, Page::cable, Page::panic, Page::arpeggiator, Page::midi_monitor,
+                      Page::setups, Page::songs, Page::switches, Page::settings})
+        check_title(page);
+    check_title(Page::time, 0, 2);
+    check_title(Page::time, 1, 2);
+    check_title(Page::pong, 1, 3);
+    assert(pages.view(0, {}, {}, cntrl::Panic::Status::ready, 0, 3).lines[0].graphics.font == 19);
+    view.page = Page::memon; pages.restore_view(view);
+    cntrl::ui::Memon game;
+    cntrl::ui::MemonArtwork artwork;
+    const auto memon = pages.memon_view(game, artwork, 0, 2, 0);
+    assert(!std::strcmp(memon.lines[0].text, "Memon") && memon.lines[0].graphics.font == status.graphics.font);
+    assert(memon.lines[2].graphics.font == game.settings().font);
+}
+static void cable_test_preserves_its_labels_font_and_indicators() {
     Fonts fonts; cntrl::ui::Pages pages(fonts, {160, 128, 0, 0});
     cntrl::PageSettings settings;
     settings.words[cntrl::PageSettings::status_font] = 19;
@@ -342,7 +375,7 @@ static void cable_test_preserves_its_original_font_and_indicators() {
     const uint8_t sending[] = {1,1}; const int inputs[] = {1,-1};
     const auto pane = pages.view(0, {}, {true,sending,inputs,2,2,connections});
     assert(!std::strcmp(pane.lines[0].text,"MIDI Cable Test"));
-    for (unsigned i = 0; i < 5; ++i) assert(pane.lines[i].graphics.font == 16);
+    for (unsigned i = 1; i < 5; ++i) assert(pane.lines[i].graphics.font == 16);
     assert(pane.circles[0].x == 78 && pane.circles[0].diameter == 12);
     assert(pane.circles[0].color == 0x001f && pane.circles[1].color == 0x07e0);
     assert(pane.circles[2].x == 130 && pane.circles[2].color == 0x07e0);
@@ -710,6 +743,9 @@ void test_time_sources_and_clock_output() {
 void test_calibration_table_shows_raw_percentages_and_capture_status() {
     Fonts fonts;
     cntrl::ui::Pages pages(fonts, {160, 128, 0, 0});
+    cntrl::PageSettings settings;
+    settings.words[cntrl::PageSettings::title_font] = 8;
+    pages.configure(settings);
     auto layout = page_fixture(1, {cntrl::PageLayout::calibrate}, {{0}});
     pages.layout({layout.data()});
     struct Pedals {
@@ -724,19 +760,21 @@ void test_calibration_table_shows_raw_percentages_and_capture_status() {
     auto all = [](unsigned) { return true; };
     auto pane = pages.calibration_view(0, pedals, all);
     assert(!std::strcmp(pane.lines[0].text, "Calibrate") && pane.lines[0].graphics.foreground == 0);
+    assert(pane.lines[0].graphics.font == 8 && pane.lines[1].graphics.font == cntrl::ui::localized_face);
     assert(!std::strcmp(pane.lines[1].text, "Heel") && !std::strcmp(pane.lines[2].text, "Toe"));
     assert(!std::strcmp(pane.lines[3].text, "--.-"));
     assert(!std::strcmp(pane.lines[6].text, "0.00%") && !std::strcmp(pane.lines[7].text, "100.00%"));
     assert(!std::strcmp(pane.lines[8].text, "Roland"));
     pedals.active = true;
-    pedals.candidate.sample(1000, 0, 2000);
-    pedals.candidate.sample(484, 100, 2000);
+    pedals.candidate.sample(484, 0, 2000);
+    pedals.candidate.sample(1000, 100, 2000);
     pane = pages.calibration_view(100, pedals, all);
     assert(!std::strcmp(pane.lines[0].text, "Press heel, then toe") && pane.lines[0].graphics.foreground == 0x03e0);
-    assert(!std::strcmp(pane.lines[3].text, "11.82%") && pane.lines[3].graphics.foreground == 0xf800);
-    pedals.candidate.sample(800, 200, 2000);
-    pane = pages.calibration_view(200, pedals, all);
-    assert(pane.lines[3].graphics.foreground == 0x03e0 && pane.lines[4].graphics.foreground == 0xf800);
+    assert(!std::strcmp(pane.lines[3].text, "--.-") && pane.lines[3].graphics.foreground == 0xf800);
+    pedals.candidate.sample(1000, 2100, 2000);
+    pane = pages.calibration_view(2100, pedals, all);
+    assert(!std::strcmp(pane.lines[3].text, "11.82%"));
+    assert(pane.lines[3].graphics.foreground == 0x03e0 && pane.lines[4].graphics.foreground == 0x03e0);
 }
 
 void picker_moves_the_highlight_over_a_fixed_list_and_scrolls_at_the_edges() {
@@ -791,7 +829,8 @@ int main() {
     picker_moves_the_highlight_over_a_fixed_list_and_scrolls_at_the_edges();
     test_calibration_table_shows_raw_percentages_and_capture_status();
     test_time_sources_and_clock_output();
-    cable_test_preserves_its_original_font_and_indicators();
+    utility_titles_use_the_status_title_font();
+    cable_test_preserves_its_labels_font_and_indicators();
     panic_keeps_its_caption_visible_and_shows_the_current_phase_when_pressed();
     cntrl::memory_budget = 192 * 1024;
     setups_page_shows_its_physical_confirm_label();

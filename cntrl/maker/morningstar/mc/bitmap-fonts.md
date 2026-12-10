@@ -120,7 +120,8 @@ ComicRelief, StillTime, CourierPrimeBold and ArimoBold are performance-only font
 For existing setups that select `ComicSansMS`, use `ComicRelief` and recompile
 them against the updated target so line layouts use the new glyph metrics.
 Arial and its classic alias have been removed; update existing source selections
-to Arimo and recompile. Cable Test uses Atkinson for its title and body.
+to Arimo and recompile. Cable Test uses the shared utility title font and
+Atkinson for its body.
 
 ### Historical reduced UI set, 2026-11-16
 
