@@ -72,6 +72,53 @@ struct Sink : cntrl::midi::Sink {
         bytes.insert(bytes.end(), packet.bytes, packet.bytes + packet.size()); return true;
     }
 };
+constexpr uint64_t arp_step = uint64_t(1) << 30;
+std::array<uint8_t,50> mono_arp_settings() {
+    std::array<uint8_t,50> settings{};
+    settings[5] = 1; settings[6] = 2; settings[7] = 8; // Played, reverse.
+    settings[8] = settings[10] = settings[12] = 1;
+    settings[14] = 32; settings[16] = 2;
+    cntrl::put32(settings.data() + 18,arp_step);
+    cntrl::put32(settings.data() + 26,arp_step / 2);
+    cntrl::put32(settings.data() + 42,2);
+    cntrl::put32(settings.data() + 46,42);
+    return settings;
+}
+void a_file_arpeggiates_overlapping_notes_on_the_shared_grid() {
+    using cntrl::midi::MidiArpeggiator;
+    using cntrl::midi::MidiFiles;
+    using cntrl::midi::PlayMidiFilePatch;
+    Storage storage;
+    const Bytes original = {'M','T','h','d',0,0,0,6,0,0,0,1,1,0xe0,
+        'M','T','r','k',0,0,0,32,
+        0,0xe0,0,64, 0,0x90,60,90, 0,0x90,64,99, 0,0x91,67,100,
+        120,0xe0,0,96, 120,0x80,60,17, 0,0x80,64,23, 0,0xff,0x2f,0};
+    storage.files["/midi/chord.mid"] = original;
+    File source(storage), index(storage), recording(storage); Directory directory;
+    MidiFiles files(storage,source,index,recording,directory,1,"/midi","/index");
+    Sink sink; MidiArpeggiator arp;
+    constexpr uint64_t step = arp_step;
+    const auto settings = mono_arp_settings();
+    arp.configure(settings.data()); arp.poll({0,1,true},1,0,sink);
+    files.service_arpeggio(arp,{0,1,true},0,sink);
+    assert(files.start_arpeggio(MidiFiles::ArpSource::file,"chord.mid"));
+    for (unsigned i = 0; i < 10 && files.arp_preparing(); ++i)
+        assert(files.service_arpeggio(arp,{0,1,true},0,sink));
+    assert(arp.imported_playing() && arp.size() == 2 && sink.bytes.empty());
+    arp.poll({step,1,true},1,0,sink);
+    arp.poll({step + step / 4,1,true},1,0,sink);
+    arp.poll({step + step / 2,1,true},1,0,sink);
+    arp.poll({2 * step,1,true},1,0,sink);
+    assert((sink.bytes == Bytes{0xe0,0,64,0x90,64,99,0xe0,0,96,0x80,64,23,0xe0,0,64,0x90,60,90}));
+    files.stop_arpeggio(); arp.poll({2 * step,1,true},1,0,sink);
+    assert(!files.arp_busy() && sink.bytes.back() == 17);
+    assert(storage.files["/midi/chord.mid"] == original);
+    PlayMidiFilePatch normal;
+    std::strcpy(normal.filename,"chord.mid");
+    assert(files.play(MidiFiles::recorder_player_owner,normal));
+    assert(!files.service_arpeggio(arp,{2 * step,1,true},0,sink));
+    assert(files.player.active());
+}
 void independent_file_generators_do_not_share_position_or_indexes() {
     Storage storage;
     storage.files["/midi/a.mid"] = {'M','T','h','d',0,0,0,6,0,0,0,1,1,0xe0,
@@ -184,6 +231,18 @@ void loop_save_is_exclusive_bounded_and_load_never_autoplays() {
     }
     assert(!files.storage_busy() && files.looper.state() == cntrl::midi::MidiLooper::State::stopped && !files.looper.backward());
     assert(files.looper.length() == beat && sink.bytes.size() == sent);
+    files.looper.poll({0,1,false},true,1,sink);
+    cntrl::midi::MidiArpeggiator arp;
+    const auto settings = mono_arp_settings();
+    arp.configure(settings.data()); arp.poll({0,1,true},1,0,sink);
+    files.service_arpeggio(arp,{0,1,true},0,sink);
+    assert(files.start_arpeggio(cntrl::midi::MidiFiles::ArpSource::loop,""));
+    assert(files.service_arpeggio(arp,{0,1,true},0,sink));
+    arp.poll({arp_step,1,true},1,0,sink);
+    assert(sink.bytes.size() == sent + 3 && sink.bytes.back() == 99);
+    files.stop_arpeggio(); arp.poll({arp_step,1,true},1,0,sink);
+    assert(files.looper.state() == cntrl::midi::MidiLooper::State::stopped && files.looper.length() == beat);
+    assert(storage.files["/midi/42-2.mid"] == saved);
 }
 void loop_capture_keeps_running_status_and_usb_cables_separate() {
     Storage storage; File source(storage), index(storage), recording(storage); Directory directory;
@@ -225,6 +284,7 @@ void setup_change_finishes_recording_and_retains_latest_file() {
 }
 int main() {
     cntrl::memory_budget = 524288;
+    a_file_arpeggiates_overlapping_notes_on_the_shared_grid();
     independent_file_generators_do_not_share_position_or_indexes();
     file_generator_runs_through_finite_reverse();
     file_generator_runs_through_finite_reverse(true);

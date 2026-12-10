@@ -243,7 +243,8 @@ public:
         source_cursor_ = count ? (source_cursor_ + 1) % count : 0;
         CNTRL_RUNTIME_TRACE(midi_derived);
         files.looper.poll(pages.beat_position(s.microseconds()),pages.clock_ready(),available,s,pages.clock_period());
-        arpeggiator.poll(pages.arpeggiator_beat_position(s.microseconds()),available,bridge.busy_outputs() | files.player.sysex_outputs() | streams_.sysex_outputs(),s,pages.clock_period());
+        const auto arp_clock = pages.arpeggiator_beat_position(s.microseconds());
+        arpeggiator.poll(arp_clock,available,bridge.busy_outputs() | files.player.sysex_outputs() | streams_.sysex_outputs(),s,pages.clock_period());
         prepare_arpeggiator_inputs(s.midi_outputs());
 #if CNTRL_SWITCHES
         s.midi_switch_tick(now);
@@ -290,7 +291,10 @@ public:
         files.recorder.poll(s.microseconds());
         if (files.recorder.failed() && !recording_failed_) s.error(ui::i18n::text(ui::i18n::Message::midi_recording_write_failed));
         recording_failed_ = files.recorder.failed();
-        if (!files.looper.file_transport_busy() && bridge.sysex_ready(files.player.sysex_outputs())) files.player.poll(s.microseconds(), s.clock_available(), s);
+        const uint32_t file_now = s.microseconds();
+        if (!files.service_arpeggio(arpeggiator,arp_clock,file_now,s)
+            && !files.looper.file_transport_busy() && bridge.sysex_ready(files.player.sysex_outputs()))
+            files.player.poll(file_now,s.clock_available(),s);
         files.loop_storage_poll();
         s.midi_flush();
         uint32_t elapsed = s.microseconds() - begin;

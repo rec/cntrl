@@ -17,6 +17,20 @@ operation = 'midi-recorder'
 a = 'take'
 ```
 
+For Mono Arp playback, set `mode = 'mono'` under
+`[page_settings.arpeggiator]`. Its channel filter, outputs, selection, grid and
+gate apply to both MIDI files and recorded loops. Chord notes occupy individual
+steps in source order, with simultaneous notes in separate MIDI tracks ordered
+by track. Note velocities and expression follow their notes onto the new grid.
+Start the shared MIDI clock to hear the arpeggio.
+
+In Commands, choose **Use Mono Arp**. Play file now arpeggiates the selected
+file or Latest. Choose **Use original timing** to return to regular file
+playback. To arpeggiate a live take, stop the loop and choose
+**Arpeggiate loop**. Use **Stop Mono Arp** to stop it. Both arpeggios repeat
+until stopped, and the original file or loop remains available for regular
+playback.
+
 In Loop, tap to record and finish a take or overdub, double-tap to play or
 stop, and hold to open Commands. In Commands, tap to advance, double-tap
 to select and hold to close. A one-switch tap waits up to 300 ms after release

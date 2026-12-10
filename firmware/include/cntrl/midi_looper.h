@@ -70,6 +70,9 @@ public:
             || (sink_ && sink_->loop_control_reset_pending()));
     }
     bool playing() const { return state_ == State::playing || state_ == State::overdub_armed || state_ == State::overdubbing || state_ == State::preparing || state_ == State::undo_pending || (state_ == State::closing && active_ < 3); }
+    const CompactLoop *stopped_take() const {
+        return active_ < 3 && !file_transport_busy() && !saving_ ? &generations_[active_].data : nullptr;
+    }
     bool unsaved() const { return dirty_; }
     bool backward() const { return backward_; }
     bool direction_pending() const { return direction_pending_; }

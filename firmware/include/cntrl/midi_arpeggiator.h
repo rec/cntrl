@@ -15,11 +15,70 @@ public:
     State state() const { return state_; }
     Error error() const { return error_; }
     bool mono() const { return mono_; }
-    unsigned size() const { return unsigned(mono_ ? bank_.size() : held_.size()); }
+    unsigned size() const { return unsigned(mono_ ? playback_bank().size() : held_.size()); }
     unsigned selection() const { return selection_.kind; }
     bool configured() const { return configured_; }
     bool input_selected(unsigned input) const { return configured_ && input < 16 && (inputs_ & (1u << input)); }
     void input_memory_ready(bool ready) { input_memory_ready_ = ready; }
+    bool importing() const { return importing_; }
+    bool imported_playing() const { return imported_ && state_ != State::stopped; }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_begin_import)
+#endif
+    bool begin_import() {
+        if (!configured_ || !mono_ || reconfigure_ || state_ != State::stopped || cleaning() || importing_) return false;
+        const unsigned outputs = voices_.size();
+        if (!order_.reserve(capacity_ / 2)
+            || !sink_->reserve_playback_state(capacity_ * outputs,outputs_,channels_,1)
+            || !sink_->reserve_arpeggiator_ownership(outputs)) return false;
+        file_bank_.clear(); file_groups_.clear(); file_snapshot_.clear();
+        file_capture_.reset(2000); candidate_events_ = 0;
+        importing_ = true; error_ = Error::none; return true;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_import_event)
+#endif
+    bool import_event(uint64_t time, const Packet &packet) {
+        if (!importing_) return false;
+        const unsigned channel = packet.bytes[0] & 15, kind = packet.bytes[0] >> 4;
+        if (kind < 8 || kind >= 15 || !(channels_ & (1u << channel))) return true;
+        const bool on = kind == 9 && packet.bytes[2], off = kind == 8 || (kind == 9 && !on);
+        CaptureContext context{*this,true};
+        const LoopCapture::Emit emit{&context,emit_capture};
+        if (!file_capture_.flush(time,on || off,emit)) return false;
+        if (on) {
+            if (candidate_events_ + 2 > capacity_) return false;
+            Segment segment; segment.on = packet; segment.begin = time;
+            candidate_events_ += 2;
+            for (const auto &group : file_snapshot_) {
+                if (!matches_expression(segment,group)) continue;
+                if (!add_file_expression(segment,group,0)) return false;
+            }
+            return file_bank_.append(std::move(segment)) != nullptr;
+        }
+        if (off) {
+            for (auto &segment : file_bank_) if (!segment.end && segment.on.bytes[1] == packet.bytes[1]
+                && (segment.on.bytes[0] & 15) == channel) {
+                finish_segment(segment,time,packet.bytes[2]); break;
+            }
+        } else if (kind == 10 || kind == 11 || kind == 13 || kind == 14) {
+            return file_capture_.receive(0,packet,time,emit);
+        }
+        return true;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_finish_import)
+#endif
+    bool finish_import(uint64_t duration, BeatPosition clock) {
+        if (!importing_ || file_bank_.empty()) return false;
+        CaptureContext context{*this,true};
+        if (!file_capture_.flush(duration,true,{&context,emit_capture})) return false;
+        for (auto &segment : file_bank_) if (!segment.end) finish_segment(segment,duration,0);
+        importing_ = false; imported_ = true;
+        file_snapshot_.release(); file_capture_.release();
+        toggle(clock);
+        return true;
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(arp_configure)
 #endif
@@ -55,9 +114,9 @@ public:
     CNTRL_FLASH_ROUTINE(arp_toggle)
 #endif
     void toggle(BeatPosition clock) {
-        if (!configured_) return;
+        if (!configured_ || importing_) return;
         if (state_ != State::stopped) { stop(); return; }
-        if (mono_ && bank_.empty()) return;
+        if (mono_ && playback_bank().empty()) return;
         restart_ = clock.restart; next_ = boundary(clock.value,step_); state_ = State::waiting;
         waiting_clock_ = !clock.running;
         order_.reset(selection_); selected_ = absent; error_ = Error::none;
@@ -66,6 +125,7 @@ public:
     CNTRL_FLASH_ROUTINE(arp_record)
 #endif
     bool record(BeatPosition clock) {
+        if (importing_ || imported_playing()) return false;
         if (!configured_ || !mono_ || !clock.running) { error_ = Error::clock; return false; }
         if (!input_memory_ready_) { error_ = Error::capacity; return false; }
         if (state_ == State::recording) { finish_ = boundary(clock.value,beat); state_ = State::finishing; return true; }
@@ -89,7 +149,11 @@ public:
         begin_ = boundary(clock.value,beat); restart_ = clock.restart;
         state_ = State::armed; error_ = Error::none; return true;
     }
-    void stop() { state_ = State::stopped; waiting_clock_ = false; selected_ = absent; candidate_.clear(); candidate_groups_.clear(); finish_ = 0; }
+    void stop() {
+        state_ = State::stopped; waiting_clock_ = false; selected_ = absent;
+        candidate_.clear(); candidate_groups_.clear(); finish_ = 0;
+        importing_ = imported_ = false; file_capture_.release(); file_snapshot_.release();
+    }
     void suspend() { stop(); held_.clear(); routed_.clear(); }
     void discard_cleanup() { suspend(); voices_.clear(); batches_.clear(); }
     bool cleaning() const { return sounding() || !batches_.empty(); }
@@ -115,7 +179,7 @@ public:
     CNTRL_FLASH_ROUTINE(arp_input)
 #endif
     void receive(unsigned input, unsigned cable, const Packet &packet, BeatPosition clock) {
-        if (!configured_ || input >= 16 || !(inputs_ & (1u << input)) || packet.bytes[0] < 0x80 || packet.bytes[0] >= 0xf0
+        if (!configured_ || importing_ || imported_playing() || input >= 16 || !(inputs_ & (1u << input)) || packet.bytes[0] < 0x80 || packet.bytes[0] >= 0xf0
             || !(channels_ & (1u << (packet.bytes[0] & 15)))) return;
         unsigned source = input * 16 + cable, kind = packet.bytes[0] >> 4;
         Packet p = packet; p.source = uint16_t(source);
@@ -251,7 +315,7 @@ public:
         }
         capture_.pairing(unsigned(std::min(uint64_t(UINT32_MAX),beat * 2000 / std::max(1u,quarter_us))));
         CaptureContext context{*this,state_ == State::recording || state_ == State::finishing};
-        capture_.flush(clock.value,false,{&context,emit_capture});
+        if (!importing_ && !imported_playing()) capture_.flush(clock.value,false,{&context,emit_capture});
         for (auto &voice : voices_) if (voice.active && (state_ == State::stopped || !clock.running || clock.restart != restart_ || clock.value >= voice.end)) {
             if (voice.token) { sink.abandon_group(voice.output,voice.token); voice.token = 0; }
             if (!(available & (1u << voice.output))) voice.active = false;
@@ -268,8 +332,9 @@ public:
             if (restored) apply(sink);
         }
         if (!configured_ || reconfigure_) return;
-        if (!sounding() && state_ != State::armed && state_ != State::recording && state_ != State::finishing
+        if (!sounding() && !importing_ && !imported_ && state_ != State::armed && state_ != State::recording && state_ != State::finishing
             && (state_ == State::stopped || clock.value < next_)) {
+            if (file_bank_.capacity() || file_groups_.capacity()) retire_file_bank();
             candidate_.trim(1); candidate_groups_.trim(1); bank_.trim(1); bank_groups_.trim(1);
             snapshot_.trim(1); retired_.trim(1);
             const unsigned keys = mono_ ? (bank_groups_.size() + unsigned(!bank_.empty())) * voices_.size() : voices_.size();
@@ -304,7 +369,7 @@ public:
         unsigned handoff = 0;
         for (const auto &r : routed_) if (muted() && r.sounding) handoff |= 1u << r.output;
         unsigned rank = order_.next(size()); Packet attack, release; const Segment *segment = nullptr;
-        if (mono_) { segment = &bank_[rank]; attack = segment->on; release = segment->off; }
+        if (mono_) { segment = &playback_bank()[rank]; attack = segment->on; release = segment->off; }
         else {
             const auto &h = held_[rank]; attack = h.packet; selected_ = h.identity;
             release = {8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],0}};
@@ -387,12 +452,16 @@ private:
     uint64_t next_token_ = 0;
     std::array<uint8_t,50> pending_{};
     bool reconfigure_ = false, enable_pending_ = false, prepared_ = false;
+    bool importing_ = false, imported_ = false;
     ArpeggiatorSelection selection_;
     ArpeggiatorOrder order_;
     LoopCapture capture_;
+    LoopCapture file_capture_;
     CheckedList<Held> held_;
     CheckedList<Segment> bank_, candidate_;
     CheckedList<Group> snapshot_, bank_groups_, candidate_groups_;
+    CheckedList<Segment> file_bank_;
+    CheckedList<Group> file_groups_, file_snapshot_;
     CheckedList<Packet> retired_;
     CheckedList<Routed> routed_;
     CheckedList<Voice> voices_;
@@ -403,6 +472,7 @@ private:
         CheckedList<Voice> voices;
         ArpeggiatorOrder order;
     } prepared_resources_;
+    const CheckedList<Segment> &playback_bank() const { return imported_ ? file_bank_ : bank_; }
     Voice *output_voice(unsigned output) {
         for (auto &voice : voices_) if (voice.output == output) return &voice;
         return nullptr;
@@ -454,9 +524,49 @@ private:
     void abort() { candidate_.clear(); candidate_groups_.clear(); candidate_events_ = 0; finish_ = 0; state_ = State::stopped; error_ = Error::capacity; }
     void close_note(uint64_t at,uint8_t velocity,bool synthetic = false) {
         if (candidate_.empty() || candidate_.back().end) return;
-        auto &s = candidate_.back(); s.end = std::max(at,s.begin + 1);
+        auto &s = candidate_.back();
         if (synthetic && retired_.size() < capacity_ && !retired_.append(s.on)) { error_ = Error::capacity; }
-        s.off = {8,{uint8_t(0x80 | (s.on.bytes[0] & 15)),s.on.bytes[1],velocity}};
+        finish_segment(s,at,velocity);
+    }
+    static void finish_segment(Segment &segment,uint64_t time,uint8_t velocity) {
+        segment.end = std::max(time,segment.begin + 1);
+        segment.off = {8,{uint8_t(0x80 | (segment.on.bytes[0] & 15)),segment.on.bytes[1],velocity}};
+    }
+    static bool matches_expression(const Segment &segment,const Group &group) {
+        const auto &packet = group.packets[0];
+        return (segment.on.bytes[0] & 15) == (packet.bytes[0] & 15)
+            && (packet.cin != 10 || segment.on.bytes[1] == packet.bytes[1]);
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_import_expression)
+#endif
+    bool add_file_expression(Segment &segment,Group group,uint64_t time) {
+        if (candidate_events_ + group.count > capacity_) return false;
+        group.time = time;
+        auto *copy = file_groups_.append(group);
+        if (!copy) return false;
+        insert_expression(segment,copy); candidate_events_ += group.count;
+        return true;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_import_group)
+#endif
+    bool import_group(const Group &group) {
+        auto previous = std::find_if(file_snapshot_.begin(),file_snapshot_.end(),[&](const Group &s) { return s.key == group.key; });
+        if (previous != file_snapshot_.end()) *previous = group;
+        else if (file_snapshot_.size() >= capacity_ || !file_snapshot_.append(group)) return false;
+        for (auto &segment : file_bank_) if (!segment.end && group.time >= segment.begin && matches_expression(segment,group)
+            && !add_file_expression(segment,group,group.time - segment.begin)) return false;
+        return true;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_retire_file_bank)
+#endif
+    void retire_file_bank() {
+        for (unsigned i = 0; i < 16 && !file_bank_.empty(); ++i) file_bank_.pop_back();
+        if (file_bank_.empty())
+            for (unsigned i = 0; i < 16 && !file_groups_.empty(); ++i) file_groups_.pop_back();
+        file_bank_.trim(1); file_groups_.trim(1);
     }
     bool expression(unsigned source,const Packet *packets,unsigned count,uint64_t time,bool capturing) {
         if (!count || count > 6) return true;
@@ -466,6 +576,7 @@ private:
         group.key = (unsigned(packets[0].bytes[0]) << 24) | ((kind == 11 || kind == 10) ? address << 16 : 0);
         if (count > 2) group.key |= packets[0].bytes[2] * 128 + packets[1].bytes[2];
         std::copy(packets,packets + count,group.packets.begin());
+        if (importing_) return import_group(group);
         auto i = std::find_if(snapshot_.begin(),snapshot_.end(),[&](const Group &s) { return s.source == source && s.key == group.key; });
         if (i != snapshot_.end()) *i = group;
         else if (!snapshot_.append(group)) { error_ = Error::capacity; return false; }

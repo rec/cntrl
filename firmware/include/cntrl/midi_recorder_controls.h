@@ -45,6 +45,9 @@ public:
         }
     }
 
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(midi_recorder_caption)
+#endif
     const char *caption(unsigned slot, const Files &files) const {
         if (menu_ != Menu::closed) {
             if (!slot) return size() == 1 ? "Next / Select" : "Next";
@@ -61,8 +64,9 @@ public:
                 : (files.recorder.active() ? "Finish file" : "Record file");
         if (job_ == Job::play)
             return slot ? "Record file"
-                : (own_playing(files) ? "Stop file" : "Play file");
+                : (own_playing(files) ? "Stop file" : arp_file_ ? "Arpeggiate file" : "Play file");
         auto state = files.looper.state();
+        if (slot && files.arp_source() == Files::ArpSource::loop) return "Stop Mono Arp";
         if (slot) return state == Loop::State::empty || state == Loop::State::stopped ? "Play loop" : "Stop loop";
         if (state == Loop::State::recording) return "Finish take";
         if (state == Loop::State::overdubbing) return "Finish overdub";
@@ -84,20 +88,23 @@ public:
         if (window == 0) {
             const char *error = error_;
             const char *label = nullptr;
-            if (menu_ == Menu::commands) label = commands_[item_];
+            if (menu_ == Menu::commands) label = item_ == file_timing
+                ? (arp_file_ ? "Use original timing" : "Use Mono Arp") : commands_[item_];
             else if (menu_ == Menu::confirm) {
                 if (!item_) label = "Cancel";
                 else if (confirmation_ == 3) label = "Clear loop?";
                 else { std::snprintf(text, capacity, "Load %.50s?", candidate_); return; }
             } else if (menu_ == Menu::files) {
                 label = item_ == 0 ? "Done" : item_ == 1 ? "Latest" : candidate_;
+            } else if (files.arp_source() != Files::ArpSource::none) {
+                label = files.arp_preparing() ? "Preparing Mono Arp" : "Mono Arp";
             } else if (job_ == Job::loop) {
                 constexpr const char *states[] = {"Empty", "Waiting for beat", "Recording", "Closing",
                     "Playing", "Waiting for overdub", "Overdubbing", "Preparing", "Stopped",
                     "Waiting for loop", "Undo pending", "Loading"};
                 label = files.storage_busy() && files.looper.state() != Loop::State::loading
                     ? "Saving" : states[unsigned(files.looper.state())];
-                if (!error) error = loop_error(files.looper.error());
+                if (!error) error = files.arp_error() ? files.arp_error() : loop_error(files.looper.error());
             } else if (job_ == Job::record) {
                 label = files.recorder.active() ? "Recording" : "Ready";
                 if (files.recorder.failed()) error = "Recording failed";
@@ -106,6 +113,7 @@ public:
                     ? "Preparing" : "Playing") : "Ready";
                 if (files.player.owner() == Files::recorder_player_owner
                     && files.player.status() == midi::MidiFilePlayer::Status::failed) error = "Playback failed";
+                if (!error && arp_file_) error = files.arp_error();
             }
             if (menu_ != Menu::closed || error) std::snprintf(text, capacity, "%s", error ? error : label);
             else std::snprintf(text, capacity, "%s: %s", job_ == Job::loop ? "Loop" : job_ == Job::record ? "Record" : "Play", label);
@@ -136,6 +144,7 @@ private:
     char candidate_[96] = {}, selected_[96] = {};
     std::unique_ptr<files::Directory> directory_;
     bool selected_file_ = false;
+    bool arp_file_ = false;
     const char *error_ = nullptr;
 
     static constexpr auto gesture_settings(bool twice) {
@@ -151,13 +160,16 @@ private:
         return settings;
     }
     static const std::array<uint8_t, gesture_record_size> single_, held_;
+    static constexpr unsigned file_timing = 12, arp_loop = 13;
     static constexpr const char *commands_[] = {
         "Done", "Loop", "Record file", "Play file", "Select MIDI file", "Record / overdub",
-        "Play / stop loop", "Undo overdub", "Toggle direction", "Save loop", "Clear loop", "Load loop"
+        "Play / stop loop", "Undo overdub", "Toggle direction", "Save loop", "Clear loop", "Load loop",
+        "Use Mono Arp", "Arpeggiate loop"
     };
 
     static bool own_playing(const Files &files) {
-        return files.player.owner() == Files::recorder_player_owner && files.player.active();
+        return files.arp_source() == Files::ArpSource::file
+            || (files.player.owner() == Files::recorder_player_owner && files.player.active());
     }
     const char *selection() const {
         return selected_file_ ? selected_ : reinterpret_cast<const char *>(settings_ + 2);
@@ -168,6 +180,9 @@ private:
             "Loop memory", "Missed beat", "MIDI output lost", "Loop file failed", "MIDI input lost"};
         return messages[unsigned(error)];
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(midi_recorder_menu_advance)
+#endif
     void advance(Files &files) {
         if (menu_ == Menu::commands) item_ = (item_ + 1) % std::size(commands_);
         else if (menu_ == Menu::confirm) item_ ^= 1;
@@ -182,6 +197,9 @@ private:
             }
         }
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(midi_recorder_menu_select)
+#endif
     void select(Files &files, PatchOutputs &out) {
         const auto menu = menu_;
         menu_ = Menu::closed;
@@ -192,7 +210,14 @@ private:
             if (item_) loop_action(files, out, confirmation_, candidate_);
         } else if (item_ >= 1 && item_ <= 3) job_ = Job(item_ - 1);
         else if (item_ == 4) { menu_ = Menu::files; item_ = 0; }
-        else if (item_ >= 5) {
+        else if (item_ == file_timing) {
+            if (own_playing(files)) error_ = "Stop file first";
+            else { arp_file_ = !arp_file_; job_ = Job::play; }
+        } else if (item_ == arp_loop) {
+            job_ = Job::loop;
+            if (files.arp_source() == Files::ArpSource::loop) files.stop_arpeggio();
+            else if (!files.start_arpeggio(Files::ArpSource::loop,"")) error_ = files.arp_error();
+        } else if (item_ >= 5) {
             constexpr unsigned actions[] = {0, 1, 2, 7, 4, 3, 5};
             const unsigned action = actions[item_ - 5];
             if (action == 3 || action == 5) {
@@ -204,8 +229,12 @@ private:
             } else loop_action(files, out, action);
         }
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(midi_recorder_loop_action)
+#endif
     void loop_action(Files &files, PatchOutputs &out, unsigned action, const char *name = "") {
-        if (files.recorder.active() || (!files.looper.file_transport_busy() && (files.player.active() || files.player.cleaning()))) {
+        if (action == 1 && files.arp_source() == Files::ArpSource::loop) { files.stop_arpeggio(); return; }
+        if (files.arp_busy() || files.recorder.active() || (!files.looper.file_transport_busy() && (files.player.active() || files.player.cleaning()))) {
             error_ = "Busy"; return;
         }
         if (!out.looper_action(action, name)) {
@@ -213,19 +242,34 @@ private:
             if (!error_) error_ = action == 5 ? "Cannot load MIDI file" : "Loop command unavailable";
         }
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(midi_recorder_record)
+#endif
     bool record(Files &files, PatchOutputs &out) {
-        if (files.looper.file_transport_busy() || files.storage_busy() || files.player.active() || files.player.cleaning()) {
+        if (files.arp_busy() || files.looper.file_transport_busy() || files.storage_busy() || files.player.active() || files.player.cleaning()) {
             error_ = "Busy"; return false;
         }
         if (out.record_midi_scene({u16(settings_ + 122), u16(settings_ + 124)})) return true;
         error_ = "Recording failed"; return false;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(midi_recorder_play)
+#endif
     bool play(Files &files, PatchOutputs &out, bool latest) {
-        if (!latest && own_playing(files)) { files.player.cancel(); return true; }
-        if (files.looper.file_transport_busy() || files.storage_busy() || files.recorder.active()
+        if (!latest && own_playing(files)) {
+            if (files.arp_source() == Files::ArpSource::file) files.stop_arpeggio();
+            else files.player.cancel();
+            return true;
+        }
+        if (files.arp_busy() || files.looper.file_transport_busy() || files.storage_busy() || files.recorder.active()
             || files.player.active() || files.player.cleaning()) { error_ = "Busy"; return false; }
         midi::PlayMidiFilePatch settings;
         std::strcpy(settings.filename, latest ? "" : selection());
+        if (arp_file_) {
+            if (!files.start_arpeggio(Files::ArpSource::file,settings.filename)) { error_ = files.arp_error(); return false; }
+            if (latest) { selected_file_ = true; selected_[0] = 0; }
+            return true;
+        }
         const uint8_t *p = settings_ + 2;
         settings.outputs = u16(p + 96); settings.loops = u32(p + 98);
         settings.pre_delay = u32(p + 102); settings.post_delay = u32(p + 106);

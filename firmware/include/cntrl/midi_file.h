@@ -53,6 +53,7 @@ public:
     uint64_t elapsed_seconds() const { return elapsed_ / 1000000; }
     Status status() const { return status_; }
     bool active() const { return status_ == Status::indexing || status_ == Status::playing; }
+    bool indexing_only() const { return active() && index_only_; }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_file_cleaning)
 #endif
@@ -72,7 +73,7 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_file_clock_outputs)
 #endif
-    unsigned clock_outputs() const { return active() && !musical_ && has_clock_ ? settings_.outputs : 0; }
+    unsigned clock_outputs() const { return active() && !index_only_ && !musical_ && has_clock_ ? settings_.outputs : 0; }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_file_sysex_outputs)
 #endif
@@ -82,12 +83,12 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_file_start)
 #endif
-    bool start(const PlayMidiFilePatch &settings, unsigned owner = 0, bool musical = false) {
+    bool start(const PlayMidiFilePatch &settings, unsigned owner = 0, bool musical = false, bool index_only = false) {
         if (active() || cleaning() || !remember_delivery()) return false;
         auto existing = std::find_if(deliveries_.begin(), deliveries_.end(), [owner](const auto &entry) { return entry.owner == owner; });
         if (existing == deliveries_.end() && !deliveries_.append({owner, Bridge::Delivery::idle})) return false;
         owner_ = owner;
-        cancel(); settings_ = settings; has_clock_ = false; musical_ = musical;
+        cancel(); settings_ = settings; has_clock_ = false; musical_ = musical; index_only_ = index_only;
         uint8_t header[14];
         if (!source_->read(0, header, sizeof(header)) || std::memcmp(header, "MThd", 4)
             || big(header + 4, 4) < 6 || big(header + 8, 2) > 1 || !big(header + 10, 2)
@@ -134,11 +135,12 @@ public:
             trim_prepared_storage(4);
             return;
         }
-        if ((available & settings_.outputs) != settings_.outputs && (!musical_ || status_ != Status::indexing)) { fail(); return; }
+        if (!index_only_ && (available & settings_.outputs) != settings_.outputs && (!musical_ || status_ != Status::indexing)) { fail(); return; }
         if (status_ == Status::indexing) {
             for (unsigned work = 0; work < 32 && status_ == Status::indexing; ++work) index_one();
             return;
         }
+        if (index_only_) return;
         if (!clock_known_) { previous_ = now; clock_known_ = true; }
         elapsed_ += uint32_t(now - previous_); previous_ = now;
         if (elapsed_ < uint64_t(settings_.pre_delay) * 1000000) return;
@@ -229,7 +231,7 @@ private:
     bool post_waiting_ = false;
     uint32_t group_last_ = 0;
     bool seeking_group_ = false, has_clock_ = false;
-    bool clock_known_ = false, packet_pending_ = false, event_pending_ = false, musical_ = false;
+    bool clock_known_ = false, packet_pending_ = false, event_pending_ = false, musical_ = false, index_only_ = false;
     Packet packet_;
     Parser parser_;
     Event stream_;

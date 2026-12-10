@@ -68,7 +68,7 @@ public:
 #endif
     bool looper_action(unsigned action, const char *filename) {
         if (!looper_files_ || (looper_files_->storage_busy() && action != 1 && action != 3 && action != 7)) return false;
-        if (looper_files_->recorder.active()
+        if (looper_files_->arp_busy() || looper_files_->recorder.active()
             || (!looper_files_->looper.file_transport_busy()
                 && (looper_files_->player.active() || looper_files_->player.cleaning()))) return false;
         if ((action == 4 || action == 5) && !platform_.looper_storage_ready()) return false;

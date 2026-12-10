@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cntrl/filesystem.h>
 #include <cntrl/midi_looper.h>
+#include <cntrl/midi_arpeggiator.h>
 
 namespace cntrl::midi {
 class CachedMidiFile : public cntrl::midi::MidiFile {
@@ -96,6 +97,72 @@ public:
     // Outside the controller and banked-switch owner ranges. File playback
     // adds 0xe000 to the owner to identify its notes during cleanup.
     static constexpr unsigned recorder_player_owner = 0xfff;
+    enum class ArpSource { none, file, loop };
+    bool arp_busy() const {
+        return arp_source_ != ArpSource::none && (arp_->importing() || arp_->imported_playing() || arp_->cleaning());
+    }
+    ArpSource arp_source() const { return arp_busy() ? arp_source_ : ArpSource::none; }
+    bool arp_preparing() const { return arp_busy() && arp_->importing(); }
+    const char *arp_error() const { return arp_error_; }
+    void stop_arpeggio() {
+        if (arp_source_ == ArpSource::none) return;
+        if (arp_->importing() && arp_source_ == ArpSource::file) player.cancel();
+        if (arp_->importing() || arp_->imported_playing()) arp_->stop();
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(files_start_arpeggio)
+#endif
+    bool start_arpeggio(ArpSource source, const char *filename) {
+        arp_error_ = nullptr;
+        if (!arp_ || !arp_->configured() || !arp_->mono()) { arp_error_ = "Configure Mono Arp"; return false; }
+        if (arp_busy() || looper.file_transport_busy() || storage_busy() || recorder.active()
+            || player.active() || player.cleaning()) { arp_error_ = "Busy"; return false; }
+        if (source == ArpSource::loop && !looper.stopped_take()) { arp_error_ = "No stopped loop"; return false; }
+        arp_source_ = ArpSource::none;
+        if (!arp_->begin_import()) { arp_error_ = "Mono Arp unavailable"; return false; }
+        if (source == ArpSource::file) {
+            PlayMidiFilePatch settings;
+            std::strcpy(settings.filename, filename);
+            if (!play(recorder_player_owner,settings,true)) {
+                arp_->stop(); arp_error_ = "Cannot open MIDI file"; return false;
+            }
+        }
+        arp_position_ = 0; arp_source_ = source; return true;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(files_service_arpeggio)
+#endif
+    bool service_arpeggio(MidiArpeggiator &arp, BeatPosition clock, uint32_t now, Sink &sink) {
+        arp_ = &arp;
+        if (arp_source_ == ArpSource::none) return false;
+        if (!arp.importing()) {
+            if (arp_source_ == ArpSource::file && player.indexing_only()) player.cancel();
+            if (!arp_busy()) arp_source_ = ArpSource::none;
+            return false;
+        }
+        const bool file = arp_source_ == ArpSource::file;
+        if (file && player.status() == MidiFilePlayer::Status::indexing) {
+            player.poll(now,0,sink); return true;
+        }
+        const auto *loop = file ? nullptr : looper.stopped_take();
+        bool valid = file ? player.status() == MidiFilePlayer::Status::playing : loop != nullptr;
+        const unsigned count = file ? player.event_count() : loop ? loop->count() : 0;
+        for (unsigned work = 0; valid && arp_position_ < count && work < 32; ++work, ++arp_position_) {
+            MidiFilePlayer::Event event;
+            valid = file ? MidiFilePlayer::read_event(index_,arp_position_,event) : loop->event(arp_position_,event);
+            if (valid && event.status < 0xf0) {
+                const uint64_t time = file ? event.time : multiply_divide(event.time,500000,CompactLoop::beat);
+                valid = arp.import_event(time,{uint8_t(event.status >> 4),{event.status,event.first,event.second}});
+            }
+        }
+        if (valid && arp_position_ < count) return true;
+        const uint64_t duration = file ? player.duration() : loop ? multiply_divide(loop->length,500000,CompactLoop::beat) : 0;
+        if (file) player.cancel();
+        if (!valid || !arp.finish_import(duration,clock)) {
+            arp.stop(); arp_source_ = ArpSource::none; arp_error_ = "Cannot prepare Mono Arp";
+        }
+        return true;
+    }
     bool storage_busy() const { return saving_ || loading_; }
     const char *latest() const { return latest_; }
     const char *recording_name() const { return recording_name_; }
@@ -122,6 +189,7 @@ public:
     CNTRL_FLASH_ROUTINE(files_stop_setup)
 #endif
     bool stop_setup(uint32_t now) {
+        stop_arpeggio(); arp_source_ = ArpSource::none; arp_error_ = nullptr;
         player.cancel();
         if (saving_) { loop_storage_poll(); return false; }
         const bool loop_recording = looper.file_transport_busy();
@@ -208,9 +276,9 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(files_play)
 #endif
-    bool play(unsigned invocation, const cntrl::midi::PlayMidiFilePatch &settings) {
+    bool play(unsigned invocation, const cntrl::midi::PlayMidiFilePatch &settings, bool index_only = false) {
         if ((invocation == recorder_player_owner ? looper.file_transport_busy() || recorder.active() : looper.owned())
-            || storage_busy() || player.active() || player.cleaning()) return false;
+            || storage_busy() || arp_busy() || player.active() || player.cleaning()) return false;
         const char *filename = settings.filename[0] ? settings.filename : latest_;
         if (!filename[0] || (recorder.active() && !std::strcmp(filename, recording_name_))) return false;
         char path[128]; std::snprintf(path, sizeof(path), "%s/%s", directory_, filename);
@@ -218,7 +286,7 @@ public:
         source_.open(path, files::Mode::read);
         index_.open(index_path_, files::Mode::truncate);
         if (!source_.opened() || !index_.opened()) return false;
-        if (!player.bind(source_,index_) || !player.start(settings, invocation)) return false;
+        if (!player.bind(source_,index_) || !player.start(settings,invocation,false,index_only)) return false;
         std::strcpy(playing_name_, filename);
         return true;
     }
@@ -227,7 +295,7 @@ public:
 #endif
     bool record(const cntrl::midi::RecordMidiFilePatch &settings, uint64_t start_count, bool start_counter_ready, uint32_t now, bool combined = false) {
         if ((combined ? looper.file_transport_busy() || player.active() || player.cleaning() : looper.owned())
-            || storage_busy()) return false;
+            || storage_busy() || arp_busy()) return false;
         if (recorder.active()) {
             bool ok = recorder.finish(now); recording_.close();
             if (ok) std::strcpy(latest_, recording_name_);
@@ -336,6 +404,10 @@ private:
     files::FileSystem &filesystem_;
     files::Directory &entries_;
     std::vector<cntrl::midi::Parser> parsers_;
+    MidiArpeggiator *arp_ = nullptr;
+    ArpSource arp_source_ = ArpSource::none;
+    unsigned arp_position_ = 0;
+    const char *arp_error_ = nullptr;
     char latest_[96] = {}, recording_name_[96] = {};
     uint32_t count_ = 0;
     const char *directory_;
