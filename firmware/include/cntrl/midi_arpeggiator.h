@@ -25,11 +25,15 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(arp_begin_import)
 #endif
-    bool begin_import() {
+    bool begin_import(PlaybackTransform source_transform = {}) {
         if (!configured_ || !mono_ || reconfigure_ || state_ != State::stopped || cleaning() || importing_) return false;
         const unsigned outputs = voices_.size();
+        imported_transform_ = {
+            int16_t(transform_.transpose + source_transform.transpose),
+            source_transform.output_channel ? source_transform.output_channel : transform_.output_channel,
+        };
         if (!order_.reserve(capacity_ / 2)
-            || !sink_->reserve_playback_state(capacity_ * outputs,outputs_,channels_,1)
+            || !sink_->reserve_playback_state(capacity_ * outputs,outputs_,imported_transform_.channels(channels_),1)
             || !sink_->reserve_arpeggiator_ownership(outputs)) return false;
         file_bank_.clear(); file_groups_.clear(); file_snapshot_.clear();
         file_capture_.reset(2000); candidate_events_ = 0;
@@ -83,16 +87,17 @@ public:
     CNTRL_FLASH_ROUTINE(arp_configure)
 #endif
     void configure(const uint8_t *p) {
+        const unsigned length = p && p[4] == 2 ? pending_.size() : 50;
         if (prepared_ && enable_pending_ == (p != nullptr)
-            && (!p || std::equal(p,p + pending_.size(),pending_.begin()))) return;
+            && (!p || std::equal(p,p + length,pending_.begin()))) return;
         prepared_ = false; reconfigure_ = true; enable_pending_ = p != nullptr;
-        if (p) std::copy(p,p + pending_.size(),pending_.begin());
+        if (p) std::copy(p,p + length,pending_.begin());
     }
     bool prepare_configuration(const uint8_t *p, Sink &sink) {
         const auto previous = pending_;
         const bool enabled = enable_pending_;
         enable_pending_ = p != nullptr;
-        if (p) std::copy(p,p + pending_.size(),pending_.begin());
+        if (p) std::copy(p,p + (p[4] == 2 ? pending_.size() : 50),pending_.begin());
         if (!stage_configuration(sink)) {
             pending_ = previous; enable_pending_ = enabled;
             error_ = Error::capacity; return false;
@@ -139,7 +144,7 @@ public:
             || !snapshot_.reserve(snapshot_.size() + capacity_)
             || !capture_.reserve(sink_->capture_contexts(inputs_,channels_))
             || !order_.reserve(capacity_ / 2)
-            || !sink_->reserve_playback_state(capacity_ * outputs,outputs_,channels_,1)
+            || !sink_->reserve_playback_state(capacity_ * outputs,outputs_,transform_.channels(channels_),1)
             || !sink_->reserve_arpeggiator_ownership(outputs)) {
             candidate_.trim(candidate_.capacity() - segments); candidate_groups_.trim(candidate_groups_.capacity() - groups);
             retired_.trim(retired_.capacity() - retired); snapshot_.trim(snapshot_.capacity() - snapshots);
@@ -374,6 +379,8 @@ public:
             const auto &h = held_[rank]; attack = h.packet; selected_ = h.identity;
             release = {8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],0}};
         }
+        const auto &transform = imported_ ? imported_transform_ : transform_;
+        if (!transform.apply(attack) || !transform.apply(release)) return;
         attack.source = release.source = 65535;
         for (unsigned output = 0; output < 16; ++output) if ((outputs_ & available & ~busy & ~handoff) & (1u << output)) {
             auto *prepared = output_voice(output);
@@ -404,12 +411,15 @@ public:
                 uint64_t due = voice.begin + multiply_divide(group.time,gate_,duration);
                 if (clock.value < due || clock.value >= voice.end) break;
                 Packet packet = group.packets[voice.packet]; packet.source = 65535;
+                const auto &transform = imported_ ? imported_transform_ : transform_;
+                if (!transform.apply(packet)) { voice.group = group.next; voice.packet = 0; continue; }
                 bool accepted;
                 if (group.count > 1) {
                     uint8_t bytes[18] = {};
                     for (unsigned i = 0; i < group.count; ++i) std::copy(group.packets[i].bytes,group.packets[i].bytes + 3,bytes + i * 3);
                     Parameter parameter;
                     if (!parameter.decode_messages(bytes,group.count * 3)) { voice.group = voice.group->next; voice.packet = 0; continue; }
+                    parameter.channel = packet.bytes[0] & 15;
                     // Keep this transaction distinct from loop and reset tokens.
                     if (!voice.token) voice.token = (uint64_t(3) << 62) | ++next_token_;
                     accepted = sink.submit_group(voice.output,packet,parameter,voice.token,voice.packet == 0,voice.packet + 1 == group.count,1);
@@ -450,7 +460,8 @@ private:
     uint64_t step_ = beat / 4, gate_ = beat / 5, next_ = 0, begin_ = 0, finish_ = 0;
     uint32_t restart_ = 0;
     uint64_t next_token_ = 0;
-    std::array<uint8_t,50> pending_{};
+    std::array<uint8_t,52> pending_{};
+    PlaybackTransform transform_, imported_transform_;
     bool reconfigure_ = false, enable_pending_ = false, prepared_ = false;
     bool importing_ = false, imported_ = false;
     ArpeggiatorSelection selection_;
@@ -609,6 +620,7 @@ private:
         if (mono_) { sink.reserve_arpeggiator_ownership(0); sink.reserve_playback_state(0,0,0,1); }
         selection_ = {p[6],p[7],u16(p + 16),u32(p + 34),u32(p + 38),u32(p + 42),u32(p + 46)};
         channels_ = u16(p + 8); inputs_ = u16(p + 10); outputs_ = u16(p + 12); capacity_ = u16(p + 14);
+        transform_ = p[4] == 2 ? PlaybackTransform{int8_t(p[50]),p[51]} : PlaybackTransform{};
         routed_limit_ = routed_.capacity();
         step_ = uint64_t(u32(p + 18)) | uint64_t(u32(p + 22)) << 32;
         gate_ = uint64_t(u32(p + 26)) | uint64_t(u32(p + 30)) << 32;
@@ -633,7 +645,8 @@ private:
             Voice voice; voice.output = output;
             if (!staged.voices.append(voice)) return false;
         }
-        if (!p[5] && (!sink.reserve_playback_state(selected,outputs,u16(p + 8),1)
+        const auto transform = p[4] == 2 ? PlaybackTransform{int8_t(p[50]),p[51]} : PlaybackTransform{};
+        if (!p[5] && (!sink.reserve_playback_state(selected,outputs,transform.channels(u16(p + 8)),1)
             || !sink.reserve_arpeggiator_ownership(selected))) return false;
         prepared_resources_ = std::move(staged); return true;
     }

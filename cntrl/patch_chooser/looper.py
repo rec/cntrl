@@ -11,7 +11,31 @@ def pack(show: models.Setup, target: models.Target) -> bytes:
     if settings is None:
         return b''
     channels, inputs, outputs = routing(settings, show, target)
-    return CONFIG.pack(b'CLOP', 1, channels, inputs, outputs, settings.events)
+    playback = pack_playback(settings)
+    return (
+        CONFIG.pack(
+            b'CLOP', 2 if playback else 1, channels, inputs, outputs, settings.events
+        )
+        + playback
+    )
+
+
+def pack_playback(settings: models.LooperSettings) -> bytes:
+    if settings.transpose or settings.output_channel:
+        return PLAYBACK.pack(settings.transpose, settings.output_channel or 0)
+    return b''
+
+
+def unpack_playback(data: bytes, offset: int) -> dict[str, int]:
+    if offset + PLAYBACK.size > len(data):
+        raise DocumentFormatError('truncated MIDI playback settings')
+    transpose, channel = PLAYBACK.unpack_from(data, offset)
+    if transpose == -128 or channel > 16:
+        raise DocumentFormatError('invalid MIDI playback settings')
+    result = {'transpose': transpose}
+    if channel:
+        result['output_channel'] = channel
+    return result
 
 
 def available_inputs(show: models.Setup, target: models.Target) -> dict[str, int]:
@@ -62,25 +86,34 @@ def section_end(data: bytes, offset: int) -> int:
         raise DocumentFormatError('truncated MIDI looper configuration')
     _, version, channels, inputs, outputs, events = CONFIG.unpack_from(data, offset)
     if (
-        version != 1
+        version not in (1, 2)
         or not channels
         or not inputs
         or not outputs
         or not 1 <= events <= 65535
     ):
         raise DocumentFormatError('invalid MIDI looper configuration')
-    return offset + CONFIG.size
+    end = offset + CONFIG.size
+    if version == 2:
+        unpack_playback(data, end)
+        end += PLAYBACK.size
+    return end
 
 
 def unpack(data: bytes, offset: int, names: dict[int, str]) -> dict[str, object] | None:
     if section_end(data, offset) == offset:
         return None
-    _, _, channels, inputs, outputs, events = CONFIG.unpack_from(data, offset)
+    _, version, channels, inputs, outputs, events = CONFIG.unpack_from(data, offset)
     return dict(
         inputs=[n for i, n in names.items() if inputs & (1 << i)],
         outputs=[n for i, n in names.items() if outputs & (1 << i)],
         channels=[i + 1 for i in range(16) if channels & (1 << i)],
         events=events,
+        **(
+            unpack_playback(data, offset + CONFIG.size)
+            if version == 2
+            else {'transpose': 0}
+        ),
     )
 
 
@@ -100,3 +133,4 @@ def estimate_arm_ram(data: bytes, *, capture_contexts: int | None = None) -> int
 
 
 CONFIG = struct.Struct('<4s5H')
+PLAYBACK = struct.Struct('<bB')

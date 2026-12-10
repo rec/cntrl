@@ -265,16 +265,18 @@ private:
             || files.player.active() || files.player.cleaning()) { error_ = "Busy"; return false; }
         midi::PlayMidiFilePatch settings;
         std::strcpy(settings.filename, latest ? "" : selection());
+        const uint8_t *p = settings_ + 2;
+        settings.playback_flags(p[118]); settings.transpose = int8_t(p[119]);
         if (arp_file_) {
-            if (!files.start_arpeggio(Files::ArpSource::file,settings.filename)) { error_ = files.arp_error(); return false; }
+            if (!files.start_arpeggio(Files::ArpSource::file,settings.filename,{settings.transpose,settings.output_channel})) {
+                error_ = files.arp_error(); return false;
+            }
             if (latest) { selected_file_ = true; selected_[0] = 0; }
             return true;
         }
-        const uint8_t *p = settings_ + 2;
         settings.outputs = u16(p + 96); settings.loops = u32(p + 98);
         settings.pre_delay = u32(p + 102); settings.post_delay = u32(p + 106);
         std::memcpy(&settings.speed, p + 110, 8);
-        settings.reverse = p[118]; settings.transpose = int8_t(p[119]);
         if (out.play_midi_file(Files::recorder_player_owner, settings)) {
             if (latest) { selected_file_ = true; selected_[0] = 0; }
             return true;

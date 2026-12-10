@@ -247,10 +247,10 @@ private:
 
 class CompactLoopPlayback {
 public:
-    bool bind(CompactLoop &loop, bool reverse) {
+    bool bind(CompactLoop &loop, bool reverse, PlaybackTransform transform = {}) {
         if (reverse && !loop.prepare_reverse()) return false;
         if (!reverse) loop.release_reverse();
-        loop_ = &loop; reverse_ = reverse; rewind(); return true;
+        loop_ = &loop; reverse_ = reverse; transform_ = transform; rewind(); return true;
     }
     void rewind() { std::fill(std::begin(positions_),std::end(positions_),0); }
     void release(Sink &sink, unsigned outputs = 0xffff) {
@@ -264,6 +264,8 @@ public:
         if (!loop_) return true;
         for (unsigned row = positions_[output]; row < loop_->count(); ++row) {
             MidiFilePlayer::Event event; if (!at(row,event)) return false;
+            Packet packet{uint8_t(event.status >> 4),{event.status,event.first,event.second}};
+            if (!transform_.apply(packet)) continue;
             unsigned kind = event.status >> 4;
             if (event.time < loop_->length && kind != 8 && !(kind == 9 && !event.second)
                 && !(kind == 11 && event.first >= 64 && event.first <= 69 && event.second < 64)) return false;
@@ -281,13 +283,14 @@ public:
                 MidiFilePlayer::Event event;
                 if (!at(row,event) || event.time > time) { blocked |= 1u << output; continue; }
                 Packet packet{uint8_t(event.status >> 4),{event.status,event.first,event.second}};
+                if (!transform_.apply(packet)) { ++row; progress = true; continue; }
                 bool accepted = false;
                 if (!event.previous) accepted = sink.submit_loop(output,packet);
                 else {
                     unsigned first = event.previous - 1, end = event.next - 1;
                     MidiFilePlayer::Event a, b;
                     if (!at(first,a) || !at(first + 1,b)) return;
-                    Parameter parameter; parameter.channel = a.status & 15;
+                    Parameter parameter; parameter.channel = packet.bytes[0] & 15;
                     parameter.kind = end - first == 2 ? Parameter::cc14 : a.first == 99 ? (end - first == 5 ? Parameter::nrpn7 : Parameter::nrpn14) : Parameter::rpn14;
                     parameter.address = uint16_t(end - first == 2 ? a.first : a.second * 128 + b.second);
                     auto &token = tokens_[output];
@@ -303,6 +306,7 @@ public:
 private:
     CompactLoop *loop_ = nullptr;
     bool reverse_ = false;
+    PlaybackTransform transform_;
     unsigned positions_[16] = {};
     uint64_t tokens_[16] = {}, serial_ = 0;
     bool at(unsigned row, MidiFilePlayer::Event &event) const { return reverse_ ? loop_->reversed(row,event) : loop_->event(row,event); }

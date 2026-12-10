@@ -65,10 +65,11 @@ void test_reverse_preserves_velocity_and_transposes() {
     auto source = smf({{0,0x90,60,103, 0x83,0x60,0x90,60,0, 0,0xff,0x2f,0}});
     File index; Sink sink; cntrl::midi::MidiFilePlayer player(source,index);
     cntrl::midi::PlayMidiFilePatch settings; settings.reverse = true; settings.transpose = 12;
+    settings.output_channel = 5;
     prepare(player,sink,settings); pump(player,sink,0);
-    assert((sink.sent[0] == Bytes{0x90,72,103}));
+    assert((sink.sent[0] == Bytes{0x94,72,103}));
     pump(player,sink,500000);
-    assert((sink.sent[0] == Bytes{0x90,72,103,0x80,72,0}));
+    assert((sink.sent[0] == Bytes{0x94,72,103,0x84,72,0}));
 }
 void test_fractional_speed_keeps_microsecond_precision_after_an_hour() {
     cntrl::memory_budget = 65536;

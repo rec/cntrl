@@ -98,10 +98,13 @@ void a_file_arpeggiates_overlapping_notes_on_the_shared_grid() {
     MidiFiles files(storage,source,index,recording,directory,1,"/midi","/index");
     Sink sink; MidiArpeggiator arp;
     constexpr uint64_t step = arp_step;
-    const auto settings = mono_arp_settings();
+    std::array<uint8_t,52> settings{};
+    const auto base = mono_arp_settings();
+    std::copy(base.begin(),base.end(),settings.begin());
+    settings[4] = 2; settings[50] = uint8_t(-12); settings[51] = 5;
     arp.configure(settings.data()); arp.poll({0,1,true},1,0,sink);
     files.service_arpeggio(arp,{0,1,true},0,sink);
-    assert(files.start_arpeggio(MidiFiles::ArpSource::file,"chord.mid"));
+    assert(files.start_arpeggio(MidiFiles::ArpSource::file,"chord.mid",{2,7}));
     for (unsigned i = 0; i < 10 && files.arp_preparing(); ++i)
         assert(files.service_arpeggio(arp,{0,1,true},0,sink));
     assert(arp.imported_playing() && arp.size() == 2 && sink.bytes.empty());
@@ -109,7 +112,7 @@ void a_file_arpeggiates_overlapping_notes_on_the_shared_grid() {
     arp.poll({step + step / 4,1,true},1,0,sink);
     arp.poll({step + step / 2,1,true},1,0,sink);
     arp.poll({2 * step,1,true},1,0,sink);
-    assert((sink.bytes == Bytes{0xe0,0,64,0x90,64,99,0xe0,0,96,0x80,64,23,0xe0,0,64,0x90,60,90}));
+    assert((sink.bytes == Bytes{0xe6,0,64,0x96,54,99,0xe6,0,96,0x86,54,23,0xe6,0,64,0x96,50,90}));
     files.stop_arpeggio(); arp.poll({2 * step,1,true},1,0,sink);
     assert(!files.arp_busy() && sink.bytes.back() == 17);
     assert(storage.files["/midi/chord.mid"] == original);

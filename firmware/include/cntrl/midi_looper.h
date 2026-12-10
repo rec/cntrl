@@ -11,6 +11,11 @@ namespace cntrl::midi {
 struct LooperSettings {
     uint16_t inputs = 0xffff, channels = 0xffff, outputs = 1;
     unsigned events = 512; // User-configurable arm admission limit, not idle storage.
+    PlaybackTransform transform{};
+    static LooperSettings from_record(const uint8_t *p) {
+        return {u16(p + 8),u16(p + 6),u16(p + 10),u16(p + 12),
+            p[4] == 2 ? PlaybackTransform{int8_t(p[14]),p[15]} : PlaybackTransform{}};
+    }
 };
 
 class MidiLooper {
@@ -545,7 +550,7 @@ private:
 #endif
     bool play_generation(unsigned generation) {
         playback_.release(*sink_); auto &g = generations_[generation]; g.data.length = g.length;
-        return playback_.bind(g.data,backward_);
+        return playback_.bind(g.data,backward_,settings_.transform);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(looper_prepare_output)
@@ -559,11 +564,12 @@ private:
         for (unsigned i = 0; i < data.count(); ++i) {
             MidiFilePlayer::Event event; if (!data.event(i,event)) return false;
             Packet packet{uint8_t(event.status >> 4),{event.status,event.first,event.second}};
+            if (!settings_.transform.apply(packet)) continue;
             Parameter parameter; const Parameter *logical = nullptr;
             if (event.previous && i + 1 == event.previous) {
                 MidiFilePlayer::Event second; if (!data.event(i + 1,second)) return false;
                 unsigned count = event.next - event.previous;
-                parameter.channel = event.status & 15;
+                parameter.channel = packet.bytes[0] & 15;
                 parameter.kind = count == 2 ? Parameter::cc14 : event.first == 99 ? (count == 5 ? Parameter::nrpn7 : Parameter::nrpn14) : Parameter::rpn14;
                 parameter.address = uint16_t(count == 2 ? event.first : event.second * 128 + second.second);
                 logical = &parameter;
@@ -574,7 +580,7 @@ private:
             bool note = kind == 8 || kind == 9;
             bool hold = kind == 11 && event.first >= 64 && event.first <= 69;
             if (!note && !hold) continue;
-            unsigned id = (event.status & 15) * 256 + event.first + unsigned(hold) * 128, j = 0;
+            unsigned id = (packet.bytes[0] & 15) * 256 + packet.bytes[1] + unsigned(hold) * 128, j = 0;
             while (j < keys.size() && keys[j].id != id) ++j;
             bool on = note ? kind == 9 && event.second : event.second >= 64;
             if (on) {

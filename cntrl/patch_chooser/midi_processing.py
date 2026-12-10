@@ -186,6 +186,7 @@ class File(BaseModel, frozen=True):
     speed: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1
     reverse: bool = False
     transpose: Annotated[int, Field(strict=True, ge=-127, le=127)] = 0
+    output_channel: Annotated[int, Field(strict=True, ge=1, le=16)] | None = None
 
     @field_validator('filename')
     @classmethod
@@ -717,7 +718,7 @@ def _pack_generator(value: dict[str, object]) -> bytes:
             round(file.pre_delay * 1_000_000),
             round(file.post_delay * 1_000_000),
             file.speed,
-            int(file.reverse),
+            int(file.reverse) | (file.output_channel or 0) << 1,
             file.transpose,
         )
     return STEP.pack(STEPS.index(name), 0, len(payload)) + payload

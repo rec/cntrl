@@ -101,6 +101,7 @@ post_delay = 0
 speed = 1.0
 reverse = false
 transpose = 0
+output_channel = 5
 
 [patches.record]
 operation = 'record-midi-file'
@@ -113,6 +114,14 @@ recording. It is a basename within the fixed directory. `outputs` defaults to
 `['din']` and accepts the target's enabled MIDI output names. All selected
 outputs receive the same events. One file can play at a time.
 An empty filename is a runtime selection and does not cause a host file upload.
+
+`transpose` shifts notes by semitones from -127 to 127 and defaults to 0.
+Notes shifted outside the MIDI range are skipped. `output_channel` sends
+channel messages to one MIDI channel from 1 to 16. Omit it to preserve the
+source channels. Both fields also apply to the Recorder's file playback and
+to MIDI file sources in MIDI streams. When the Recorder arpeggiates a file,
+its transpose adds to the arpeggiator's transpose, and a specified file output
+channel takes precedence over the arpeggiator's output channel.
 
 `loops` defaults to 1; 0 repeats indefinitely. `pre_delay` and `post_delay` are
 nonnegative integer seconds, applied before and after each pass. Unit strings

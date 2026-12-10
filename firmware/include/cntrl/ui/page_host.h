@@ -47,7 +47,7 @@ public:
         if (looper_files_->looper.configured()) return true;
         const auto *p = document.looper_settings();
         return p && looper_files_->looper.configure(
-            {u16(p + 8), u16(p + 6), u16(p + 10), u16(p + 12)}, *looper_sink_);
+            midi::LooperSettings::from_record(p), *looper_sink_);
     }
     void arpeggiator(midi::MidiArpeggiator &engine) { pages_.arpeggiator = &engine; }
     void memon_scores(files::FileSystem &filesystem) { memon_score_.attach(filesystem); }
@@ -252,7 +252,7 @@ public:
             looper_sink_->configure_loop_controls(document.valid() ? document.loop_stop_settings() : nullptr, document.valid() && document.loop_stop_reset_controls());
             if (looper_files_->looper.clear()) {
                 if (const auto *p = document.valid() ? document.looper_settings() : nullptr) {
-                    midi::LooperSettings settings{u16(p + 8),u16(p + 6),u16(p + 10),u16(p + 12)};
+                    auto settings = midi::LooperSettings::from_record(p);
                     if (!looper_files_->looper.configure(settings,*looper_sink_)) error(i18n::text(i18n::Message::looper_memory_unavailable));
                 } else looper_files_->looper.disable();
             }

@@ -21,6 +21,8 @@ struct PlayMidiFilePatch {
     double speed = 1; // Binary64 storage only; scheduling uses its integer representation.
     bool reverse = false;
     int8_t transpose = 0;
+    uint8_t output_channel = 0;
+    void playback_flags(uint8_t flags) { reverse = flags & 1; output_channel = flags >> 1; }
 };
 struct RecordMidiFilePatch { uint16_t channels = 0xffff, inputs = 0xffff; };
 
@@ -93,7 +95,8 @@ public:
         if (!source_->read(0, header, sizeof(header)) || std::memcmp(header, "MThd", 4)
             || big(header + 4, 4) < 6 || big(header + 8, 2) > 1 || !big(header + 10, 2)
             || (big(header + 8, 2) == 0 && big(header + 10, 2) != 1)
-            || !settings.outputs || !positive_finite_binary64(binary64_bits(settings.speed))) return fail();
+            || !settings.outputs || settings.output_channel > 16 || settings.transpose == -128
+            || !positive_finite_binary64(binary64_bits(settings.speed))) return fail();
         division_ = big(header + 12, 2);
         if (!division_) return fail();
         if (musical_ && (division_ & 0x8000)) return fail();
@@ -177,14 +180,9 @@ public:
                 : event.status == 0xf1 || event.status == 0xf3 ? 2 : event.status == 0xf2 ? 3 : event.status == 0xf6 ? 5 : 15;
             packet_ = {cin, {event.status, event.first, event.second}};
             unsigned kind = event.status >> 4;
-            if (kind == 8 || kind == 9 || kind == 10) {
-                int note = int(event.first) + settings_.transpose;
-                if (note < 0 || note > 127) return;
-                packet_.bytes[1] = uint8_t(note);
-                if (settings_.reverse && (kind == 8 || kind == 9)) {
-                    if (!reverse_note(packet_, event.reverse_value)) return;
-                }
-            }
+            if (settings_.reverse && (kind == 8 || kind == 9)
+                && !reverse_note(packet_,event.reverse_value)) return;
+            if (!PlaybackTransform{settings_.transpose,settings_.output_channel}.apply(packet_)) return;
             if (settings_.reverse && kind == 11 && event.first >= 64 && event.first <= 69)
                 packet_.bytes[2] = event.reverse_value;
             pending_outputs_ = settings_.outputs; packet_pending_ = true;

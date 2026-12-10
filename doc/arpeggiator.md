@@ -19,6 +19,8 @@ selection = {kind = 'alternating', repeat_begin = false, repeat_end = true}
 rhythm = {kind = 'grid', step = '1/4 beat'}
 gate = '4/5'
 seed = 42
+transpose = -12
+output_channel = 5
 ```
 
 Use MIDI endpoint names declared by the target. Inputs default to all enabled
@@ -28,6 +30,12 @@ table is omitted. The compiler accounts for bounded capture and routing storage
 in the setup's RAM2 budget. `events` defaults to 128 and can range from 1 to
 4096 subject to the target's memory allowance. Configuration survives editable
 export and setup bundling. Performance banks reset on setup changes.
+
+`transpose` shifts generated notes by semitones and defaults to 0. Notes
+outside the MIDI pitch range after transposition are skipped. Set
+`output_channel` to a channel from 1 to 16 to send generated notes and their
+expression to that channel. Omit it to preserve the source channels. The
+`channels` list still selects which source channels contribute notes.
 
 ## Poly controls
 

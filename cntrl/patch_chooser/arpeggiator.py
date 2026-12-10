@@ -42,23 +42,27 @@ def pack(show: models.Setup, target: models.Target) -> bytes:
     denominator = lcm(up.denominator, down.denominator)
     if denominator > 4294967295:
         raise ValueError('walk probability denominator exceeds 32 bits')
-    return CONFIG.pack(
-        b'CARP',
-        1,
-        settings.mode == 'mono',
-        KINDS.index(kind),
-        flags,
-        channels,
-        inputs,
-        outputs,
-        settings.events,
-        modulus,
-        max(1, round(step * (1 << 32))),
-        max(1, round(gate * (1 << 32))),
-        int(up * denominator),
-        int(down * denominator),
-        denominator,
-        settings.seed,
+    playback = looper.pack_playback(settings)
+    return (
+        CONFIG.pack(
+            b'CARP',
+            2 if playback else 1,
+            settings.mode == 'mono',
+            KINDS.index(kind),
+            flags,
+            channels,
+            inputs,
+            outputs,
+            settings.events,
+            modulus,
+            max(1, round(step * (1 << 32))),
+            max(1, round(gate * (1 << 32))),
+            int(up * denominator),
+            int(down * denominator),
+            denominator,
+            settings.seed,
+        )
+        + playback
     )
 
 
@@ -86,7 +90,7 @@ def section_end(data: bytes, offset: int) -> int:
         seed,
     ) = CONFIG.unpack_from(data, offset)
     if (
-        version != 1
+        version not in (1, 2)
         or mode > 1
         or kind >= len(KINDS)
         or flags > 15
@@ -101,7 +105,11 @@ def section_end(data: bytes, offset: int) -> int:
         or not seed
     ):
         raise DocumentFormatError('invalid arpeggiator configuration')
-    return offset + CONFIG.size
+    end = offset + CONFIG.size
+    if version == 2:
+        looper.unpack_playback(data, end)
+        end += looper.PLAYBACK.size
+    return end
 
 
 def unpack(data: bytes, offset: int, names: dict[int, str]) -> dict[str, object] | None:
@@ -109,7 +117,7 @@ def unpack(data: bytes, offset: int, names: dict[int, str]) -> dict[str, object]
         return None
     (
         _,
-        _,
+        version,
         mode,
         kind,
         flags,
@@ -148,13 +156,18 @@ def unpack(data: bytes, offset: int, names: dict[int, str]) -> dict[str, object]
         rhythm={'kind': 'grid', 'step': f'{Fraction(step, 1 << 32)} beat'},
         gate=str(Fraction(gate, step)),
         seed=seed,
+        **(
+            looper.unpack_playback(data, offset + CONFIG.size)
+            if version == 2
+            else {'transpose': 0}
+        ),
     )
 
 
 def estimate_ram(data: bytes) -> int:
     if not data:
         return 0
-    _, _, mono, _, _, channels, _, outputs, events, *_ = CONFIG.unpack(data)
+    _, _, mono, _, _, channels, _, outputs, events, *_ = CONFIG.unpack_from(data)
     count = outputs.bit_count()
     if mono:
         return 104 * count
@@ -170,7 +183,7 @@ def estimate_ram(data: bytes) -> int:
 def estimate_arm_ram(data: bytes, *, capture_contexts: int | None = None) -> int:
     if not data:
         return 0
-    _, _, mono, _, _, channels, inputs, outputs, events, *_ = CONFIG.unpack(data)
+    _, _, mono, _, _, channels, inputs, outputs, events, *_ = CONFIG.unpack_from(data)
     if not mono:
         return 0
     count = outputs.bit_count()

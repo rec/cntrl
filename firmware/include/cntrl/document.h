@@ -345,7 +345,10 @@ public:
         }
         unsigned looper = 0;
         if (names + 4 <= length && !std::memcmp(bytes + names, "CLOP", 4)) {
-            if (length - names < 14 || u16(bytes + names + 4) != 1 || !u16(bytes + names + 6)
+            const auto *p = bytes + names;
+            if (length - names < 14 || (u16(p + 4) != 1 && u16(p + 4) != 2)
+                || (p[4] == 2 && (length - names < 16 || int8_t(p[14]) == -128 || p[15] > 16))
+                || !u16(bytes + names + 6)
                 || !u16(bytes + names + 8) || (u16(bytes + names + 8) & ~input_routes)
                 || !u16(bytes + names + 10) || (u16(bytes + names + 10) & ~output_routes)
                 || !u16(bytes + names + 12)) return false;
@@ -357,7 +360,7 @@ public:
                 && (mask & (1u << connection.route)) && !midi::midi_output(midi::TrsMode(effective_ports[connection.port]))) return false;
             // A device-wide USB override can silence a declared input without
             // invalidating the saved capture filters.
-            looper = names; names += 14;
+            looper = names; names += p[4] == 2 ? 16 : 14;
         }
         unsigned arpeggiator = 0;
         if (names + 4 <= length && !std::memcmp(bytes + names,"CARP",4)) {
@@ -365,7 +368,9 @@ public:
             const auto *p = bytes + names;
             uint64_t step = uint64_t(u32(p + 18)) | uint64_t(u32(p + 22)) << 32;
             uint64_t gate = uint64_t(u32(p + 26)) | uint64_t(u32(p + 30)) << 32;
-            if (p[4] != 1 || p[5] > 1 || p[6] > 8 || p[7] > 15 || !u16(p + 8)
+            if ((p[4] != 1 && p[4] != 2)
+                || (p[4] == 2 && (length - names < 52 || int8_t(p[50]) == -128 || p[51] > 16))
+                || p[5] > 1 || p[6] > 8 || p[7] > 15 || !u16(p + 8)
                 || !u16(p + 10) || (u16(p + 10) & ~input_routes) || !u16(p + 12) || (u16(p + 12) & ~output_routes)
                 || !u16(p + 14) || u16(p + 16) < 2
                 || !gate || gate > step || step > (uint64_t(64) << 32)
@@ -379,7 +384,7 @@ public:
                 : 64u * events + 56u * events * outputs + 496u * outputs + 412u * outputs * channels + 16;
             if (u32(bytes + meta + scrolling_offset + 8) < required || hardware.memory_capacity() < hardware.memory_runtime()
                 || u32(bytes + meta + scrolling_offset + 8) > hardware.memory_capacity() - hardware.memory_runtime()) return false;
-            arpeggiator = names; names += 50;
+            arpeggiator = names; names += p[4] == 2 ? 52 : 50;
         }
         const bool memon = names + 4 <= length && !std::memcmp(bytes + names, "CMEM", 4);
         if (memon) {
@@ -621,7 +626,7 @@ public:
     }
     const uint8_t *memon_settings() const {
         const auto *p = arpeggiator_section();
-        if (!std::memcmp(p, "CARP", 4)) p += 50;
+        if (!std::memcmp(p, "CARP", 4)) p += p[4] == 2 ? 52 : 50;
         return !std::memcmp(p, "CMEM", 4) ? p : nullptr;
     }
     bool pickup(unsigned root = 65535) const {
@@ -795,12 +800,12 @@ public:
         const uint8_t *end = pickup_section();
         if (!std::memcmp(end, "CPUP", 4)) end += 9 + u16(end + 4);
         if (!std::memcmp(end, "CLRS", 4)) end += 7 + u16(end + 5) * 7;
-        if (!std::memcmp(end, "CLOP", 4)) end += 14;
+        if (!std::memcmp(end, "CLOP", 4)) end += end[4] == 2 ? 16 : 14;
         return end;
     }
     unsigned page_section_size() const {
         const uint8_t *end = arpeggiator_section();
-        if (!std::memcmp(end,"CARP",4)) end += 50;
+        if (!std::memcmp(end,"CARP",4)) end += end[4] == 2 ? 52 : 50;
         if (!std::memcmp(end, "CMEM", 4)) end += MemonSettings::record_size;
         return unsigned(end - bank(patches()));
     }
@@ -1066,7 +1071,7 @@ private:
                 uint64_t speed = 0;
                 if (n[1] || (n[0] == 8 && length != 120)
                     || (playback[0] && !text_valid(playback, 96)) || !u16(playback + 96)
-                    || playback[118] > 1 || int8_t(playback[119]) == -128
+                    || playback[118] > 33 || int8_t(playback[119]) == -128
                     || (u16(playback + 96) & ~output_routes)
                     || !output_mask_valid(u16(playback + 96), ports, flags, hardware)) return false;
                 for (unsigned j = 0; j < 96 && playback[j]; ++j)

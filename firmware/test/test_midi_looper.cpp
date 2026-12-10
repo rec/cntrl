@@ -26,9 +26,9 @@ struct Session {
     RecordingSink sink;
     uint64_t position = 0;
     unsigned per_poll = UINT32_MAX;
-    Session(unsigned events = 512, unsigned outputs = 1) {
+    Session(unsigned events = 512, unsigned outputs = 1, cntrl::midi::PlaybackTransform transform = {}) {
         assert(source.reserve(128) && index.reserve(128));
-        LooperSettings settings; settings.events = events; settings.outputs = uint16_t(outputs);
+        LooperSettings settings; settings.events = events; settings.outputs = uint16_t(outputs); settings.transform = transform;
         assert(loop.configure(settings,sink));
     }
     BeatPosition clock() const { return {position,1,true}; }
@@ -44,6 +44,13 @@ struct Session {
         assert(loop.state() == MidiLooper::State::playing);
     }
 };
+void a_loop_transposes_and_remaps_releases_with_its_attacks() {
+    Session s(512,1,{-12,5});
+    s.take();
+    assert(s.sink.sent[0].size() == 1 && s.sink.sent[0][0].bytes[0] == 0x94 && s.sink.sent[0][0].bytes[1] == 48);
+    s.poll(MidiLooper::beat * 2 + MidiLooper::beat / 2);
+    assert(s.sink.sent[0].size() == 2 && s.sink.sent[0][1].bytes[0] == 0x84 && s.sink.sent[0][1].bytes[1] == 48);
+}
 void status_preserves_long_duration_and_following_fields() {
     Session s; s.take();
     struct Replies {
@@ -534,6 +541,7 @@ void importing_a_short_file_does_not_reserve_the_configured_maximum() {
 }
 int main() {
     cntrl::memory_budget = 524288;
+    a_loop_transposes_and_remaps_releases_with_its_attacks();
     compact_payload_uses_message_lengths_and_four_byte_times();
     compact_insertion_preserves_checkpoints_groups_and_terminal_reservations();
     repeated_attacks_keep_fifo_velocities_and_receive_individual_stop_releases();

@@ -39,13 +39,22 @@ def document_receiver(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.mark.parametrize('mode', ['poly', 'mono'])
+@pytest.mark.parametrize('mapped', [False, True])
 def test_compiled_profiles_load_in_the_firmware(
-    mode: str, target: models.Target, document_receiver: Path, tmp_path: Path
+    mode: str,
+    mapped: bool,
+    target: models.Target,
+    document_receiver: Path,
+    tmp_path: Path,
 ) -> None:
+    playback = {'transpose': -12, 'output_channel': 5} if mapped else {}
     data = compiler.compile_show(
         {
             'pages': {'arp': {'type': 'arpeggiator'}},
-            'page_settings': {'arpeggiator': {'mode': mode}},
+            'page_settings': {
+                'looper': playback,
+                'arpeggiator': {'mode': mode, **playback},
+            },
         },
         {},
         [],
@@ -54,6 +63,11 @@ def test_compiled_profiles_load_in_the_firmware(
     image = tmp_path / 'setup.bin'
     image.write_bytes(data)
     native_tests.run_native([str(document_receiver), str(image)])
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    for engine in ('looper', 'arpeggiator'):
+        for key, value in playback.items():
+            assert exported['page_settings'][engine][key] == value
+    assert compiler.compile_show(exported, {}, [], target) == data
 
 
 @pytest.mark.parametrize(

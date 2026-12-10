@@ -647,7 +647,7 @@ class PatchCompiler:
             value.pre_delay,
             value.post_delay,
             value.speed,
-            value.reverse,
+            int(value.reverse) | (value.output_channel or 0) << 1,
             value.transpose,
         )
 

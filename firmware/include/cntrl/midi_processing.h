@@ -623,7 +623,7 @@ public:
                 settings.loops = uint32_t(reader.integer(4));
                 settings.pre_delay = uint32_t(reader.integer(8) / 1000000); settings.post_delay = uint32_t(reader.integer(8) / 1000000);
                 uint64_t speed = reader.integer(8); std::memcpy(&settings.speed, &speed, 8);
-                settings.reverse = reader.byte() != 0; settings.transpose = int8_t(reader.byte()); settings.outputs = 1;
+                settings.playback_flags(reader.byte()); settings.transpose = int8_t(reader.byte()); settings.outputs = 1;
                 if (core.extension_.file_provider_) route.file = core.extension_.file_provider_->open_stream(settings, i);
                 if (!route.file) { route.failed = true; ++core.diagnostics_.failed; continue; }
             }
@@ -833,7 +833,7 @@ public:
             Reader settings{step.parameters.data() + 96, step.parameters.data() + step.parameters.size()};
             settings.integer(4);
             uint64_t pre = settings.integer(8), post = settings.integer(8), bits = settings.integer(8);
-            if (pre % 1000000 || post % 1000000 || pre / 1000000 > UINT32_MAX || post / 1000000 > UINT32_MAX || !positive_finite_binary64(bits) || settings.byte() > 1) return false;
+            if (pre % 1000000 || post % 1000000 || pre / 1000000 > UINT32_MAX || post / 1000000 > UINT32_MAX || !positive_finite_binary64(bits) || settings.byte() > 33) return false;
             int transpose = int8_t(settings.byte()); if (transpose == -128) return false;
         }
         return true;

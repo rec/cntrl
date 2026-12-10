@@ -35,6 +35,7 @@ def test_midi_file_operations_round_trip(target: models.Target) -> None:
                 'speed': 1.5,
                 'reverse': True,
                 'transpose': -12,
+                'output_channel': 5,
             },
             'record': {
                 'operation': 'record-midi-file',
@@ -75,6 +76,8 @@ def test_midi_file_defaults() -> None:
         {'speed': 0},
         {'speed': float('inf')},
         {'transpose': 128},
+        {'output_channel': 0},
+        {'output_channel': 17},
     ],
 )
 def test_invalid_playback_is_rejected(fields: dict[str, object]) -> None:

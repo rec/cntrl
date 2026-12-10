@@ -1276,9 +1276,11 @@ def _patch(
             pre_delay=pre,
             post_delay=post,
             speed=speed,
-            reverse=bool(reverse),
+            reverse=bool(reverse & 1),
             transpose=transpose,
         )
+        if channel := reverse >> 1:
+            value['output_channel'] = channel
     elif kind == 15:
         action, filename = struct.unpack_from('<B96s', data, cursor)
         if action >= len(LOOPER_ACTIONS) or LOOPER_ACTIONS[action] is None:

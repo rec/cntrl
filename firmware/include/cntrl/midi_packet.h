@@ -16,4 +16,25 @@ struct Packet {
             | uint32_t(bytes[1]) << 16 | uint32_t(bytes[2]) << 24;
     }
 };
+
+struct PlaybackTransform {
+    int16_t transpose = 0;
+    uint8_t output_channel = 0;
+
+    unsigned channels(unsigned source_channels) const {
+        return output_channel ? 1u << (output_channel - 1) : source_channels;
+    }
+
+    bool apply(Packet &packet) const {
+        const unsigned kind = packet.bytes[0] >> 4;
+        if (kind < 8 || kind >= 15) return true;
+        if (kind <= 10) {
+            const int note = int(packet.bytes[1]) + transpose;
+            if (note < 0 || note > 127) return false;
+            packet.bytes[1] = uint8_t(note);
+        }
+        if (output_channel) packet.bytes[0] = uint8_t((kind << 4) | (output_channel - 1));
+        return true;
+    }
+};
 } // namespace cntrl::midi

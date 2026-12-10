@@ -273,7 +273,7 @@ public:
             midi::PlayMidiFilePatch settings;
             std::memcpy(settings.filename, p, 96); settings.outputs = u16(p + 96);
             settings.loops = u32(p + 98); settings.pre_delay = u32(p + 102); settings.post_delay = u32(p + 106);
-            std::memcpy(&settings.speed, p + 110, 8); settings.reverse = p[118]; settings.transpose = int8_t(p[119]);
+            std::memcpy(&settings.speed, p + 110, 8); settings.playback_flags(p[118]); settings.transpose = int8_t(p[119]);
             if (!outputs_.play_midi_file(owner_, settings)) { fail(ui::i18n::Message::cannot_open_midi_file); return; }
             file_waiting_ = started_ = true; return;
         }

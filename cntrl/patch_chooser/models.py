@@ -505,6 +505,7 @@ class MidiPlaybackSettings(Presentation, frozen=True):
     speed: Annotated[float, Field(gt=0, allow_inf_nan=False)] = 1.0
     reverse: bool = False
     transpose: Annotated[int, Field(strict=True, ge=-127, le=127)] = 0
+    output_channel: Annotated[int, Field(strict=True, ge=1, le=16)] | None = None
 
     @field_validator('filename')
     @classmethod
@@ -970,6 +971,8 @@ class LooperSettings(BaseModel, frozen=True):
         list[Annotated[int, Field(strict=True, ge=1, le=16)]], Field(min_length=1)
     ] = Field(default_factory=lambda: list(range(1, 17)))
     events: Annotated[int, Field(strict=True, ge=1, le=65535)] = 512
+    transpose: Annotated[int, Field(strict=True, ge=-127, le=127)] = 0
+    output_channel: Annotated[int, Field(strict=True, ge=1, le=16)] | None = None
 
     @model_validator(mode='after')
     def unique_filters(self) -> 'LooperSettings':

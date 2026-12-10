@@ -11,10 +11,17 @@ inputs = ['din']
 outputs = ['din']
 channels = [1]
 events = 512
+transpose = -12
+output_channel = 5
 ```
 
 Use declared MIDI endpoint names. Inputs default to all enabled inputs,
 channels to all channels, and outputs to the target's default MIDI output.
+`transpose` shifts loop playback in semitones and defaults to 0. Set
+`output_channel` to a channel from 1 to 16 to remap the loop's notes and
+channel messages. Omit it to preserve their channels. Saved files retain the
+captured pitches and channels. **Arpeggiate loop** uses the arpeggiator's
+playback settings.
 Declare `[page_settings.looper]` to enable looper patches.
 The normal compile, editable export, setup bundle and history paths carry
 this configuration. Saving a setup does not save the current performance.
