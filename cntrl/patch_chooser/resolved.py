@@ -49,7 +49,9 @@ from .compiler_wire import (
     SHIFTED_ACTIONS,
     STATE_OPERATIONS,
     SWITCH,
+    SWITCH_ADVANCES,
     SWITCH_HOOKS,
+    SWITCH_MODES,
     TRS_MODES,
 )
 from .display import read_source
@@ -885,9 +887,9 @@ def _decode(data: bytes) -> dict[str, object]:
             if k in ('name', 'style')
         }
         value['button'] = labels[button]
-        if mode:
-            value['mode'] = ('press', 'momentary', 'latched')[mode]
-        value['on'] = _patch(data, offset, on, metadata, set(), labels)
+        value.update(
+            switch_actions(mode, _patch(data, offset, on, metadata, set(), labels))
+        )
         hooks = meta + METADATA.size + ni * 64 + nb * 8 + np * 4
         if flags & page_settings.EXPRESSION_FLAG:
             hooks += page_settings.EXPRESSION.size * 4
@@ -1019,6 +1021,21 @@ def apply_patch_edit_origins(
             if k in source
         )
     return detached
+
+
+def switch_actions(mode: int, action: dict[str, object]) -> dict[str, object]:
+    if mode < len(SWITCH_MODES):
+        return {'mode': SWITCH_MODES[mode], 'on': action} if mode else {'on': action}
+    advance = mode - len(SWITCH_MODES)
+    if (
+        advance >= len(SWITCH_ADVANCES)
+        or not isinstance(steps := action.get('patches'), list)
+        or len(steps) < 2
+    ):
+        raise binary_format.DocumentFormatError('invalid switch cycle')
+    return {'mode': 'cycle', 'steps': steps} | (
+        {'advance': SWITCH_ADVANCES[advance]} if advance else {}
+    )
 
 
 def _patch(
@@ -1357,8 +1374,8 @@ def _patch(
                 if isinstance(authored, dict)
                 else {}
             )
-            action['on'] = patch(on)
-            selected = action['on']
+            selected = patch(on)
+            action.update(switch_actions(mode, selected))
             label = (
                 selected.get('display_name')
                 or selected.get('name')
@@ -1371,10 +1388,8 @@ def _patch(
                 and _text(data, record + 6, 64) != label
             ):
                 action['name'] = _text(data, record + 6, 64)
-            if mode:
-                action.update(
-                    mode=('press', 'momentary', 'latched')[mode], off=patch(off)
-                )
+            if off != 65535:
+                action['off'] = patch(off)
             if struct.unpack_from(
                 '<H', data, record + SWITCH.size + len(GESTURE_EVENTS) * 2
             )[0]:

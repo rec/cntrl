@@ -1,8 +1,9 @@
 # Switch assignments
 
-Switches is an optional module for press, momentary and latched Patch assignments.
-Press C on the Switches page to open the editor. Opening the page sends no MIDI. Indicators use
-the shared known MIDI state, including writes made before opening the page.
+Switches is an optional module for press, momentary, latched and cycle Patch
+assignments. Press C on the Switches page to open the editor. Opening the page
+sends no MIDI. Indicators can show the current cycle position or reflect the
+shared known MIDI state, including writes made before opening the page.
 Held entry switches must be released before they activate an assignment.
 
 Configure assignments in the performance setup:
@@ -36,6 +37,29 @@ inline program selections, sequences and stable references such as
 `'clean'`. Program selections use instrument
 aliases; other MIDI variants name their output directly. Definitions are keyed
 by `patches.clean`, independently of their display labels.
+
+## Multistate switches
+
+A cycle binding runs one patch per selected button edge, starting with the
+first step and wrapping after the last. Use `advance = 'press'` (the default)
+for button down, `'release'` for button up, or `'both'` to advance on each edge.
+Two steps make a toggle.
+
+```toml
+[switches.sound]
+button = 'A'
+mode = 'cycle'
+advance = 'press'
+steps = ['clean', 'crunch', 'lead']
+```
+
+Use the same binding under a Scene, for example
+`scene = {A = {mode = 'cycle', steps = ['clean', 'crunch', 'lead']}}`.
+The actions can be named patches, inline patches, or sequences that run as
+one step. The next step is selected after the current action completes.
+Closing the binding leaves the last MIDI values in place. Opening it again
+starts the cycle at step one. Cycle bindings require firmware that supports
+the new mode.
 
 ## Shared parameter state
 

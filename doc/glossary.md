@@ -66,7 +66,7 @@
 | **Gesture**, **switch chord** | A gesture is a way of using a switch, such as tapping, double-tapping, holding, or releasing it. A switch chord uses multiple switches together, such as C+F. |
 | **Press / momentary / latched** | A press assignment runs once per press. Momentary runs an On action when pressed and an Off action when released. Latched alternates between On and Off on successive presses. |
 | **Shift layer** | An alternate set of assignments you can bring into effect with a configured Shift action. Unshift restores the ordinary layer. |
-| **Switches** | A tool for using configured press, momentary, and latched assignments. Its indicators reflect the MIDI values CNTRL knows it has sent. |
+| **Switches** | A tool for using configured press, momentary, latched, and cycle assignments. Its indicators can show a cycle position or reflect known MIDI values. |
 | **Expression pedal** | A continuous foot control often used for volume, wah, or another MIDI parameter. **Calibration** records the pedal's heel and toe positions so CNTRL can map the full range. |
 | **Pickup** | Waits for a live control to reach or cross a destination's last known value before sending changes. This avoids an abrupt jump when the physical control is at a different position. |
 | **Auxiliary switch**, **aux** | An external footswitch plugged into a supported input and assigned its own actions. |

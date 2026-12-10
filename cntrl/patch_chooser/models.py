@@ -116,7 +116,7 @@ def parse_binding(value: object) -> 'Patch | SwitchBinding | ExpressionAssignmen
     if isinstance(value, (SwitchBinding, ExpressionAssignment)):
         return value
     if isinstance(value, dict):
-        if 'on' in value:
+        if 'on' in value or 'steps' in value:
             return SwitchBinding.model_validate(value)
         if (
             'controller' in value
@@ -603,7 +603,7 @@ class Sequence(Presentation, frozen=True):
 
 
 class Scene(Sequence, frozen=True):
-    scene: dict[str, StrictStr]
+    scene: dict[str, 'StrictStr | SwitchBinding']
     patches: list['Patch'] = Field(default_factory=list)
     song_navigation: Annotated[bool, Field(strict=True)] = True
 
@@ -871,9 +871,11 @@ class SwitchBinding(BaseModel, frozen=True):
     switch_label: str | None = None
     display_name: str | None = None
     style: Style | None = None
-    mode: Literal['press', 'momentary', 'latched'] = 'press'
-    on: Patch
+    mode: Literal['press', 'momentary', 'latched', 'cycle'] = 'press'
+    on: Patch | None = None
     off: Annotated[Patch | None, BeforeValidator(default_switch_off_value)] = None
+    steps: Annotated[list[Patch], Field(min_length=2)] | None = None
+    advance: Literal['press', 'release', 'both'] | None = None
     gestures: SwitchGestures | None = None
     enter: SwitchEnter | None = None
     exit: Patch | None = None
@@ -881,6 +883,20 @@ class SwitchBinding(BaseModel, frozen=True):
 
     @model_validator(mode='after')
     def cleanup(self) -> 'SwitchBinding':
+        if self.mode == 'cycle':
+            if self.steps is None:
+                raise ValueError('cycle switches require at least two steps')
+            if any(
+                v is not None for v in (self.on, self.off, self.gestures, self.shifted)
+            ):
+                raise ValueError(
+                    'cycle switches forbid on, off, gestures, and shifted actions'
+                )
+            return self
+        if self.on is None:
+            raise ValueError('switch binding requires on')
+        if self.steps is not None or self.advance is not None:
+            raise ValueError('steps and advance require cycle mode')
         for actions in (self, self.shifted):
             if actions is None:
                 continue
@@ -891,6 +907,13 @@ class SwitchBinding(BaseModel, frozen=True):
             if self.mode != 'press' and actions.off is None:
                 raise ValueError('momentary and latched switches require off')
         return self
+
+    @property
+    def primary_action(self) -> Patch:
+        if self.steps is not None:
+            return Sequence(patches=self.steps)
+        assert self.on is not None
+        return self.on
 
     model_config = ConfigDict(extra='forbid')
 

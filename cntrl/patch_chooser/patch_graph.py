@@ -44,6 +44,7 @@ from .compiler_wire import (
     SWITCH_HOOKS,
     fixed_text,
     optional_byte,
+    switch_mode,
 )
 
 
@@ -819,7 +820,10 @@ class PatchCompiler:
             on = (
                 recorder
                 if recorder is not None
-                else self.add(action.on, context + '.on')
+                else self.add(
+                    action.primary_action,
+                    context + ('.steps' if action.steps is not None else '.on'),
+                )
             )
             off = (
                 self.add(action.off, context + '.off')
@@ -867,7 +871,7 @@ class PatchCompiler:
             records.append(
                 SWITCH.pack(
                     button,
-                    ('press', 'momentary', 'latched').index(action.mode),
+                    switch_mode(action),
                     on,
                     off,
                     fixed_text(
@@ -1852,7 +1856,14 @@ class PatchCompiler:
                 else {}
             )
             | (
-                {'scene': p.scene}
+                {
+                    'scene': {
+                        k: v
+                        if isinstance(v, str)
+                        else v.model_dump(exclude_unset=True, exclude_none=True)
+                        for k, v in p.scene.items()
+                    }
+                }
                 if isinstance(p, models.Scene) and self.nodes[i][0] == 10
                 else {}
             )

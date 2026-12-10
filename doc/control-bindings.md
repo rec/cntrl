@@ -234,9 +234,11 @@ on = 'boost'
 gestures = {long_press = {controller = 7, value = 120}, long_delay = '500 ms'}
 ```
 
-The modes are `press` (default), `momentary`, and `latched`. Momentary and
-latched bindings require `off`. An inline MIDI Control Change in `off` defaults
-to value 0 when `value` is omitted. Press bindings support the existing release,
+The modes are `press` (default), `momentary`, `latched`, and `cycle`.
+Cycle bindings run successive entries from `steps` on press, release, or both.
+See [Multistate switches](momentary-latched.md#multistate-switches).
+Momentary and latched bindings require `off`. An inline MIDI Control Change
+in `off` defaults to value 0 when `value` is omitted. Press bindings support the existing release,
 long-press, double-tap and repeat settings, plus entry/exit hooks and shifted
 actions. `name` supplies a display label. MIDI routing uses the same explicit
 outputs/channels or single-instrument inference as any other patch.

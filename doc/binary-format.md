@@ -78,6 +78,10 @@ fixtures under `firmware/test/`. The fixtures are generated from tracked inputs
 with `uv run scripts/regenerate_fixtures.py`. The normative f0 schema and fixtures
 must be frozen together at release, independently of future model defaults.
 
+Switch mode IDs 3, 4, and 5 advance a cycle on press, release, or both.
+The On node points to a sequence of at least two eligible step nodes and
+the Off node is absent. The executor runs one child per selected edge.
+
 Unknown optional records are preserved byte for byte, in their original order,
 through host memory-accounting updates, pedal numeric edits/save/history,
 bundle saves, song import/undo and backup conversion.

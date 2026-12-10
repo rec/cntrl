@@ -259,7 +259,7 @@ private:
                     s.executor.cancel(); open_ = false; unpin(); return;
                 }
                 unsigned resources_count = s.executor.resource_count();
-                if (branch < 2 * layer_actions && part < 2) {
+                if (branch < 2 * layer_actions && part < 2 && !s.is_cycle()) {
                     Pattern &pattern = part ? s.off[layer] : s.on[layer];
                     if (!capture(pattern, s.executor)) {
                         s.executor.cancel(); hardware_.error(ui::i18n::text(ui::i18n::Message::switch_state_memory_exhausted)); open_ = false; unpin(); return;
@@ -291,6 +291,7 @@ public:
         if (!open_ || button >= 32 || (!bindings_ && button >= document_.inputs())) return;
         unsigned bit = 1u << button;
         if (bool(held_ & bit) == down) return;
+        const bool disarmed = disarmed_ & bit;
         if (bindings_.scene() && !outputs_.song_navigation_active() && button == hardware_.control_input(ControlRole::back)) {
             held_ = down ? held_ | bit : held_ & ~bit;
             if (!down) disarmed_ &= ~bit;
@@ -307,7 +308,7 @@ public:
             // bookkeeping before accepting the edge.
             if (hooks_enabled_ && !events_.reserve(event_count_ + 3)) { hardware_.error(ui::i18n::text(ui::i18n::Message::switch_event_memory_unavailable)); return; }
             for (unsigned i = 0; i < count_; ++i) if (!states_[i].recorder && states_[i].record[0] == button
-                && (hooks_enabled_ || states_[i].settings || states_[i].hooks || states_[i].shifted))
+                && (hooks_enabled_ || states_[i].settings || states_[i].hooks || states_[i].shifted || states_[i].is_cycle()))
                     if (!states_[i].queue.reserve(states_[i].queued + 3)) { hardware_.error(ui::i18n::text(ui::i18n::Message::switch_action_memory_unavailable)); return; }
         }
         held_ = down ? held_ | bit : held_ & ~bit;
@@ -342,8 +343,11 @@ public:
                 s.gesture.input(down, now); continue;
             }
             const uint8_t *actions = s.input_layer ? s.shifted : s.record + 2;
-            if (s.record[1] == 0) { if (down) action(i, u16(actions), 0); }
-            else if (s.record[1] == 2) { if (down) action(i, 0, 3); }
+            if (s.is_cycle()) {
+                if (!disarmed && (s.record[1] == switch_cycle_both || down == (s.record[1] == switch_cycle_press)))
+                    action(i, cycle_edge, 0);
+            } else if (s.record[1] == switch_press) { if (down) action(i, u16(actions), 0); }
+            else if (s.record[1] == switch_latched) { if (down) action(i, 0, 3); }
             else action(i, 0, down ? 1 : 2);
             dirty_ = true;
         }
@@ -438,6 +442,12 @@ public:
             auto before = s.executor.status(); s.executor.tick(now);
             auto status = s.executor.status();
             if (before != status) dirty_ = true;
+            if (s.cycle_running && !s.executor.busy()) {
+                if (status == PatchExecutor::Status::completed)
+                    s.cycle_position = uint16_t(s.cycle_position % u16(s.cycle_steps()) + 1);
+                s.cycle_running = false;
+                dirty_ = true;
+            }
             if (status == PatchExecutor::Status::completed && !s.active && !s.settings) s.resource_count = s.baseline_resources;
             if (status == PatchExecutor::Status::failed || status == PatchExecutor::Status::unknown) {
                 s.executor.cancel(); s.unknown = true; s.active = s.requested = s.owned = false; s.presses = 0;
@@ -446,14 +456,19 @@ public:
                 s.gesture.reset(); clear_queue(s);
             }
             if (!s.executor.busy()) {
-                bool press = s.record[1] == 0;
+                bool press = s.record[1] == switch_press;
                 bool baseline = !press && s.unknown && s.requested;
                 if (s.queued || (press ? s.presses != 0 : baseline || s.requested != s.active)) {
                     unsigned node = s.queued ? s.queue[0] : u16(s.actions + (press || (s.requested && !baseline) ? 0 : 2));
+                    const bool advance_cycle = s.is_cycle() && node == cycle_edge;
+                    if (advance_cycle) {
+                        const auto *steps = s.cycle_steps();
+                        node = u16(steps + 2 + 2 * (s.cycle_position % u16(steps)));
+                    }
                     if (s.executor.start(*s.document, node, !press || s.settings || s.hooks || s.shifted)) {
                         bool captured = true;
-                        if (node == u16(s.actions)) captured = capture(s.on[s.layer], s.executor);
-                        if (node == u16(s.actions + 2)) captured = capture(s.off[s.layer], s.executor) && captured;
+                        if (!s.is_cycle() && node == u16(s.actions)) captured = capture(s.on[s.layer], s.executor);
+                        if (!s.is_cycle() && node == u16(s.actions + 2)) captured = capture(s.off[s.layer], s.executor) && captured;
                         if (!captured) hardware_.error(ui::i18n::text(ui::i18n::Message::switch_state_memory_exhausted));
                         if (!captured || !reserve(i)) {
                             s.executor.cancel(); s.failed = true;
@@ -466,6 +481,7 @@ public:
                             } else if (press) --s.presses;
                             else s.owned = s.active = !baseline && s.requested;
                             s.unknown = s.failed = false;
+                            s.cycle_running = advance_cycle;
                             s.executor.tick(now);
                         }
                     }
@@ -495,6 +511,8 @@ public:
         install_pending();
     }
 private:
+    // Queue the edge until the earlier step completes and the next node is known.
+    static constexpr unsigned cycle_edge = 65535;
     struct Pattern {
         CheckedArray<PatchExecutor::Resource> values;
         unsigned count = 0;
@@ -514,6 +532,7 @@ private:
         unsigned recorder_slot = 0;
         const uint8_t *actions = nullptr, *shifted = nullptr;
         bool layer = false, input_layer = false;
+        uint16_t cycle_position = 0;
         unsigned presses = 0;
         Pattern on[2], off[2];
         const uint8_t *hooks = nullptr;
@@ -521,7 +540,9 @@ private:
         const uint8_t *settings = nullptr;
         CheckedList<uint16_t> queue;
         unsigned queued = 0;
-        bool requested = false, active = false, unknown = false, failed = false, owned = false;
+        bool requested = false, active = false, unknown = false, failed = false, owned = false, cycle_running = false;
+        bool is_cycle() const { return record[1] >= switch_cycle_press; }
+        const uint8_t *cycle_steps() const { return document->node(u16(record + 2)) + 4; }
     };
 #if UINTPTR_MAX == UINT32_MAX
     static_assert(sizeof(State) <= 512, "Update banked.estimate_ram for larger switch state");
@@ -731,7 +752,7 @@ private:
         return known == total ? 0 : -1;
     }
     void synchronize(State &s) {
-        if (closing_ || !s.record[1] || s.executor.busy() || s.requested != s.active || s.unknown || s.queued) return;
+        if (closing_ || !s.record[1] || s.is_cycle() || s.executor.busy() || s.requested != s.active || s.unknown || s.queued) return;
         int observed = match(s.on[s.layer]);
         if (observed == -2) return;
         bool active = observed == 1;
@@ -826,7 +847,9 @@ private:
                 const auto &s = states_[i];
                 auto &pane = panes[i % 3];
                 const unsigned row = 2 + i / 3;
-                const char *state = s.unknown ? ui::i18n::text(ui::i18n::Message::unknown_title) : s.executor.busy() || s.queued ? ui::i18n::text(ui::i18n::Message::pending) : s.record[1] ? (s.active ? ui::i18n::text(ui::i18n::Message::on) : ui::i18n::text(ui::i18n::Message::off)) : "";
+                char cycle[16] = {};
+                if (s.cycle_position) std::snprintf(cycle, sizeof(cycle), "%u/%u", unsigned(s.cycle_position), u16(s.cycle_steps()));
+                const char *state = s.unknown ? ui::i18n::text(ui::i18n::Message::unknown_title) : s.executor.busy() || s.queued ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle : s.record[1] ? (s.active ? ui::i18n::text(ui::i18n::Message::on) : ui::i18n::text(ui::i18n::Message::off)) : "";
                 char label[64];
                 switch_text(s, label, sizeof(label), reinterpret_cast<const char *>(s.record + 6));
                 const char *input = s.record[0] < hardware_.input_count() ? hardware_.input_label(s.record[0]) : s.document->input_label(s.record[0]);
@@ -843,8 +866,10 @@ private:
             bool pending = false;
             for (unsigned e = 0; e < event_count_; ++e) if (events_[e].index == i) pending = true;
             int on = match(s.on[s.layer]), off = match(s.off[s.layer]);
+            char cycle[16] = {};
+            if (s.cycle_position) std::snprintf(cycle, sizeof(cycle), "%u/%u", unsigned(s.cycle_position), u16(s.cycle_steps()));
             const char *state = s.failed ? ui::i18n::text(ui::i18n::Message::failed_unknown) : s.unknown ? ui::i18n::text(ui::i18n::Message::unknown_remote_state) : pending || s.executor.busy() || s.presses || s.queued || s.requested != s.active
-                ? ui::i18n::text(ui::i18n::Message::pending) : on == 1 ? ui::i18n::text(ui::i18n::Message::on) : off == 1 ? ui::i18n::text(ui::i18n::Message::off) : on == 2 || off == 2 ? ui::i18n::text(ui::i18n::Message::partial_match)
+                ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle : on == 1 ? ui::i18n::text(ui::i18n::Message::on) : off == 1 ? ui::i18n::text(ui::i18n::Message::off) : on == 2 || off == 2 ? ui::i18n::text(ui::i18n::Message::partial_match)
                 : on == -1 || off == -1 ? ui::i18n::text(ui::i18n::Message::unknown_remote_state) : on == 0 ? ui::i18n::text(ui::i18n::Message::other_values)
                 : s.record[1] == 0 ? ui::i18n::text(ui::i18n::Message::completed_locally) : s.active ? ui::i18n::text(ui::i18n::Message::on) : ui::i18n::text(ui::i18n::Message::off);
             document_.page_record(view, u16(s.record + 70), 0, false, state, &hardware_.counters);

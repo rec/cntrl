@@ -39,9 +39,47 @@ struct Board : TestPatchHardware, cntrl::midi::Sink {
     const char *status(unsigned button) const { return views[button % 3].lines[(button / 3) * 3 + 2].text; }
 };
 
+void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl::Document &document, cntrl::ControlBindings bindings) {
+    Board board;
+    cntrl::Switches switches(board, board, board);
+    auto tick = [&]() {
+        for (unsigned i = 0; i < 32; ++i) {
+            switches.tick();
+            board.bridge.service(board, 0);
+        }
+    };
+    auto edge = [&](unsigned button, bool down, std::vector<unsigned> expected) {
+        board.sent.clear();
+        switches.button(button, down);
+        tick();
+        assert(board.sent == expected);
+    };
+    assert(switches.enter(document, 1u << 1, bindings));
+    edge(1, false, {}); // The press took place before the binding was active.
+    for (unsigned value : {1u, 5u, 9u, 1u}) {
+        edge(0, true, {0xb01700 + value});
+        edge(0, false, {});
+    }
+    for (unsigned value : {10u, 20u, 10u}) {
+        edge(1, true, {});
+        edge(1, false, {0xb01800 + value});
+    }
+    board.writable = false;
+    edge(2, true, {});
+    edge(2, false, {});
+    board.writable = true;
+    tick();
+    assert((board.sent == std::vector<unsigned>{0xb0190b, 0xb01928}));
+    edge(2, true, {0xb01964});
+    edge(2, false, {0xb0190b});
+    board.sent.clear();
+    switches.close(); tick();
+    assert(!switches.open() && board.sent.empty() && board.error_text.empty());
+}
+
 int main(int argc, char **argv) {
     cntrl::memory_budget = 192 * 1024;
-    assert(argc == 3); std::ifstream file(argv[1], std::ios::binary);
+    assert(argc == 4); std::ifstream file(argv[1], std::ios::binary);
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), {});
     Board board; cntrl::Document document;
     assert(document.load(bytes.data(), unsigned(bytes.size()), board));
@@ -127,4 +165,15 @@ int main(int argc, char **argv) {
     assert(!momentary.open());
     assert((held.sent == std::vector<unsigned>{0xb01401, 0xb01400}));
     assert(held.error_text.empty());
+
+    std::ifstream cycle_file(argv[3], std::ios::binary);
+    std::vector<uint8_t> cycle_bytes((std::istreambuf_iterator<char>(cycle_file)), {});
+    cntrl::Document cycle_document;
+    assert(cycle_document.load(cycle_bytes.data(), unsigned(cycle_bytes.size()), board));
+    cycle_advances_only_on_selected_edges_and_leaves_the_last_value(cycle_document, {});
+    const int scene = cycle_document.named_patch("cycle_scene");
+    assert(scene >= 0);
+    const auto *node = cycle_document.node(unsigned(scene));
+    assert(node[0] == 10);
+    cycle_advances_only_on_selected_edges_and_leaves_the_last_value(cycle_document, {node + 4});
 }

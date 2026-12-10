@@ -26,6 +26,8 @@ constexpr unsigned shifted_action_size = 4 + gesture_record_size;
 constexpr unsigned binding_hooks_offset = 72 + gesture_record_size;
 constexpr unsigned binding_shifted_offset = binding_hooks_offset + 5;
 constexpr unsigned binding_record_size = binding_shifted_offset + shifted_action_size;
+enum SwitchMode : uint8_t { switch_press, switch_momentary, switch_latched,
+                            switch_cycle_press, switch_cycle_release, switch_cycle_both };
 // Optional binding view: title/status graphics, flags and status text;
 // then short/detail graphics and detail text for each switch.
 constexpr unsigned binding_view_header_size = 2 * 16 + 1 + 64;
@@ -471,7 +473,7 @@ public:
                 const uint8_t *record = b < switch_count ? bytes + switch_start + b * 72 : nullptr;
                 bool configured = u16(p) != 65535;
                 unsigned count = u16(bytes + graph + 8);
-                if (configured && (!record || u16(p) >= count
+                if (configured && (!record || record[1] >= switch_cycle_press || u16(p) >= count
                     || (record[1] == 0 ? u16(p + 2) != 65535 : u16(p + 2) >= count))) return false;
                 if (!configured && u16(p + 2) != 65535) return false;
                 if (!gestures_valid(p + 4, count, configured && record && record[1] == 0)) return false;
@@ -981,6 +983,18 @@ private:
         for (unsigned i = PageSettings::clock_outputs; i < PageSettings::count; ++i, p += 2) settings.words[i] = u16(p);
     }
 #ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(document_switch_actions_valid)
+#endif
+    static bool switch_actions_valid(const uint8_t *graph, unsigned size, unsigned count, const uint8_t *record) {
+        const unsigned mode = record[1], on = u16(record + 2), off = u16(record + 4);
+        if (mode > switch_cycle_both || on >= count) return false;
+        if (mode == switch_momentary || mode == switch_latched) return off < count;
+        if (off != 65535) return false;
+        if (mode == switch_press) return true;
+        const unsigned offset = u32(graph + 16 + on * 4);
+        return offset <= size && size - offset >= 6 && graph[offset] == 5 && u16(graph + offset + 4) >= 2;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(document_graph_valid)
 #endif
     static bool graph_valid(const uint8_t *bytes, unsigned document_length, unsigned start,
@@ -999,8 +1013,8 @@ private:
         unsigned buttons = 0;
         for (unsigned i = 0; i < switches; ++i) {
             const uint8_t *s = g + assignments + i * 72;
-            if (s[0] >= input_count || s[0] == hardware.control_input(ControlRole::back) || s[1] > 2 || u16(s + 2) >= count || (buttons & (1u << s[0]))
-                || !label_valid(s + 6, 64) || (s[1] ? u16(s + 4) >= count : u16(s + 4) != 65535)) return false;
+            if (s[0] >= input_count || s[0] == hardware.control_input(ControlRole::back) || (buttons & (1u << s[0]))
+                || !label_valid(s + 6, 64) || !switch_actions_valid(g, size, count, s)) return false;
             buttons |= 1u << s[0];
         }
         for (unsigned i = 0; i < named; ++i) {
@@ -1118,14 +1132,14 @@ private:
                 unsigned assigned = 0;
                 for (unsigned j = 0; j < p[66]; ++j) {
                     const uint8_t *s = p + 220 + j * binding_record_size;
-                    if (s[0] >= input_count || (assigned & (1u << s[0])) || s[1] > 2
-                        || !label_valid(s + 6, 64) || u16(s + 2) >= count
-                        || (s[1] ? u16(s + 4) >= count : u16(s + 4) != 65535) || u16(s + 70) < 65534) return false;
+                    if (s[0] >= input_count || (assigned & (1u << s[0])) || !label_valid(s + 6, 64)
+                        || !switch_actions_valid(g, size, count, s) || u16(s + 70) < 65534) return false;
                     assigned |= 1u << s[0];
                     if (!gestures_valid(s + 72, count, !s[1]) || s[binding_hooks_offset + 4] > 1 || (s[binding_hooks_offset + 4] && u16(s + binding_hooks_offset) == 65535)) return false;
                     for (unsigned k = 0; k < 2; ++k) if (u16(s + binding_hooks_offset + k * 2) != 65535 && u16(s + binding_hooks_offset + k * 2) >= count) return false;
                     for (unsigned k = 0; k < 2 + gesture_event_count; ++k) if (u16(s + binding_shifted_offset + k * 2) != 65535 && u16(s + binding_shifted_offset + k * 2) >= count) return false;
-                    if (u16(s + binding_shifted_offset) != 65535 && (s[1] ? u16(s + binding_shifted_offset + 2) == 65535 : u16(s + binding_shifted_offset + 2) != 65535)) return false;
+                    if (u16(s + binding_shifted_offset) != 65535 && (s[1] >= switch_cycle_press
+                        || (s[1] ? u16(s + binding_shifted_offset + 2) == 65535 : u16(s + binding_shifted_offset + 2) != 65535))) return false;
                     if (!gestures_valid(s + binding_shifted_offset + 4, count, u16(s + binding_shifted_offset) != 65535 && !s[1])) return false;
                 }
                 break;

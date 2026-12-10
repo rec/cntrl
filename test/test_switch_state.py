@@ -75,6 +75,31 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
     }
     held_fixture = tmp_path / 'held.bin'
     held_fixture.write_bytes(compiler.compile_show(momentary, {}, [], target))
+    cycles = {
+        'A': {'mode': 'cycle', 'steps': [cc(23, v) for v in (1, 5, 9)]},
+        'B': {
+            'mode': 'cycle',
+            'advance': 'release',
+            'steps': [cc(24, v) for v in (10, 20)],
+        },
+        'C': {
+            'mode': 'cycle',
+            'advance': 'both',
+            'steps': [cc(25, v) for v in (11, 40, 100)],
+        },
+    }
+    cycle_setup = {
+        'switches': {k: {'button': k, **v} for k, v in cycles.items()},
+        'patches': {'cycle_scene': {'scene': cycles}},
+        'patch_cycles': {'Live': ['cycle_scene']},
+    }
+    cycle_data = compiler.compile_show(cycle_setup, {}, [], target)
+    restored = tomlkit.parse(resolved.export(cycle_data)).unwrap()
+    assert restored['switches']['B']['advance'] == 'release'
+    assert restored['patches']['cycle_scene']['scene']['C']['advance'] == 'both'
+    assert compiler.compile_show(restored, {}, [], target) == cycle_data
+    cycle_fixture = tmp_path / 'cycle.bin'
+    cycle_fixture.write_bytes(cycle_data)
     executable = tmp_path / 'state'
     native_tests.compile_native(
         [
@@ -92,7 +117,8 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
         check=True,
     )
     native_tests.run_native(
-        [str(executable), str(fixture), str(held_fixture)], check=True
+        [str(executable), str(fixture), str(held_fixture), str(cycle_fixture)],
+        check=True,
     )
 
 

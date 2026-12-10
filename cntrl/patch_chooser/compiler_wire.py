@@ -49,6 +49,16 @@ def optional_byte(value: int | None) -> int:
 
 GRAPH = struct.Struct('<4sIHHHH')
 SWITCH = struct.Struct('<BBHH64sH')
+SWITCH_MODES = ('press', 'momentary', 'latched')
+SWITCH_ADVANCES = ('press', 'release', 'both')
+
+
+def switch_mode(binding: models.SwitchBinding) -> int:
+    if binding.mode == 'cycle':
+        return len(SWITCH_MODES) + SWITCH_ADVANCES.index(binding.advance or 'press')
+    return SWITCH_MODES.index(binding.mode)
+
+
 GESTURES_FLAG = 1 << 14
 GESTURES = struct.Struct('<16H')
 SWITCH_HOOKS = struct.Struct('<HH?')

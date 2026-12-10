@@ -50,6 +50,7 @@ from .compiler_wire import (
     optional_byte,
     pack_document,
     pack_name,
+    switch_mode,
 )
 from .patch_graph import PatchCompiler, binding_map_path
 
@@ -363,7 +364,10 @@ def compile_show(
             )
             continue
         buttons.add(assignment.button)
-        on = compiler.add(assignment.on, path + '.on')
+        on = compiler.add(
+            assignment.primary_action,
+            path + ('.steps' if assignment.steps is not None else '.on'),
+        )
         off = (
             compiler.add(assignment.off, path + '.off')
             if assignment.off is not None
@@ -430,7 +434,7 @@ def compile_show(
         switch_records.append(
             SWITCH.pack(
                 button,
-                ('press', 'momentary', 'latched').index(assignment.mode),
+                switch_mode(assignment),
                 on,
                 off,
                 fixed_text(name, 64, target, path + '.name', errors, unicode=True),
