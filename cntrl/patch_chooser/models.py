@@ -104,14 +104,6 @@ def infer_patch_type(value: object) -> object:
     return value
 
 
-def default_switch_off_value(value: object) -> object:
-    if isinstance(value, dict) and 'controller' in value and 'value' not in value:
-        patch = infer_patch_type(value)
-        if isinstance(patch, dict) and patch.get('type') == 'control-change':
-            return patch | {'value': 0}
-    return value
-
-
 def parse_binding(value: object) -> 'Patch | SwitchBinding | ExpressionAssignment':
     if isinstance(value, (SwitchBinding, ExpressionAssignment)):
         return value
@@ -276,7 +268,7 @@ class ChannelMessage(OutputMessage, frozen=True):
 class ControlChange(ChannelMessage, frozen=True):
     type: Literal['control-change']
     controller: Annotated[int, Field(strict=True, ge=0, le=127)]
-    value: Annotated[int, Field(strict=True, ge=0, le=16383)]
+    value: Annotated[int, Field(strict=True, ge=0, le=16383)] = 0
     resolution: Literal[7, 14] = Field(default=7, exclude_if=lambda v: v == 7)
 
     @model_validator(mode='after')
@@ -292,7 +284,7 @@ class ControlChange(ChannelMessage, frozen=True):
 
 class PitchBend(ChannelMessage, frozen=True):
     type: Literal['pitch-bend']
-    value: Annotated[int, Field(strict=True, ge=-8192, le=8191)]
+    value: Annotated[int, Field(strict=True, ge=-8192, le=8191)] = 0
 
 
 class Nrpn(ChannelMessage, frozen=True):
@@ -854,7 +846,7 @@ class SwitchEnter(BaseModel, frozen=True):
 
 class ShiftedActions(BaseModel, frozen=True):
     on: Patch
-    off: Annotated[Patch | None, BeforeValidator(default_switch_off_value)] = None
+    off: Patch | None = None
     gestures: SwitchGestures | None = None
 
     model_config = ConfigDict(extra='forbid')
@@ -867,7 +859,7 @@ class SwitchBinding(BaseModel, frozen=True):
     style: Style | None = None
     mode: Literal['press', 'momentary', 'latched', 'cycle'] = 'press'
     on: Patch | None = None
-    off: Annotated[Patch | None, BeforeValidator(default_switch_off_value)] = None
+    off: Patch | None = None
     steps: Annotated[list[Patch], Field(min_length=2)] | None = None
     advance: Literal['press', 'release', 'both'] | None = None
     gestures: SwitchGestures | None = None

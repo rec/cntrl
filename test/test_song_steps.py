@@ -28,7 +28,7 @@ def test_scene_opens_from_browser_and_plays_in_songs(
         'accent': {'controller': 7, 'value': 100},
         'verse': {
             'scene': {'a': 'tap', 'f': 'accent'},
-            'cleanup': {'controller': 7, 'value': 0},
+            'cleanup': {'controller': 7},
         },
     }
     instruments = {'synth': {'output': 'din', 'channel': 1}}

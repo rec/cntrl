@@ -386,7 +386,7 @@ one instrument, all routing fields required by the message must be explicit.
 | Fields | Implied type |
 | --- | --- |
 | `program` | `program-change` |
-| `controller`, `value` | `control-change` |
+| `controller` | `control-change` |
 | `note`, `velocity` | `note-on` |
 | `value` with no other message selector | `pitch-bend` |
 | `parameter`, `value` | `nrpn` |
@@ -399,6 +399,8 @@ one instrument, all routing fields required by the message must be explicit.
 For example, `{output = 'din', channel = 1, controller = 7, value = 100}`
 sends CC 7 with value 100. `{instrument = 'piano', program = 7}` selects
 program 7 through that instrument's configured profile and output.
+Use `{type = 'pitch-bend'}` for centered pitch bend when the sole instrument
+provides the routing.
 
 Explicit types take precedence and keep their normal field validation. Use
 `type = 'note-off'` to request Note Off. System events such as Start, Stop and
@@ -418,8 +420,8 @@ above.
 | Type | Required fields | Optional executable fields |
 | --- | --- | --- |
 | `program-change` (instrument) | `program`, `instrument` unless there is only one | `bank`, `volume`, `pan` |
-| `control-change` | `output`, `channel`, `controller`, `value` | `resolution` (7 or 14) |
-| `pitch-bend` | `output`, `channel`, `value` | None |
+| `control-change` | `output`, `channel`, `controller` | `value` (default 0), `resolution` (7 or 14) |
+| `pitch-bend` | `output`, `channel` | `value` (default 0, centered) |
 | `nrpn` | `output`, `channel`, `parameter`, `value` | `resolution` (7 or 14) |
 | `rpn` | `output`, `channel`, `parameter` (1), `value` | None |
 | `sysex` | `output`, `data` | None |
@@ -444,7 +446,7 @@ replace the parent performance display.
 A Scene's optional `cleanup` patch runs once on normal departure, after the
 Scene releases its controls and before the next patch plays. It runs when you
 press Back or step out of a Scene in a song, even if you used none of the
-Scene's switches. For example, `cleanup = {output = 'din', channel = 1, controller = 64, value = 0}`
+Scene's switches. For example, `cleanup = {output = 'din', channel = 1, controller = 64}`
 releases sustain on DIN channel 1. Use actions that can run during switch cleanup.
 
 Channels are 1..16. Programs use 1..128 or the existing program-name regular

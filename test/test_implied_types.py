@@ -20,6 +20,7 @@ from cntrl.patch_chooser import (
     ('kind', 'fields'),
     [
         ('program-change', {'program': 7}),
+        ('control-change', {'controller': 7}),
         ('control-change', {'controller': 7, 'value': 100}),
         ('note-on', {'note': 64, 'velocity': 64}),
         ('pitch-bend', {'value': -300}),
@@ -116,6 +117,8 @@ def test_instrument_program_and_derived_overrides_keep_their_meaning() -> None:
         {'note': 64, 'velocity': -1},
         {'controller': 7, 'note': 64, 'velocity': 64, 'value': 10},
         {'program': 7, 'data': [1]},
+        {'parameter': 130},
+        {'type': 'rpn'},
         {},
     ],
 )

@@ -12,6 +12,7 @@ from cntrl.patch_chooser import (
     compiler_errors,
     compiler_inputs,
     compiler_wire,
+    midi_messages,
     models,
     patch_graph,
     resolved,
@@ -598,6 +599,21 @@ def test_named_message_wire_encoding_and_export(
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert exported['patches']['event'] == patch
     assert compiler.compile_show(exported, {}, [], target) == data
+
+
+@pytest.mark.parametrize(
+    ('message', 'wire'),
+    [
+        ({'type': 'control-change', 'controller': 64}, 'b34000'),
+        ({'type': 'pitch-bend'}, 'e30040'),
+    ],
+)
+def test_omitted_midi_value_encodes_logical_zero(
+    message: dict[str, object], wire: str
+) -> None:
+    patch = patch_graph.normalize_patch(message | {'output': 'din', 'channel': 4})
+    assert isinstance(patch, models.OutputMessage)
+    assert midi_messages.encode(patch) == bytes.fromhex(wire)
 
 
 @pytest.mark.parametrize(
