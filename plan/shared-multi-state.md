@@ -16,7 +16,8 @@ parameter state](../doc/momentary-latched.md#multistate-switches).
 it through song navigation. It runs the configured entry actions and installs
 the Scene's controls. Authors can use the entry actions to establish a known
 starting state, such as Clean with Boost off. Leaving an activated Scene follows
-its normal cleanup rules. [Scene entry and cleanup](../doc/patches.md)
+its optional, explicitly configured cleanup patch. Configure Boost Off there
+when the Scene should turn Boost off on departure. [Scene entry and cleanup](../doc/patches.md)
 
 **Inspect** is an explicit, read-only way to view the same Scene. It displays
 the steps that match the MIDI values the pedal currently knows. For cycles that
@@ -31,12 +32,18 @@ A footswitch and an incoming MIDI mapping can invoke the same action. For
 example, bind a footswitch press and a Note On to advance the same Boost cycle.
 After either input advances it, the other advances from the new position. A CC
 mapping can instead request Boost On for a particular value. Receiving that
-value twice must leave Boost on. An incoming message is evidence for a trigger;
-the scheduler records destination state when it submits the resulting output.
+value twice must leave Boost on. Match MIDI by source port, channel, message and value. Treat positive-velocity
+Note On as a press and both Note Off and zero-velocity Note On as release.
+Forward matched messages along their configured routes by default. Allow a
+mapping to explicitly consume its trigger. During Inspect the active Scene
+continues to handle incoming MIDI. The scheduler records destination state when it submits the resulting output.
 
 Compile both bindings to the same action reference. Decode the physical edge
 or matched MIDI message at its input, then enqueue one invocation through the
-shared execution path. Resolve the next step when the invocation is dispatched.
+shared execution path. Process accepted triggers in arrival order. For actions affecting the same
+state, finish the previous invocation before resolving the next one, even when
+the triggers came from different bindings. After partial delivery, use the
+scheduler's actual known values.
 For a command such as Finish Take, let the recorder check its own state at
 dispatch. A second Finish Take after completion must never start another take.
 
@@ -62,7 +69,15 @@ selects Lead and B's next press selects Clean. A program selection made by
 another patch has the same effect. Each button owns its ordering. The scheduler
 already owns the shared values.
 
-If no step fully matches, or several fully match, show no definite current step
+During config validation, resolve patch references and aliases before comparing
+steps within each multistate. Reject duplicate resolved steps. For an observable
+multistate, each pair must assign different final values to at least one shared
+parameter on the same destination and channel. Otherwise the steps can both
+match. For example, Boost On overlaps Boost On plus Delay On. Report both step
+positions and the conflicting patterns before emitting the compiled setup.
+Different multistates may freely share steps such as Crunch.
+
+If no step fully matches, show no definite current step
 and run step one on the next edge. Preserve useful feedback such as partial
 match, unknown destination state, and pending execution. Follow the scheduler's
 existing invalidation rules for disconnection, reset, and program changes.
@@ -72,10 +87,8 @@ directly on an instrument may be invisible to the pedal.
 If any step contains an action whose result cannot be observed, such as an
 external transport command without feedback or arbitrary SysEx, use the
 execution position for the whole cycle. Advance on
-successful completion. This also lets a sequence deliberately visit the same
-MIDI value twice with different successors, provided it uses an explicit
-execution position. Repeated indistinguishable states would otherwise always
-fall back to step one.
+successful completion. Keep the last successful position for the loaded setup
+across page visits.
 
 ## Firmware and compiler
 
@@ -100,21 +113,12 @@ fall back to step one.
    setup-local ID for the runtime. Serialize advances through the same shared
    position so two accepted edges execute consecutive steps. Confirm the
    authoring syntax and lifetime before adding this wire-format change.
-4. Preserve cleanup ownership independently of position. Seeing Boost on
-   through a shared match gives the observing binding no obligation to send Off.
-   For a migrated latch that cleaned up on exit, retain its conditional cleanup
-   only when that binding actually activated On and still owns it. An
-   unconditional Scene exit action is appropriate only when the author wants
-   Off sent on every exit.
-5. Retire authored latches after the behavior above works in Switches and
-   Scenes. Map On and Off to ordered steps with press advancement. Audit
-   shifted latch actions, entry and exit hooks, and opaque latches before
-   removing the old path. Current cycle validation forbids shifted actions.
-   Verify each supported latch form has an equivalent representation. Update
-   [SwitchBinding](../cntrl/patch_chooser/models.py), the switch record encoder
-   and decoder, resolved setup export, and the control-binding documentation
-   together. Keep existing compiled setups readable and verify their behavior
-   before retiring the legacy runtime handling.
+4. Run optional Scene cleanup once on departure from an activated Scene.
+   Merely observing or advancing a cycle creates no automatic Off action.
+5. Remove the authored and firmware latch mode. Represent toggles as two-step
+   cycles. Update [SwitchBinding](../cntrl/patch_chooser/models.py), the switch
+   encoder and decoder, resolved setup export, examples and documentation
+   together. There are no existing installations requiring migration.
 
 For Scene inspection, resolve the selected Scene's bindings and prepare the
 patterns through the same code used for activation. Render the indicators with
@@ -143,40 +147,26 @@ actions. The exact button or menu entry for Inspect is a UI decision.
   Verify both indicators and the single outgoing Off message. Repeat after
   leaving and reopening the page.
 - Select Crunch externally through CNTRL, then exercise two cycles with different
-  orders. Check destination and channel isolation, compound steps, ambiguity,
+  orders. Check destination and channel isolation, compound steps,
   partial matches, and invalidation on disconnect.
 - Exercise all three edge modes with an opaque step. Check wraparound, failed
   delivery, and two queued presses against a shared sequence. Verify that two
   independent local bindings keep independent positions.
-- Close the observer first and the originating binding second. Verify the
-  observer sends nothing and the originating binding performs its configured
-  cleanup once. Cover shifted legacy bindings and compiled setup round trips.
+- Reject duplicate steps through aliases and overlapping compound steps at
+  validation. Accept a named step reused across different cycles.
+- Send a Note On followed by a zero-velocity Note On to a press-only binding.
+  Verify one invocation and check default forwarding and explicit consumption.
+- Leave a Scene with Boost on, first without cleanup and then with an explicit
+  Boost Off cleanup patch. Expect zero and one Off messages respectively.
+  Opening and closing Inspect sends neither entry nor cleanup messages.
 
 ## Open design issues
 
-- **Ambiguous matches can strand a cycle.** Two steps that both send CC 7
-  value 64 can repeatedly select step one under the fallback rule. Specify how
-  an author selects execution-position tracking even for observable steps, and
-  how long a local position survives after its Scene closes.
-- **Queued actions can race across bindings.** A footswitch and MIDI mapping
-  may both read Boost Off before either has submitted Boost On. Define ordering
-  across sources, including bindings with different step orders targeting the
-  same parameter, and what the second invocation sees after partial delivery.
-- **MIDI mappings need a dispatch contract.** Specify the source port, channel,
-  message and value match, the meaning of Note On with zero velocity, and
-  whether matched input also follows normal forwarding. Inspect must keep the
-  currently active mappings live without activating the inspected Scene's map.
 - **Recorder commands need identities independent of the UI.** The current
   press handler interprets a slot according to the open menu and selected job.
   Resolve that context at the footswitch, then expose the underlying command to
   MIDI. Specify what a command reports when its required transport state has
   changed before dispatch.
-- **Latch migration still has gaps.** Legacy On/Off actions can affect different
-  parameters, so both patterns may match simultaneously. A latch whose On
-  matches requests Off, whereas the proposed ambiguous-cycle rule requests
-  step one (On). Cover this case, shifted actions and conditional cleanup
-  before declaring two-step cycles equivalent to latches.
-
 ## Additional work beyond the prompt
 
 None.
