@@ -312,7 +312,7 @@ void backward_playback_preserves_the_saved_phrase() {
     assert(saved.start({},0,true));
     for (unsigned i = 0; i < 16 && saved.status() == MidiFilePlayer::Status::indexing; ++i) saved.poll(0,0,s.sink);
     assert(saved.duration() == beat && saved.event_count() == 6);
-    MidiFilePlayer::Event first; assert(MidiFilePlayer::read_event(index,0,first));
+    PhraseEvent first; assert(MidiFilePlayer::read_event(index,0,first));
     assert(first.time == beat / 8 && first.status == 0x90 && first.first == 60 && first.second == 100);
     saved.cancel(); s.loop.save_complete(true);
     assert(s.loop.play_stop(s.clock())); s.poll(beat * 3);
@@ -425,7 +425,7 @@ void event_and_decoder_growth_failures_report_memory_without_replacing_the_take(
 }
 void compact_payload_uses_message_lengths_and_four_byte_times() {
     for (unsigned count : {24u,512u}) {
-        CompactLoop loop;
+        MidiPhrase loop;
         for (unsigned i = 0; i < count; ++i) {
             Packet packet{uint8_t(i & 1 ? 8 : 9),{uint8_t(i & 1 ? 0x80 : 0x90),60,uint8_t(i & 1 ? 0 : 100)}};
             assert(loop.append(&packet,1,uint64_t(i) * 256));
@@ -433,15 +433,15 @@ void compact_payload_uses_message_lengths_and_four_byte_times() {
         assert(loop.payload_bytes() == count * 7 && loop.trim());
         assert(loop.storage_bytes() <= loop.payload_bytes() + 128);
     }
-    CompactLoop short_messages;
+    MidiPhrase short_messages;
     const Packet program{12,{0xc0,7,0}}, pressure{13,{0xd0,51,0}};
     assert(short_messages.append(&program,1,0) && short_messages.append(&pressure,1,256));
     assert(short_messages.payload_bytes() == 12);
-    MidiFilePlayer::Event event;
+    PhraseEvent event;
     assert(short_messages.event(1,event) && event.time == 256 && event.status == 0xd0 && event.first == 51 && !event.second);
 }
 void compact_insertion_preserves_checkpoints_groups_and_terminal_reservations() {
-    CompactLoop loop;
+    MidiPhrase loop;
     for (unsigned i = 0; i < 70; ++i) {
         Packet packet{9,{0x90,uint8_t(i),100}};
         assert(loop.append(&packet,1,(i + 1) * 1024));
@@ -449,15 +449,23 @@ void compact_insertion_preserves_checkpoints_groups_and_terminal_reservations() 
     const Packet pair[] = {{11,{0xb0,1,65}},{11,{0xb0,33,17}}};
     assert(loop.append(pair,2,16 * 1024 + 512));
     for (unsigned i = 0; i < 72; ++i) {
-        MidiFilePlayer::Event event; assert(loop.event(i,event));
+        PhraseEvent event; assert(loop.event(i,event));
         if (i == 16 || i == 17) assert(event.previous == 17 && event.next == 19 && event.first == (i == 16 ? 1 : 33));
         else assert(event.status == 0x90 && event.first == (i < 16 ? i : i - 2));
     }
-    CompactLoop terminal;
+    loop.length = 72 * 1024;
+    assert(loop.prepare_reverse());
+    for (unsigned row : {54u,55u}) {
+        PhraseEvent event;
+        assert(loop.reversed(row,event));
+        assert(event.time == loop.length - (16 * 1024 + 512));
+        assert(event.previous == 55 && event.next == 57 && event.first == (row == 54 ? 1 : 33));
+    }
+    MidiPhrase terminal;
     Packet on{9,{0x90,60,100}}, off{8,{0x80,60,0}};
     assert(terminal.append(&on,1,0,1));
     cntrl::memory_fail_after = 0;
-    assert(terminal.append(&off,1,CompactLoop::beat));
+    assert(terminal.append(&off,1,MidiPhrase::beat));
     cntrl::memory_fail_after = -1;
 }
 void repeated_attacks_keep_fifo_velocities_and_receive_individual_stop_releases() {

@@ -75,7 +75,7 @@ public:
             || (sink_ && sink_->loop_control_reset_pending()));
     }
     bool playing() const { return state_ == State::playing || state_ == State::overdub_armed || state_ == State::overdubbing || state_ == State::preparing || state_ == State::undo_pending || (state_ == State::closing && active_ < 3); }
-    const CompactLoop *stopped_take() const {
+    const MidiPhrase *stopped_take() const {
         return active_ < 3 && !file_transport_busy() && !saving_ ? &generations_[active_].data : nullptr;
     }
     bool unsaved() const { return dirty_; }
@@ -369,13 +369,13 @@ private:
             abort_candidate(memory_failures != failures ? Error::memory : Error::capacity);
     }
     static constexpr unsigned absent = 3;
-    struct Generation { CompactLoop data; uint64_t length = 0, last_time = 0; unsigned count = 0; };
+    struct Generation { MidiPhrase data; uint64_t length = 0, last_time = 0; unsigned count = 0; };
     struct Held { uint16_t source, count; uint8_t channel, key; };
     MidiFilePlayer &player_;
     MidiFileRecorder &recorder_;
     LooperSettings settings_;
     std::array<Generation,3> generations_;
-    CompactLoop scratch_;
+    MidiPhrase scratch_;
     LoopFile import_index_;
     CompactLoopPlayback playback_;
     CompactLoopSmf export_;
@@ -450,7 +450,7 @@ private:
         // These owners are unpinned while no candidate is being prepared.
         g.data.clear(); scratch_.clear();
         order_.clear(); held_.clear(); capture_.release();
-        CompactLoop data;
+        MidiPhrase data;
         MemoryBuffer held;
         LoopCapture capture;
         capture.discarded = capture_.discarded;
@@ -555,19 +555,19 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(looper_prepare_output)
 #endif
-    bool prepare_output(const CompactLoop &data) {
+    bool prepare_output(const MidiPhrase &data) {
         if (!sink_->begin_loop_preparation()) return false;
         struct Key { unsigned id, count; };
         CheckedArray<Key> keys;
         unsigned peak = 0, outputs = 0;
         for (unsigned mask = settings_.outputs; mask; mask &= mask - 1) ++outputs;
         for (unsigned i = 0; i < data.count(); ++i) {
-            MidiFilePlayer::Event event; if (!data.event(i,event)) return false;
+            PhraseEvent event; if (!data.event(i,event)) return false;
             Packet packet{uint8_t(event.status >> 4),{event.status,event.first,event.second}};
             if (!settings_.transform.apply(packet)) continue;
             Parameter parameter; const Parameter *logical = nullptr;
             if (event.previous && i + 1 == event.previous) {
-                MidiFilePlayer::Event second; if (!data.event(i + 1,second)) return false;
+                PhraseEvent second; if (!data.event(i + 1,second)) return false;
                 unsigned count = event.next - event.previous;
                 parameter.channel = packet.bytes[0] & 15;
                 parameter.kind = count == 2 ? Parameter::cc14 : event.first == 99 ? (count == 5 ? Parameter::nrpn7 : Parameter::nrpn14) : Parameter::rpn14;
@@ -598,8 +598,8 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(looper_merge_event)
 #endif
-    MidiFilePlayer::Event merge_event(unsigned index) {
-        MidiFilePlayer::Event event;
+    PhraseEvent merge_event(unsigned index) {
+        PhraseEvent event;
         if (index < base_count_) generations_[active_].data.event(index,event);
         else {
             generations_[candidate_].data.event(index - base_count_,event);
@@ -687,7 +687,7 @@ private:
         }
         if (import_stage_ == 2) {
             for (unsigned i = 0; i < 16 && import_cursor_ < import_count_; ++i) {
-                MidiFilePlayer::Event event;
+                PhraseEvent event;
                 if (!MidiFilePlayer::read_event(import_index_,import_cursor_++,event) || event.status < 0x80 || event.status >= 0xf0) { abort_candidate(Error::file); return; }
                 capture({uint8_t(event.status >> 4),{event.status,event.first,event.second}},0,event.time);
                 if (state_ != State::loading) return;

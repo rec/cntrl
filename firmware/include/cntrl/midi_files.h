@@ -148,15 +148,15 @@ public:
         bool valid = file ? player.status() == MidiFilePlayer::Status::playing : loop != nullptr;
         const unsigned count = file ? player.event_count() : loop ? loop->count() : 0;
         for (unsigned work = 0; valid && arp_position_ < count && work < 32; ++work, ++arp_position_) {
-            MidiFilePlayer::Event event;
+            PhraseEvent event;
             valid = file ? MidiFilePlayer::read_event(index_,arp_position_,event) : loop->event(arp_position_,event);
             if (valid && event.status < 0xf0) {
-                const uint64_t time = file ? event.time : multiply_divide(event.time,500000,CompactLoop::beat);
+                const uint64_t time = file ? event.time : multiply_divide(event.time,500000,MidiPhrase::beat);
                 valid = arp.import_event(time,{uint8_t(event.status >> 4),{event.status,event.first,event.second}});
             }
         }
         if (valid && arp_position_ < count) return true;
-        const uint64_t duration = file ? player.duration() : loop ? multiply_divide(loop->length,500000,CompactLoop::beat) : 0;
+        const uint64_t duration = file ? player.duration() : loop ? multiply_divide(loop->length,500000,MidiPhrase::beat) : 0;
         if (file) player.cancel();
         if (!valid || !arp.finish_import(duration,clock)) {
             arp.stop(); arp_source_ = ArpSource::none; arp_error_ = "Cannot prepare Mono Arp";

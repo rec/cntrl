@@ -159,8 +159,9 @@ public:
         if (event_pending_) { stream_event(); return; }
         if (position_ < events_) {
             Event event;
-            if (!read_event(*index_, settings_.reverse ? events_ - position_ - 1 : position_, event)) { fail(); return; }
-            if (settings_.reverse && !event.reverse_time(time_)) { fail(); return; }
+            const auto direction = settings_.reverse ? PhraseDirection::reverse : PhraseDirection::forward;
+            if (!read_phrase_event([this](unsigned row, Event &value) { return read_event(*index_, row, value); },
+                                   events_, time_, position_, direction, event)) { fail(); return; }
             if (progress < event.time) return;
             ++position_;
             if (event.status == 0xf0 || event.status == 0xf7) {

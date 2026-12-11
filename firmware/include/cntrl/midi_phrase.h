@@ -1,5 +1,6 @@
 #pragma once
 #include "midi_stream_timeline.h"
+#include <cstring>
 
 namespace cntrl::midi {
 
@@ -24,6 +25,184 @@ struct PhraseEvent {
         if (packet.cin == 11 && first >= 64 && first <= 69)
             std::swap(second, reverse_value);
         return true;
+    }
+};
+
+enum class PhraseDirection { forward, reverse };
+
+// Short-message groups occupy a contiguous range. Streamed payloads keep
+// their source links so the sender can deliver their bytes in original order.
+template<class ReadEvent>
+bool read_phrase_event(ReadEvent read, unsigned count, uint64_t duration,
+                       unsigned position, PhraseDirection direction, PhraseEvent &event) {
+    if (position >= count) return false;
+    if (direction == PhraseDirection::forward) return read(position, event);
+
+    const unsigned source = count - position - 1;
+    if (!read(source, event)) return false;
+    if (event.status < 0xf0 && event.previous) {
+        const unsigned first = event.previous - 1, end = event.next - 1;
+        if (end > count || source < first || source >= end) return false;
+        if (!read(first + end - source - 1, event)) return false;
+        event.previous = count - end + 1;
+        event.next = count - first + 1;
+    }
+    return event.reverse_time(duration);
+}
+
+// The byte stream carries complete channel messages. Times are relative musical
+// ticks; sparse checkpoints bound random access to at most 31 message lengths.
+class MidiPhrase {
+public:
+    static constexpr uint64_t beat = uint64_t(1) << 32;
+    static constexpr unsigned ticks_per_beat = 1u << 24;
+    struct Group { uint16_t first; uint8_t count, reserved = 0; };
+    bool reserve(unsigned events, unsigned bytes) {
+        const unsigned event_capacity = (events + 31) / 32 * 32;
+        const unsigned byte_capacity = (bytes + 95) / 96 * 96;
+        return grow(times_,event_capacity * 4) && grow(bytes_,byte_capacity)
+            && grow(checkpoints_,((events + 31) / 32) * 4);
+    }
+    bool append(const Packet *packets, unsigned count, uint64_t time, unsigned terminal = 0) {
+        unsigned bytes = 0;
+        for (unsigned i = 0; i < count; ++i) bytes += packets[i].size();
+        if (!reserve(count_ + count + terminal,used_ + bytes + terminal * 3)
+            || (count > 1 && !grow(groups_,((groups_count_ + 8) / 8) * 8 * sizeof(Group)))) return false;
+        unsigned row = count_;
+        const uint32_t tick = uint32_t((time + 128) >> 8);
+        while (row && times()[row - 1] > tick) --row;
+        const unsigned offset = byte_offset(row);
+        std::memmove(bytes_.data + offset + bytes,bytes_.data + offset,used_ - offset);
+        std::memmove(times() + row + count,times() + row,(count_ - row) * 4);
+        unsigned cursor = offset;
+        for (unsigned i = 0; i < count; ++i) {
+            std::memcpy(bytes_.data + cursor,packets[i].bytes,packets[i].size()); cursor += packets[i].size();
+            times()[row + i] = tick;
+        }
+        for (unsigned i = 0; i < groups_count_; ++i) if (groups()[i].first >= row) groups()[i].first += uint16_t(count);
+        if (count > 1) {
+            unsigned at = 0;
+            while (at < groups_count_ && groups()[at].first < row) ++at;
+            std::memmove(groups() + at + 1,groups() + at,(groups_count_ - at) * sizeof(Group));
+            groups()[at] = {uint16_t(row),uint8_t(count),0}; ++groups_count_;
+        }
+        if (!(row % 32)) reinterpret_cast<uint32_t *>(checkpoints_.data)[row / 32] = offset;
+        count_ += count; used_ += bytes;
+        rebuild_checkpoints(row / 32);
+        reverse_.clear();
+        return true;
+    }
+    bool event(unsigned row, PhraseEvent &event) const {
+        if (row >= count_) return false;
+        event = {};
+        event.time = uint64_t(times()[row]) << 8;
+        const uint8_t *bytes = bytes_.data + byte_offset(row);
+        event.status = bytes[0]; event.first = bytes[1];
+        event.second = message_size(bytes[0]) == 3 ? bytes[2] : 0;
+        if (reverse_.size) event.reverse_value = reverse_.data[row];
+        unsigned first = 0, end = groups_count_;
+        while (first < end) {
+            unsigned middle = first + (end - first) / 2;
+            if (groups()[middle].first <= row) first = middle + 1;
+            else end = middle;
+        }
+        if (first) {
+            const auto &group = groups()[first - 1];
+            if (row < unsigned(group.first) + group.count) {
+                event.previous = unsigned(group.first) + 1; event.next = unsigned(group.first) + group.count + 1;
+            }
+        }
+        return true;
+    }
+    bool reversed(unsigned row, PhraseEvent &result) const {
+        return read_phrase_event([this](unsigned index, PhraseEvent &value) { return event(index, value); },
+                                 count_, length, row, PhraseDirection::reverse, result)
+            && result.reverse_message();
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(compact_loop_prepare_reverse)
+#endif
+    bool prepare_reverse() {
+        if (!count_) return true;
+        if (reverse_.size == count_) return true;
+        MemoryBuffer values;
+        if (!values.resize(count_)) return false;
+        std::memset(values.data,0,count_);
+        struct Onset { uint8_t channel, note, velocity, padding; };
+        CheckedArray<Onset> onsets;
+        uint8_t holds[16][6] = {};
+        for (unsigned i = 0; i < count_; ++i) {
+            PhraseEvent e; if (!event(i,e)) return false;
+            unsigned kind = e.status >> 4, channel = e.status & 15;
+            if (kind == 9 && e.second) {
+                if (onsets.size() == onsets.capacity() && !onsets.reserve(onsets.size() + 8)) return false;
+                if (!onsets.append({uint8_t(channel),e.first,e.second,0})) return false;
+            } else if (kind == 8 || (kind == 9 && !e.second)) {
+                unsigned j = 0;
+                while (j < onsets.size() && (onsets[j].channel != channel || onsets[j].note != e.first)) ++j;
+                if (j == onsets.size()) return false;
+                values.data[i] = onsets[j].velocity;
+                for (unsigned k = j + 1; k < onsets.size(); ++k) onsets[k - 1] = onsets[k];
+                onsets.resize(onsets.size() - 1);
+            } else if (kind == 11 && e.first >= 64 && e.first <= 69) {
+                values.data[i] = holds[channel][e.first - 64]; holds[channel][e.first - 64] = e.second;
+            }
+        }
+        reverse_.swap(values); return true;
+    }
+    void release_reverse() { reverse_.clear(); }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(compact_loop_trim)
+#endif
+    bool trim() {
+        return times_.resize(count_ * 4) && bytes_.resize(used_)
+            && groups_.resize(groups_count_ * sizeof(Group)) && checkpoints_.resize(((count_ + 31) / 32) * 4);
+    }
+    void clear() {
+        times_.clear(); bytes_.clear(); groups_.clear(); checkpoints_.clear(); reverse_.clear();
+        count_ = used_ = groups_count_ = 0; length = 0;
+    }
+    void swap(MidiPhrase &other) {
+        times_.swap(other.times_); bytes_.swap(other.bytes_); groups_.swap(other.groups_);
+        checkpoints_.swap(other.checkpoints_); reverse_.swap(other.reverse_);
+        std::swap(count_,other.count_); std::swap(used_,other.used_); std::swap(groups_count_,other.groups_count_); std::swap(length,other.length);
+    }
+    unsigned count() const { return count_; }
+    unsigned payload_bytes() const { return used_ + count_ * 4; }
+    unsigned storage_bytes() const {
+        unsigned bytes = 0;
+        for (const auto *buffer : {&times_,&bytes_,&groups_,&checkpoints_,&reverse_})
+            bytes += unsigned(memory_allocation_charge(buffer->data,buffer->size));
+        return bytes;
+    }
+    uint64_t length = 0;
+private:
+    MemoryBuffer times_, bytes_, groups_, checkpoints_, reverse_;
+    unsigned count_ = 0, used_ = 0, groups_count_ = 0;
+    uint32_t *times() { return reinterpret_cast<uint32_t *>(times_.data); }
+    const uint32_t *times() const { return reinterpret_cast<const uint32_t *>(times_.data); }
+    Group *groups() { return reinterpret_cast<Group *>(groups_.data); }
+    const Group *groups() const { return reinterpret_cast<const Group *>(groups_.data); }
+    static unsigned message_size(uint8_t status) { return (status >> 4 == 12 || status >> 4 == 13) ? 2 : 3; }
+    static bool grow(MemoryBuffer &storage, unsigned size) { return size <= storage.size || allocate(storage,size); }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(compact_loop_allocate)
+#endif
+    static bool allocate(MemoryBuffer &storage, unsigned size) { return storage.resize(size); }
+    unsigned byte_offset(unsigned row) const {
+        if (row == count_) return used_;
+        const auto *checkpoints = reinterpret_cast<const uint32_t *>(checkpoints_.data);
+        unsigned first = row / 32 * 32, offset = checkpoints[first / 32];
+        for (unsigned i = first; i < row; ++i) offset += message_size(bytes_.data[offset]);
+        return offset;
+    }
+    void rebuild_checkpoints(unsigned block) {
+        auto *checkpoints = reinterpret_cast<uint32_t *>(checkpoints_.data);
+        unsigned first = block * 32, offset = first ? checkpoints[block] : 0;
+        for (unsigned i = first; i < count_; ++i) {
+            if (!(i % 32)) checkpoints[i / 32] = offset;
+            offset += message_size(bytes_.data[offset]);
+        }
     }
 };
 

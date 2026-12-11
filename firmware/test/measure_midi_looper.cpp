@@ -53,10 +53,10 @@ void measure(unsigned count, unsigned outputs, bool controllers, bool together =
             idle,armed,captured,playing,cntrl::memory_used,cntrl::memory_peak);
         std::printf("  payload=%u generation_storage=%u\n",loop.payload_bytes(),loop.storage_bytes());
         cntrl::memory_peak = cntrl::memory_used;
-        assert(loop.reverse({0,1,false}));
+        assert(loop.direction({0,1,false}));
         for (unsigned i = 0; i < 256; ++i) loop.poll({0,1,false},false,outputs,output);
         assert(loop.state() == MidiLooper::State::stopped && loop.events() == count);
-        std::printf("  reverse_retained=%u reverse_peak=%u generation_storage=%u payload_with_undo=%u\n",
+        std::printf("  reverse_retained=%u reverse_peak=%u generation_storage=%u payload=%u\n",
             cntrl::memory_used,cntrl::memory_peak,loop.storage_bytes(),loop.payload_bytes());
         cntrl::memory_peak = cntrl::memory_used;
         assert(loop.direction({0,1,false}));

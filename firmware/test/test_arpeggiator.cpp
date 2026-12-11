@@ -84,7 +84,7 @@ void loop_and_arpeggiator_groups_cannot_share_an_output_lock() {
     arp.receive(0,0,{9,{0x90,60,100}},{beat,1,true});
     arp.receive(0,0,{8,{0x80,60,0}},{beat + beat / 2,1,true});
     assert(arp.record({beat + beat / 2,1,true})); arp.poll({2 * beat,1,true},1,0,sink);
-    cntrl::midi::CompactLoop loop;
+    cntrl::midi::MidiPhrase loop;
     const cntrl::midi::Packet group[] = {{11,{0xb0,1,8}},{11,{0xb0,33,9}}};
     assert(loop.append(group,2,0)); loop.length = beat;
     cntrl::midi::CompactLoopPlayback playback; assert(playback.bind(loop,false));
