@@ -63,6 +63,22 @@ The host looper measurement uses the same optimized test program against the hea
 
 Across seven alternating runs, the median of the per-run maximum receive time went from 2.5 to 2.1 µs. The median of the maximum poll time went from 24.8 to 26.1 µs and the median reverse preparation time went from 16.6 to 18.6 µs. These are host observations. The firmware build measures linked resource use. Physical pedal service latency has not been measured.
 
+The MC6 Pro baseline link uses the archived `3c213baa` headers with the same target sources and toolchain. The firmware linked successfully. The baseline package export stopped at a catalogue mismatch between the archived headers and the current language packs. The application link reports the following sizes in bytes.
+
+| Region | Baseline | Shared phrases | Change |
+| --- | ---: | ---: | ---: |
+| Flash code | 485,600 | 487,936 | +2,336 |
+| ITCM use | 192,492 | 191,436 | −1,056 |
+| ITCM headroom | 4,116 | 5,172 | +1,056 |
+| DTCM use | 315,648 | 315,936 | +288 |
+| RAM2 static use | 91,392 | 91,392 | 0 |
+
+## Implementation checks
+
+- The looper, file player and live Mono Arp use [one phrase codec](../firmware/include/cntrl/midi_phrase.h). A loop export and re-import compares forward and reverse event ordering, timestamps, overlapping pitches and pedal values. A separate looper test injects a reverse-index allocation failure and plays the retained take afterward.
+- The [file player tests](../firmware/test/test_midi_file.cpp) exercise split SysEx, reversal, and cancelled or blocked delivery. A 16,384-event file indexes and plays with at most 32 index writes per service call and within a 4 KiB checked-allocation budget in the host fixture.
+- [Mono Arp tests](../firmware/test/test_arpeggiator.cpp) check note and expression references, late controller insertion, output remapping and the same reversed phrase in RAM and file backing. The [file integration tests](../firmware/test/test_midi_stream_files.cpp) also enter through the file and stopped-loop transports, verify the source survives playback, and exercise independent file-based MIDI streams.
+
 ## Additional work beyond the prompt
 
 None.
