@@ -158,35 +158,39 @@ def check_conversion(directory: Path, *, raw_recovery: bool = False) -> None:
             raise BackupError(f'{record.path}: converted file checksum differs')
 
 
+def saved_starts(directory: Path) -> int:
+    counter = directory / 'starts.toml'
+    if not _exists(counter):
+        return 0
+    data = read_sync_file(counter)
+    latest = 0
+    for i in range(2):
+        record = data[i * 512 : (i + 1) * 512]
+        if len(record) != 512:
+            continue
+        try:
+            values = tomlkit.parse(record.decode('ascii')).unwrap()
+        except (UnicodeDecodeError, ParseError):
+            continue
+        value = values.get(f'slot{i}')
+        if not isinstance(value, dict):
+            continue
+        count, check = value.get('starts'), value.get('check')
+        if (
+            type(count) is int
+            and 0 < count <= 0x7FFFFFFFFFFFFFFF
+            and isinstance(check, str)
+            and check.lower() == f'{count ^ 0xFFFFFFFFFFFFFFFF:016x}'
+        ):
+            latest = max(latest, count)
+    if not latest:
+        raise BackupError(f'{counter}: no valid startup counter record')
+    return latest
+
+
 def recording_high_water(directory: Path) -> int:
     """Retain recording-name uniqueness without restoring a stale counter sector."""
-    minimum = 0
-    counter = directory / 'starts.toml'
-    if _exists(counter):
-        data = read_sync_file(counter)
-        valid = False
-        for i in range(2):
-            record = data[i * 512 : (i + 1) * 512]
-            if len(record) != 512:
-                continue
-            try:
-                values = tomlkit.parse(record.decode('ascii')).unwrap()
-            except (UnicodeDecodeError, ParseError):
-                continue
-            value = values.get(f'slot{i}')
-            if not isinstance(value, dict):
-                continue
-            count, check = value.get('starts'), value.get('check')
-            if (
-                type(count) is int
-                and 0 < count <= 0x7FFFFFFFFFFFFFFF
-                and isinstance(check, str)
-                and check.lower() == f'{count ^ 0xFFFFFFFFFFFFFFFF:016x}'
-            ):
-                minimum = max(minimum, count)
-                valid = True
-        if not valid:
-            raise BackupError(f'{counter}: no valid startup counter record')
+    minimum = saved_starts(directory)
     for path in _glob(directory / 'setups/midi', '*.mid'):
         parts = path.stem.split('-')
         if len(parts) == 2 and all(p.isascii() and p.isdigit() for p in parts):
@@ -207,14 +211,20 @@ def artifact_format(path: Path) -> str:
 
 
 def backup_pedal(
-    directory: Path, port: Path, connection: transport.SerialConnection | None = None
+    directory: Path,
+    port: Path,
+    connection: transport.SerialConnection | None = None,
+    *,
+    snapshot: bool = False,
+    include_sources: bool = True,
 ) -> None:
     _create_directory(directory)
     write_record(directory / 'backup-pending.toml', {'complete': False})
     setups = directory / 'setups'
     with sync_files():
         setups.mkdir()
-    print(f'Backup: {directory}', flush=True)
+    if not snapshot:
+        print(f'Backup: {directory}', flush=True)
     with (
         nullcontext(connection)
         if connection is not None
@@ -275,7 +285,7 @@ def backup_pedal(
                 with sync_files():
                     path.parent.mkdir(parents=True, exist_ok=True)
                 _write_file(path, pack)
-        raw_state = backup_state(client, directory, status)
+        raw_state = not snapshot and backup_state(client, directory, status)
         languages_valid = languages_valid and all(
             _is_file(p) for p in archived_languages
         )
@@ -293,14 +303,17 @@ def backup_pedal(
         selected = client.current()
         entries = client.catalogue()
         _write_file(directory / 'selected.txt', selected.encode())
-        _write_file(
-            directory / 'catalogue.txt',
-            '\n'.join(f'{e.name} {e.valid}' for e in entries).encode(),
-        )
+        if not snapshot:
+            _write_file(
+                directory / 'catalogue.txt',
+                '\n'.join(f'{e.name} {e.valid}' for e in entries).encode(),
+            )
         with sync_files():
             fonts = {int(p.stem, 16) for p in (setups / 'fonts').glob('*.cfont')}
             movies = {int(p.stem, 16) for p in (setups / 'movies').glob('*.cnsa')}
         healthy = languages_valid and all(e.valid for e in entries)
+        if snapshot and _exists(directory / 'unavailable-assets.txt'):
+            healthy = False
         snapshots: list[dict[str, object]] = []
         source_snapshots: set[str] = set()
         current_entries = {e.name: e for e in entries}
@@ -314,8 +327,10 @@ def backup_pedal(
                 _write_file(setups / f'{name}.bin', data)
                 try:
                     readable = resolved.upgrade(data, migrate_retired_pages=True)
-                    text = resolved.export(readable)
-                    _write_file(setups / f'{name}.toml', text.encode())
+                    if not snapshot:
+                        _write_file(
+                            setups / f'{name}.toml', resolved.export(readable).encode()
+                        )
                     backup_assets(client, readable, setups, fonts, movies)
                 except (
                     binary_format.DocumentFormatError,
@@ -362,10 +377,11 @@ def backup_pedal(
                 )
                 if version in binary_format.SETUP_VERSIONS:
                     readable = resolved.upgrade(data, migrate_retired_pages=True)
-                    _write_file(
-                        folder / f'{revision.number}.toml',
-                        resolved.export(readable).encode(),
-                    )
+                    if not snapshot:
+                        _write_file(
+                            folder / f'{revision.number}.toml',
+                            resolved.export(readable).encode(),
+                        )
                     backup_assets(client, readable, setups, fonts, movies)
                 print(
                     f'Saved {name} revision {revision.number}: {len(data)} bytes',
@@ -375,7 +391,7 @@ def backup_pedal(
             directory / 'history.toml', tomlkit.dumps({'revisions': snapshots}).encode()
         )
         library = songs.download(client)
-        undo = songs.download(client, undo=True) if raw_state else b''
+        undo = songs.download(client, undo=True) if raw_state or snapshot else b''
         _write_file(directory / 'songs.bin', library)
         if undo:
             _write_file(directory / 'songs-undo.bin', undo)
@@ -387,7 +403,7 @@ def backup_pedal(
             except (binary_format.DocumentFormatError, songs.SongLibraryError) as error:
                 healthy = False
                 print(f'Retained raw song library: {error}', file=sys.stderr)
-        for source in sorted(source_snapshots):
+        for source in sorted(source_snapshots) if include_sources else ():
             path = directory / 'raw/cntrl/source' / f'{source}.bin'
             with sync_files():
                 present = path.exists()
@@ -398,12 +414,17 @@ def backup_pedal(
             content = read_sync_file(path)
             if sha256(content).hexdigest() != source:
                 raise BackupError(f'{source}: source archive checksum mismatch')
-            source_archive.read(content)
-        if raw_state and (bundle := client.download_bundle()):
+            manifest, _ = source_archive.read(content)
+            if snapshot and any(
+                Path(n).suffix.lower() == '.hex' for n in manifest.files
+            ):
+                raise BackupError(f'{source}: source archive contains a .hex file')
+        if (raw_state or snapshot) and (bundle := client.download_bundle()):
             _write_file(directory / 'bundle.bin', bundle)
         write_backup_manifest(directory, complete=healthy, raw_state=raw_state)
     result = 'complete' if healthy else 'incomplete; raw recovery data retained'
-    print(f'Selected: {selected}\n{status}\nBackup {result}.', flush=True)
+    if not snapshot:
+        print(f'Selected: {selected}\n{status}\nBackup {result}.', flush=True)
 
 
 def write_backup_manifest(directory: Path, *, complete: bool, raw_state: bool) -> None:
@@ -696,9 +717,11 @@ def restore_setups(
     *,
     preserve_memory_estimates: bool = False,
     connection: transport.SerialConnection | None = None,
+    snapshot: bool = False,
+    starts: int | None = None,
 ) -> None:
     check_conversion(directory)
-    minimum_starts = recording_high_water(directory)
+    minimum_starts = 0 if snapshot else recording_high_water(directory)
     overlay = directory / 'device-globals.toml'
     restored_globals = (
         device_globals.load_saved(overlay, read_sync_file(overlay))
@@ -708,9 +731,10 @@ def restore_setups(
     folder = directory / 'setups'
     selected = _read_text(directory / 'selected.txt')
     fonts = _read_fonts(directory)
+    strip_sources = snapshot and not _exists(directory / 'raw/cntrl/source')
     setups = {
         n: resolved.prepare_restore(
-            d,
+            source_archive.detach(d) if strip_sources else d,
             fonts,
             target=target,
             preserve_memory_estimates=preserve_memory_estimates,
@@ -722,7 +746,7 @@ def restore_setups(
             n,
             r,
             resolved.prepare_restore(
-                d,
+                source_archive.detach(d) if strip_sources else d,
                 fonts,
                 target=target,
                 preserve_memory_estimates=preserve_memory_estimates,
@@ -735,6 +759,7 @@ def restore_setups(
         fonts,
         target=target,
         preserve_memory_estimates=preserve_memory_estimates,
+        strip_sources=strip_sources,
     )
     undo_path = directory / 'songs-undo.bin'
     undo = (
@@ -743,12 +768,15 @@ def restore_setups(
             fonts,
             target=target,
             preserve_memory_estimates=preserve_memory_estimates,
+            strip_sources=strip_sources,
         )
         if _exists(undo_path)
         else b''
     )
     validate_assets(
-        directory, [*setups.values(), *(d for _, _, d in snapshots)], [library, undo]
+        directory,
+        [*setups.values(), *(d for _, _, d in snapshots)],
+        [library, undo],
     )
     if selected and selected not in setups:
         raise BackupError(f'{selected}: saved selection is absent from the backup')
@@ -758,19 +786,28 @@ def restore_setups(
         else transport.SerialConnection(port) as connection
     ):
         client = transport.SetupClient(connection)
+        if starts is not None:
+            client.ok('CNTRL STARTS SET')
         active_ready = client.recover_deployment()
         recovery = (
             directory.parent / f'{directory.name}-before-restore-{uuid4().hex[:12]}'
         )
-        backup_pedal(recovery, port, connection)
+        if snapshot:
+            backup_pedal(
+                recovery, port, connection, snapshot=True, include_sources=False
+            )
+        else:
+            backup_pedal(recovery, port, connection)
         current_overlay = recovery / 'device-globals.toml'
-        if restored_globals is None and _exists(current_overlay):
+        if not snapshot and restored_globals is None and _exists(current_overlay):
             restored_globals = device_globals.load_saved(
                 current_overlay, read_sync_file(current_overlay)
             )
         language_packs = {
             p.stem: read_sync_file(p)
-            for p in _glob(recovery / 'raw/cntrl/languages', '*.bin')
+            for p in (
+                _glob(recovery / 'raw/cntrl/languages', '*.bin') if not snapshot else []
+            )
         }
         language_packs.update(
             {
@@ -784,8 +821,8 @@ def restore_setups(
             for tag, pack in language_packs.items():
                 if inspect(pack).language != tag:
                     raise BackupError(f'{tag}: language pack tag differs from filename')
-        snapshot = _read_model(recovery / 'backup.toml', BackupManifest)
-        active_ready = active_ready and snapshot.complete
+        recovery_manifest = _read_model(recovery / 'backup.toml', BackupManifest)
+        active_ready = active_ready and recovery_manifest.complete
         if not active_ready and not _exists(directory / 'conversion.toml'):
             raise BackupError(
                 'recovery installation requires an offline converted backup'
@@ -793,7 +830,9 @@ def restore_setups(
         check_conversion(recovery, raw_recovery=not active_ready)
         previous = {
             (n, r.number): (n, r, binary_format.wrap(resolved.upgrade(d)))
-            for n, r, d in (read_history_binaries(recovery) if active_ready else [])
+            for n, r, d in (
+                read_history_binaries(recovery) if active_ready and not snapshot else []
+            )
         }
         for name, revision, data in snapshots:
             key = (name, revision.number)
@@ -811,7 +850,11 @@ def restore_setups(
             previous[key] = (name, revision, data)
         snapshots = list(previous.values())
         current_bundle = client.download_bundle() if active_ready else b''
-        existing = setup_bundle.unpack(current_bundle) if current_bundle else {}
+        existing = (
+            setup_bundle.unpack(current_bundle)
+            if current_bundle and not snapshot
+            else {}
+        )
         combined = setup_bundle.reindex(existing | setups)
         template_path = directory / 'bundle.bin'
         has_template = _exists(template_path)
@@ -868,7 +911,7 @@ def restore_setups(
             bundle_data = bundle.pack()
         reservations = sorted(
             set(history.reserved_numbers(directory))
-            | set(history.reserved_numbers(recovery))
+            | (set(history.reserved_numbers(recovery)) if not snapshot else set())
         )
         report_path = recovery / 'storage.toml'
         if _exists(report_path):
@@ -953,7 +996,10 @@ def restore_setups(
         if restored_globals is not None:
             client.replace_globals(restored_globals)
         client.commit_deployment(bundle_data, library)
-        print(f'Deployment committed. Recovery backup: {recovery}', flush=True)
+        if starts is not None:
+            client.ok(f'CNTRL STARTS SET {starts}')
+        if not snapshot:
+            print(f'Deployment committed. Recovery backup: {recovery}', flush=True)
 
 
 def verify_after_flashing(

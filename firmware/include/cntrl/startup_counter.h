@@ -58,11 +58,11 @@ public:
         replies.data(reinterpret_cast<const uint8_t *>(bytes), n);
     }
 
-    bool reset(files::File &file) {
+    bool reset(files::File &file, uint64_t value = 1) {
         status = Status::error;
         if (!file.opened()) { std::strcpy(error, "open"); return false; }
         if (!file.resize(0)) { std::strcpy(error, "truncate"); return false; }
-        start(file);
+        start(file, value - 1);
         return status == Status::ready;
     }
 

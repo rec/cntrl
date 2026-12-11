@@ -710,13 +710,16 @@ def test_failed_startup_still_allows_an_incomplete_raw_recovery_backup(
 
 
 @pytest.mark.parametrize('preserve', [False, True])
-@pytest.mark.parametrize('nonempty', [False, True])
+@pytest.mark.parametrize(
+    ('nonempty', 'replace'), [(False, False), (True, False), (True, True)]
+)
 @pytest.mark.parametrize('overlay', [None, {}, {0: 88}])
 def test_restore_uploads_saved_data_before_restoring_selection(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     preserve: bool,
     nonempty: bool,
+    replace: bool,
     overlay: dict[int, int] | None,
 ) -> None:
     from contextlib import nullcontext
@@ -775,6 +778,10 @@ def test_restore_uploads_saved_data_before_restoring_selection(
     library = songs.encode(songs.Library(setlists=[songs.Setlist(name='Encore')]))
     (tmp_path / 'setups').mkdir()
     (tmp_path / 'setups/Evening.bin').write_bytes(setup)
+    if replace:
+        (tmp_path / 'setups/Zulu.bin').write_bytes(compiled['Zulu'])
+        counter = f'[slot0]\nstarts = 88\ncheck = "{88 ^ 0xFFFFFFFFFFFFFFFF:016x}"\n'
+        (tmp_path / 'starts.toml').write_bytes(counter.encode().ljust(512, b' '))
     (tmp_path / 'selected.txt').write_text('Evening')
     (tmp_path / 'songs.bin').write_bytes(library)
     revision = history.Revision(
@@ -882,9 +889,12 @@ def test_restore_uploads_saved_data_before_restoring_selection(
         def commit_deployment(self, bundle: bytes, songs: bytes) -> None:
             assert bundle == self.bundle and songs == self.saved
             assert self.selected == 'Evening'
-            assert self.globals == (
-                global_overlay.Overlay(values={0: 25} if overlay is None else overlay)
-            )
+            if replace and overlay is None:
+                assert self.globals is None
+            else:
+                assert self.globals == global_overlay.Overlay(
+                    values={0: 25} if overlay is None else overlay
+                )
 
         def replace_globals(self, values: global_overlay.Overlay) -> None:
             assert self.saved == library and self.selected == 'Evening'
@@ -892,7 +902,9 @@ def test_restore_uploads_saved_data_before_restoring_selection(
 
     client = Client()
 
-    def snapshot(directory: Path, port: Path, connection: object) -> None:
+    def snapshot(
+        directory: Path, port: Path, connection: object, **options: bool
+    ) -> None:
         directory.mkdir()
         (directory / 'backup-pending.toml').write_text('complete = false')
         (directory / 'device-globals.toml').write_bytes(
@@ -907,15 +919,26 @@ def test_restore_uploads_saved_data_before_restoring_selection(
     monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
     monkeypatch.setattr(history, 'import_revision', import_revision)
     backups.restore_setups(
-        tmp_path, Path('/unused'), target, preserve_memory_estimates=preserve
+        tmp_path,
+        Path('/unused'),
+        target,
+        preserve_memory_estimates=preserve,
+        snapshot=replace,
     )
     assert client.saved == library and client.selected == 'Evening'
     restored = setup_bundle.unpack(client.bundle)
+    saved = {'Evening': expected}
+    if replace:
+        saved['Zulu'] = (
+            compiled['Zulu']
+            if preserve
+            else resolved.refresh_memory(compiled['Zulu'], {}, target=target)
+        )
     assert restored == {
         n: binary_format.wrap(d)
-        for n, d in setup_bundle.reindex(existing | {'Evening': expected}).items()
+        for n, d in setup_bundle.reindex(saved if replace else existing | saved).items()
     }
-    if nonempty:
+    if nonempty and not replace:
         assert resolved.export(restored['Aardvark']) == resolved.export(
             existing['Aardvark']
         )

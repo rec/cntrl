@@ -51,6 +51,13 @@ int main() {
     }
     test_counter_text_preserves_values_above_32_bits();
     test_explicit_reset_replaces_both_slots_and_restarts_at_one();
+    {
+        CounterFile file; StartupCounter counter;
+        for (unsigned i = 0; i < 10; ++i) counter.start(file);
+        assert(counter.reset(file, 2) && counter.count == 2);
+        StartupCounter reboot; reboot.start(file);
+        assert(reboot.status == StartupCounter::Status::ready && reboot.count == 3);
+    }
     struct Replies { std::string value; void reply(const char *text) { value = text; } } replies;
     {
         StartupCounter counter; counter.count = 10; counter.status = StartupCounter::Status::ready;

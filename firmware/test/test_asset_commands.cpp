@@ -91,6 +91,12 @@ int main() {
     assert(!services.counter_file.opened());
 
     services.hardware.locked = false;
+    assert(commands.command("CNTRL STARTS SET", 9));
+    assert(services.replies.response == "CNTRL OK" && services.counter.count == 1);
+    assert(commands.command("CNTRL STARTS SET 0", 9));
+    assert(services.replies.response == "CNTRL ERROR starts-set" && services.counter.count == 1);
+    assert(commands.command("CNTRL STARTS SET 2", 9));
+    assert(services.replies.response == "CNTRL OK" && services.counter.count == 2);
     assert(commands.command("CNTRL MIDI_FILE SIZE 612e6d6964", 9));
     assert(services.midi_assets.calls == 1 && services.midi_assets.last == 9);
     assert(commands.command("CNTRL NATIVE", 10));

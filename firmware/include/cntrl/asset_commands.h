@@ -42,10 +42,23 @@ public:
             std::snprintf(response, sizeof(response), "CNTRL MEMORY %u %u", s.hardware.memory_capacity(), s.hardware.memory_runtime());
             s.replies.reply(response); return true;
         }
-        if (!std::strcmp(line, "CNTRL STARTS RESET")) {
+        if (!std::strcmp(line, "CNTRL STARTS SET")) {
+            s.replies.reply("CNTRL OK"); return true;
+        }
+        const bool set_starts = !std::strncmp(line, "CNTRL STARTS SET ", 17);
+        if (set_starts || !std::strcmp(line, "CNTRL STARTS RESET")) {
+            uint64_t value = 1;
+            if (set_starts) {
+                const char *text = line + 17, *end = text + std::strlen(text);
+                auto parsed = std::from_chars(text, end, value);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || !value || value > INT64_MAX
+                    || s.hardware.configuration_locked()) {
+                    s.replies.reply("CNTRL ERROR starts-set"); return true;
+                }
+            }
             if (s.recorder.active()) { s.replies.reply("CNTRL ERROR starts-recording"); return true; }
             s.counter_file.open(StartupCounter::path, files::Mode::create);
-            bool reset = s.counter.reset(s.counter_file); s.counter_file.close();
+            bool reset = s.counter.reset(s.counter_file, value); s.counter_file.close();
             if (reset) s.replies.reply("CNTRL OK");
             else {
                 char response[80]; std::snprintf(response, sizeof(response), "CNTRL ERROR starts-reset %s", s.counter.error);

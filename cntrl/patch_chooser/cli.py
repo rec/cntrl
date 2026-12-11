@@ -48,6 +48,7 @@ from . import (
     songs,
     source_archive,
     transport,
+    zip_backup,
 )
 from .setup_compiler import (
     SetupInputs,
@@ -187,6 +188,7 @@ class CommandLine(BaseModel, frozen=True):
     command: (
         Annotated[Compile, tyro.conf.subcommand(name='compile')]
         | Annotated[SetupCLI, tyro.conf.subcommand(name='setup')]
+        | Annotated[zip_backup.ZipBackup, tyro.conf.subcommand(name='backup')]
         | Annotated[Status, tyro.conf.subcommand(name='status')]
         | Annotated[device_globals.GlobalCLI, tyro.conf.subcommand(name='global')]
         | Annotated[languages.LanguageCLI, tyro.conf.subcommand(name='language')]
@@ -762,6 +764,8 @@ def main() -> None:
             songs.run(command.command)
         elif isinstance(command, SetupCLI):
             run_setup(command.command)
+        elif isinstance(command, zip_backup.ZipBackup):
+            zip_backup.run(command)
         elif isinstance(command, device_globals.GlobalCLI):
             device_globals.run(command.command)
         elif isinstance(command, languages.LanguageCLI):

@@ -1,5 +1,22 @@
 # Bringing saved pedal edits back into authoring files
 
+To take a snapshot of the pedal's saved CNTRL setups, history, songs, assets,
+selection and preferences, use:
+
+```sh
+cntrl backup rehearsal.zip
+cntrl backup --restore rehearsal.zip
+```
+
+Omit the ZIP path to open a file dialog (requires the emulator extra). Creating
+a backup requires a new file. Use `--copy` to include original authoring files
+captured by `setup copy`. Playback assets needed by saved setups are included
+by default. A restore replaces the active setup and song collections and applies
+the saved preferences. Firmware, its boot selection, and hardware calibration
+are outside this snapshot. Use `--set-starts` during restore to set the startup
+counter to its saved value. That option requires firmware with `CNTRL STARTS SET`
+support.
+
 `cntrl setup sync` compares three versions of each setup: the last verified
 upload or accepted import (Base), the current saved Pedal setup, and the current
 compiled Host documents. It writes a review and recovery snapshot to a visible

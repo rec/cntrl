@@ -612,6 +612,7 @@ def upgrade(
     *,
     target: models.Target,
     preserve_memory_estimates: bool = False,
+    strip_sources: bool = False,
 ) -> bytes:
     """Upgrade embedded setups while preserving song and node selections."""
     original = data
@@ -622,7 +623,7 @@ def upgrade(
     result = bytearray(data[:prefix])
     for source in sources:
         value = resolved.prepare_restore(
-            source,
+            source_archive.detach(source) if strip_sources else source,
             fonts,
             target=target,
             preserve_memory_estimates=preserve_memory_estimates,
