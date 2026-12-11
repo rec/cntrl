@@ -468,6 +468,19 @@ private:
     bool prepare_message(const char *output, const uint8_t *bytes, unsigned length) {
         return outputs_.prepare_message(*this, output, bytes, length) || fail(ui::i18n::Message::midi_state_memory_unavailable);
     }
+    bool program_resources(const char *output, unsigned channel, uint8_t program) {
+        int msb = -1, lsb = -1;
+        for (unsigned i = 0; i < resource_count_; ++i) {
+            auto &value = resources_[i];
+            if (value.channel != channel || std::strcmp(value.output, output)) continue;
+            if (value.control == 0) msb = value.value;
+            else if (value.control == 32) lsb = value.value;
+            else value.value = -1;
+        }
+        return resource(output, channel, 128, program)
+            && (msb < 0 || resource(output, channel, 130, msb))
+            && (lsb < 0 || resource(output, channel, 131, lsb));
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(patch_collect)
 #endif
@@ -478,18 +491,17 @@ private:
             const char *output = reinterpret_cast<const char *>(instrument + 32);
             if (!prepare_message(output, program_, program_message(instrument, p))) return false;
             unsigned channel = instrument[64];
-            if (!resource(output, channel, 128, p[2])) return false;
-            constexpr unsigned controllers[] = {0, 32, 7, 10};
-            for (unsigned i = 0; i < 4; ++i)
-                if (p[3 + i] != 255 && !resource(output, channel, controllers[i], i < 2 ? -1 : p[3 + i])) return false;
-            if (p[3] != 255 && !resource(output, channel, 130, p[3])) return false;
-            if (p[4] != 255 && !resource(output, channel, 131, p[4])) return false;
+            if (p[3] != 255 && !resource(output, channel, 0, p[3])) return false;
+            if (p[4] != 255 && !resource(output, channel, 32, p[4])) return false;
+            if (!program_resources(output, channel, p[2])) return false;
+            if (p[5] != 255 && !resource(output, channel, 7, p[5])) return false;
+            if (p[6] != 255 && !resource(output, channel, 10, p[6])) return false;
         } else if (node[0] == 2) {
             const char *output = reinterpret_cast<const char *>(p);
             if (!prepare_message(output, p + 32, u16(node + 2) - 32)) return false;
             if (node[1] & 1) {
                 if (u16(node + 2) == 34 && p[32] >> 4 == 12)
-                    return resource(output, p[32] & 15, 128, p[33]);
+                    return program_resources(output, p[32] & 15, p[33]);
                 state_complete_ = false; return resource(output, 256, 256);
             }
             if (node[1] == 4) {

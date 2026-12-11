@@ -42,10 +42,11 @@ struct Board : TestPatchHardware, cntrl::midi::Sink {
 void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl::Document &document, cntrl::ControlBindings bindings) {
     Board board;
     cntrl::Switches switches(board, board, board);
+    uint32_t now = 0;
     auto tick = [&]() {
         for (unsigned i = 0; i < 32; ++i) {
-            switches.tick();
-            board.bridge.service(board, 0);
+            switches.tick(now);
+            board.bridge.service(board, now++);
         }
     };
     auto edge = [&](unsigned button, bool down, std::vector<unsigned> expected) {
@@ -72,9 +73,32 @@ void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl
     assert((board.sent == std::vector<unsigned>{0xb0190b, 0xb01928}));
     edge(2, true, {0xb01964});
     edge(2, false, {0xb0190b});
+    edge(3, true, {});
+    edge(3, false, {});
+    auto opaque_position = [&](const char *position) {
+        const char *text = bindings ? board.views[0].lines[0].text : board.status(3);
+        assert(std::strstr(text, position));
+    };
+    opaque_position("1/2");
     board.sent.clear();
     switches.close(); tick();
     assert(!switches.open() && board.sent.empty() && board.error_text.empty());
+    assert(switches.enter(document, 0, bindings));
+    tick();
+    assert(board.sent.empty());
+    opaque_position("1/2");
+    edge(4, true, {});
+    edge(4, false, {});
+    opaque_position("2/2");
+    edge(0, true, {0xb01705});
+    edge(0, false, {});
+    assert(board.submit(0, {11, {0xb0, 23, 9}}));
+    tick();
+    edge(0, true, {0xb01701});
+    switches.stop();
+    assert(switches.enter(document, 0, bindings));
+    edge(3, true, {});
+    opaque_position("1/2");
 }
 
 int main(int argc, char **argv) {

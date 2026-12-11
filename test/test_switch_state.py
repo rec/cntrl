@@ -9,6 +9,44 @@ from cntrl.patch_chooser import compiler, compiler_inputs, models, resolved
 from scripts import native_tests
 
 
+@pytest.mark.parametrize(
+    ('step', 'reason'),
+    [
+        ({'patch': 'alias'}, 'duplicate resolved actions'),
+        (
+            {
+                'patches': [
+                    {'patch': 'boost'},
+                    {'output': 'din', 'channel': 1, 'controller': 8, 'value': 127},
+                ]
+            },
+            'observable MIDI states can match simultaneously',
+        ),
+    ],
+)
+def test_multistate_rejects_steps_that_cannot_be_distinguished(
+    step: dict[str, object], reason: str
+) -> None:
+    target = models.Target.model_validate(
+        compiler_inputs.read_document(Path('firmware/test/target.json'))
+    )
+    show = {
+        'patches': {
+            'boost': {'output': 'din', 'channel': 1, 'controller': 7, 'value': 127},
+            'alias': 'boost',
+        },
+        'switches': {
+            'test': {
+                'button': 'A',
+                'mode': 'cycle',
+                'steps': [{'patch': 'boost'}, step],
+            }
+        },
+    }
+    with pytest.raises(ValueError, match=reason):
+        compiler.compile_show(show, {}, [], target)
+
+
 def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
     root = Path(__file__).parents[1]
     target = models.Target.model_validate(
@@ -87,8 +125,11 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
             'advance': 'both',
             'steps': [cc(25, v) for v in (11, 40, 100)],
         },
+        'D': {'mode': 'cycle', 'steps': 'timing'},
+        'E': {'mode': 'cycle', 'steps': 'timing'},
     }
     cycle_setup = {
+        'multistates': {'timing': [{'duration': 0.001}, {'duration': 0.002}]},
         'switches': {k: {'button': k, **v} for k, v in cycles.items()},
         'patches': {'cycle_scene': {'scene': cycles}},
         'patch_cycles': {'Live': ['cycle_scene']},
@@ -97,6 +138,8 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
     restored = tomlkit.parse(resolved.export(cycle_data)).unwrap()
     assert restored['switches']['B']['advance'] == 'release'
     assert restored['patches']['cycle_scene']['scene']['C']['advance'] == 'both'
+    assert restored['patches']['cycle_scene']['scene']['D']['steps'] == 'timing'
+    assert restored['switches']['E']['steps'] == 'timing'
     assert compiler.compile_show(restored, {}, [], target) == cycle_data
     cycle_fixture = tmp_path / 'cycle.bin'
     cycle_fixture.write_bytes(cycle_data)

@@ -860,7 +860,7 @@ class SwitchBinding(BaseModel, frozen=True):
     mode: Literal['press', 'momentary', 'latched', 'cycle'] = 'press'
     on: Patch | None = None
     off: Patch | None = None
-    steps: Annotated[list[Patch], Field(min_length=2)] | None = None
+    steps: Annotated[list[Patch], Field(min_length=2)] | StrictStr | None = None
     advance: Literal['press', 'release', 'both'] | None = None
     gestures: SwitchGestures | None = None
     enter: SwitchEnter | None = None
@@ -893,13 +893,6 @@ class SwitchBinding(BaseModel, frozen=True):
             if self.mode != 'press' and actions.off is None:
                 raise ValueError('momentary and latched switches require off')
         return self
-
-    @property
-    def primary_action(self) -> Patch:
-        if self.steps is not None:
-            return Sequence(patches=self.steps)
-        assert self.on is not None
-        return self.on
 
     model_config = ConfigDict(extra='forbid')
 
@@ -1502,6 +1495,9 @@ class Setup(BindingScope, frozen=True):
     parameters: dict[str, Parameter] = Field(default_factory=dict)
     counters: dict[str, Counter] = Field(default_factory=dict)
     switches: dict[str, object] = Field(default_factory=dict)
+    multistates: dict[str, Annotated[list[Patch], Field(min_length=2)]] = Field(
+        default_factory=dict
+    )
 
     model_config = ConfigDict(extra='forbid')
 

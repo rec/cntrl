@@ -245,7 +245,7 @@ private:
             s.settings = gestures(s.record[0]);
             s.hooks = bindings_ ? (u16(s.record + binding_hooks_offset) != 65535 || u16(s.record + binding_hooks_offset + 2) != 65535 ? s.record + binding_hooks_offset : nullptr) : document_.switch_hooks(s.record[0]);
             if (s.hooks && (u16(s.hooks) != 65535 || u16(s.hooks + 2) != 65535)) hooks_enabled_ = true;
-            if (s.shifted) hooks_enabled_ = true;
+            if (s.shifted || s.is_cycle()) hooks_enabled_ = true;
             for (unsigned layer = 0; layer < 2; ++layer) {
                 s.on[layer].count = s.off[layer].count = 0;
                 s.on[layer].complete = s.off[layer].complete = false;
@@ -278,6 +278,10 @@ private:
                 }
                 if (resources_count) std::memcpy(s.resources.data() + s.resource_count, s.executor.resources(), resources_count * sizeof(PatchExecutor::Resource));
                 s.resource_count += resources_count; s.executor.cancel();
+            }
+            if (s.is_cycle() && !prepare_cycle(s)) {
+                hardware_.error(ui::i18n::text(ui::i18n::Message::switch_state_memory_exhausted));
+                open_ = false; unpin(); return;
             }
             for (unsigned j = 0; j < i; ++j)
                 for (unsigned a = 0; a < s.resource_count; ++a)
@@ -370,6 +374,7 @@ public:
         prepared_controls_.reset(); pending_.clear(); pending_document_ = Document();
         destroy_states(); unpin(); bound_.clear(); bindings_ = {}; scope_source_.reset(); context_.reset(); resolved_ = {};
         clear_events(); held_ = disarmed_ = 0; transition_ = 0;
+        cycle_positions_.release();
         open_ = closing_ = shifted_ = hooks_enabled_ = false; ++revision_;
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -456,8 +461,8 @@ public:
             auto status = s.executor.status();
             if (before != status) dirty_ = true;
             if (s.cycle_running && !s.executor.busy()) {
-                if (status == PatchExecutor::Status::completed)
-                    s.cycle_position = uint16_t(s.cycle_position % u16(s.cycle_steps()) + 1);
+                if (status == PatchExecutor::Status::completed && s.cycle_offsets.empty())
+                    s.saved_position->step = s.running_step;
                 s.cycle_running = false;
                 dirty_ = true;
             }
@@ -475,8 +480,22 @@ public:
                     unsigned node = s.queued ? s.queue[0] : u16(s.actions + (press || (s.requested && !baseline) ? 0 : 2));
                     const bool advance_cycle = s.is_cycle() && node == cycle_edge;
                     if (advance_cycle) {
+                        if (s.cycle_offsets.empty() && !s.saved_position) {
+                            const auto document = u32(s.document->data() + 20);
+                            const auto root = u16(s.record + 2);
+                            for (auto &position : cycle_positions_)
+                                if (position.document == document && position.node == root) { s.saved_position = &position; break; }
+                            if (!s.saved_position) s.saved_position = cycle_positions_.append({document, root, 0});
+                            if (!s.saved_position) {
+                                hardware_.error(ui::i18n::text(ui::i18n::Message::switch_state_memory_exhausted));
+                                clear_queue(s); s.failed = dirty_ = true;
+                                continue;
+                            }
+                        }
                         const auto *steps = s.cycle_steps();
-                        node = u16(steps + 2 + 2 * (s.cycle_position % u16(steps)));
+                        const unsigned current = cycle_position(s);
+                        s.running_step = uint16_t(current % u16(steps) + 1);
+                        node = u16(steps + 2 * s.running_step);
                     }
                     if (s.executor.start(*s.document, node, !press || s.settings || s.hooks || s.shifted)) {
                         bool captured = true;
@@ -534,6 +553,7 @@ private:
         unsigned count = 0;
         bool complete = false;
     };
+    struct CyclePosition { uint32_t document; uint16_t node, step; };
     struct State {
         State(Hardware &hardware, PatchOutputs &outputs, PatchSources &sources, unsigned owner)
             : executor(hardware, outputs, sources, owner) { executor.retain_counter_reservations(); }
@@ -548,7 +568,10 @@ private:
         unsigned recorder_slot = 0;
         const uint8_t *actions = nullptr, *shifted = nullptr;
         bool layer = false, input_layer = false;
-        uint16_t cycle_position = 0;
+        uint16_t running_step = 0;
+        CyclePosition *saved_position = nullptr;
+        CheckedArray<PatchExecutor::Resource> cycle_values;
+        CheckedArray<unsigned> cycle_offsets;
         unsigned presses = 0;
         Pattern on[2], off[2];
         const uint8_t *hooks = nullptr;
@@ -561,7 +584,7 @@ private:
         const uint8_t *cycle_steps() const { return document->node(u16(record + 2)) + 4; }
     };
 #if UINTPTR_MAX == UINT32_MAX
-    static_assert(sizeof(State) <= 512, "Update banked.estimate_ram for larger switch state");
+    static_assert(sizeof(State) <= 552, "Update banked.estimate_ram for larger switch state");
 #endif
     Hardware &hardware_; PatchOutputs &outputs_; PatchSources &sources_; Document document_;
     MemoryBuffer state_storage_;
@@ -586,6 +609,7 @@ private:
     unsigned pending_node_ = 0, revision_ = 0, counter_revision_ = 0;
     struct Event { unsigned index, node, kind; bool layer; };
     CheckedList<Event> events_;
+    CheckedList<CyclePosition> cycle_positions_;
     unsigned event_count_ = 0, transition_ = 0, state_revision_ = 0;
     int selected_ = -1;
     int last_pressed_ = -1;
@@ -690,6 +714,41 @@ private:
         if (count) std::memcpy(pattern.values.data(), executor.resources(), count * sizeof(PatchExecutor::Resource));
         pattern.count = count; pattern.complete = executor.state_complete(); return true;
     }
+    bool prepare_cycle(State &state) {
+        const auto *steps = state.cycle_steps();
+        const unsigned count = u16(steps);
+        state.cycle_values.clear();
+        if (!state.cycle_offsets.resize(count + 1)) return false;
+        state.cycle_offsets[0] = 0;
+        for (unsigned step = 0; step < count; ++step) {
+            if (!state.executor.start(*state.document, u16(steps + 2 + 2 * step), true)) {
+                state.executor.cancel();
+                return false;
+            }
+            const auto *resources = state.executor.resources();
+            const unsigned total = state.executor.resource_count();
+            const unsigned offset = state.cycle_offsets[step];
+            unsigned end = offset;
+            for (unsigned i = 0; i < total; ++i)
+                if (resources[i].value >= 0) ++end;
+            if (!state.executor.state_complete() || end == offset) {
+                state.executor.cancel();
+                state.cycle_values.clear();
+                state.cycle_offsets.clear();
+                return true;
+            }
+            if (!state.cycle_values.resize(end)) {
+                state.executor.cancel();
+                return false;
+            }
+            unsigned next = offset;
+            for (unsigned i = 0; i < total; ++i)
+                if (resources[i].value >= 0) state.cycle_values[next++] = resources[i];
+            state.cycle_offsets[step + 1] = end;
+            state.executor.cancel();
+        }
+        return true;
+    }
     void perform(const Event &event) {
         auto &s = states_[event.index]; synchronize(s);
         if (event.kind == 0) {
@@ -766,11 +825,14 @@ private:
     CNTRL_FLASH_ROUTINE(switches_match)
 #endif
     int match(const Pattern &pattern) const {
+        return pattern.complete ? match(pattern.values.data(), pattern.count) : -2;
+    }
+    int match(const PatchExecutor::Resource *values, unsigned count) const {
         const auto *state = outputs_.midi_state();
-        if (!state || !pattern.complete) return -2;
+        if (!state) return -2;
         unsigned known = 0, matched = 0, total = 0;
-        for (unsigned i = 0; i < pattern.count; ++i) {
-            const auto &v = pattern.values[i]; if (v.value < 0) continue;
+        for (unsigned i = 0; i < count; ++i) {
+            const auto &v = values[i]; if (v.value < 0) continue;
             const auto *connection = hardware_.midi_outputs().find(v.output);
             if (!connection) return -2;
             ++total;
@@ -782,6 +844,27 @@ private:
         if (matched == total) return 1;
         if (matched) return 2;
         return known == total ? 0 : -1;
+    }
+    const CyclePosition *saved_cycle(const State &state) const {
+        const auto document = u32(state.document->data() + 20);
+        const auto node = u16(state.record + 2);
+        for (const auto &position : cycle_positions_)
+            if (position.document == document && position.node == node) return &position;
+        return nullptr;
+    }
+    unsigned cycle_position(const State &state) const {
+        if (state.cycle_offsets.empty()) {
+            const auto *position = saved_cycle(state);
+            return position ? position->step : 0;
+        }
+        unsigned matched = 0;
+        for (unsigned i = 1; i < state.cycle_offsets.size(); ++i) {
+            const unsigned start = state.cycle_offsets[i - 1];
+            if (match(state.cycle_values.data() + start, state.cycle_offsets[i] - start) != 1) continue;
+            if (matched) return 0;
+            matched = i;
+        }
+        return matched;
     }
     void synchronize(State &s) {
         if (closing_ || !s.record[1] || s.is_cycle() || s.executor.busy() || s.requested != s.active || s.unknown || s.queued) return;
@@ -880,7 +963,8 @@ private:
                 auto &pane = panes[i % 3];
                 const unsigned row = 2 + i / 3;
                 char cycle[16] = {};
-                if (s.cycle_position) std::snprintf(cycle, sizeof(cycle), "%u/%u", unsigned(s.cycle_position), u16(s.cycle_steps()));
+                const unsigned position = s.is_cycle() ? cycle_position(s) : 0;
+                if (position) std::snprintf(cycle, sizeof(cycle), "%u/%u", position, u16(s.cycle_steps()));
                 const char *state = s.unknown ? ui::i18n::text(ui::i18n::Message::unknown_title) : s.executor.busy() || s.queued ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle : s.record[1] ? (s.active ? ui::i18n::text(ui::i18n::Message::on) : ui::i18n::text(ui::i18n::Message::off)) : "";
                 char label[64];
                 switch_text(s, label, sizeof(label), reinterpret_cast<const char *>(s.record + 6));
@@ -899,7 +983,8 @@ private:
             for (unsigned e = 0; e < event_count_; ++e) if (events_[e].index == i) pending = true;
             int on = match(s.on[s.layer]), off = match(s.off[s.layer]);
             char cycle[16] = {};
-            if (s.cycle_position) std::snprintf(cycle, sizeof(cycle), "%u/%u", unsigned(s.cycle_position), u16(s.cycle_steps()));
+            const unsigned position = s.is_cycle() ? cycle_position(s) : 0;
+            if (position) std::snprintf(cycle, sizeof(cycle), "%u/%u", position, u16(s.cycle_steps()));
             const char *state = s.failed ? ui::i18n::text(ui::i18n::Message::failed_unknown) : s.unknown ? ui::i18n::text(ui::i18n::Message::unknown_remote_state) : pending || s.executor.busy() || s.presses || s.queued || s.requested != s.active
                 ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle : on == 1 ? ui::i18n::text(ui::i18n::Message::on) : off == 1 ? ui::i18n::text(ui::i18n::Message::off) : on == 2 || off == 2 ? ui::i18n::text(ui::i18n::Message::partial_match)
                 : on == -1 || off == -1 ? ui::i18n::text(ui::i18n::Message::unknown_remote_state) : on == 0 ? ui::i18n::text(ui::i18n::Message::other_values)
@@ -995,6 +1080,12 @@ private:
                 } else switch_text(state, label, sizeof(label), reinterpret_cast<const char *>(state.record + 6));
                 if (view && (view[32] & 2)) std::snprintf(line.text, sizeof(line.text), "%s: %.56s", hardware_.input_label(input), label);
                 else std::snprintf(line.text, sizeof(line.text), "%s", label);
+                if (!state.recorder && state.is_cycle()) {
+                    const unsigned position = cycle_position(state);
+                    const auto length = std::strlen(line.text);
+                    if (position) std::snprintf(line.text + length, sizeof(line.text) - length,
+                        " | %u/%u", position, u16(state.cycle_steps()));
+                }
             }
             recorder_window(pane, w, columns, displays, song_active);
             for (unsigned row = 0; row < 2 && w < columns; ++row) {

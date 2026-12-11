@@ -212,6 +212,8 @@ def compile_show(
         documents or {},
         source_snapshots=source_snapshots,
     )
+    for key in show.multistates:
+        compiler.multistate_node(key, f'multistates.{key}')
     named: dict[str, int] = {}
     for key, raw in show.patches.items():
         fixed_text(key, 64, target, f'patches.{key}', errors, unicode=True)
@@ -367,10 +369,7 @@ def compile_show(
             )
             continue
         buttons.add(assignment.button)
-        on = compiler.add(
-            assignment.primary_action,
-            path + ('.steps' if assignment.steps is not None else '.on'),
-        )
+        on = compiler.switch_action(assignment, path)
         off = (
             compiler.add(assignment.off, path + '.off')
             if assignment.off is not None

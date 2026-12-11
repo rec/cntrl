@@ -57,9 +57,26 @@ Use the same binding under a Scene, for example
 `scene = {A = {mode = 'cycle', steps = ['clean', 'crunch', 'lead']}}`.
 The actions can be named patches, inline patches, or sequences that run as
 one step. The next step is selected after the current action completes.
-Closing the binding leaves the last MIDI values in place. Opening it again
-starts the cycle at step one. Cycle bindings require firmware that supports
-the new mode.
+For cycles with observable steps, the displayed position follows the known MIDI
+values. The next edge advances from the matching step, including after
+reopening a Scene. If no step matches, the next edge runs step one. Use distinct
+steps with mutually exclusive final values within a cycle. Different cycles
+can share individual steps.
+
+Cycles containing actions without observable state remember their last completed
+step until the setup is reloaded. To share the same position between bindings,
+define the ordered steps under `multistates` in the setup and use the name in
+each binding's `steps` field.
+
+```toml
+[multistates]
+sounds = ['clean', 'crunch', 'lead']
+
+[switches.sound]
+button = 'A'
+mode = 'cycle'
+steps = 'sounds'
+```
 
 ## Shared parameter state
 

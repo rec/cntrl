@@ -131,7 +131,7 @@ def estimate_ram(pages: dict[str, models.Page], document_bytes: int) -> int:
     # embedded runtime asserts these Cortex-M7 object size bounds. Variable
     # executor queues use the existing runtime reserve, as ordinary switches do.
     count = sum(p.type == 'banked' for p in pages.values())
-    return count * (((document_bytes + 7) // 8 * 8 + 8) + 1048 + 264 + 4104) + (
+    return count * (((document_bytes + 7) // 8 * 8 + 8) + 1080 + 264 + 4424) + (
         (len(pages) * 4 + 7) // 8 * 8 + 8 if count else 0
     )
 

@@ -614,6 +614,15 @@ def _decode(data: bytes) -> dict[str, object]:
         'forward_device_to_host': not bool(data[meta + METADATA.size - 11] & 2),
         'screensaver_timeout': timeout // 1000,
     }
+    multistates = {
+        str(props['_multistate']): _patch(
+            data, offset, int(k), metadata, set(), labels
+        )['patches']
+        for k, props in metadata.items()
+        if isinstance(props, dict) and '_multistate' in props
+    }
+    if multistates:
+        result['multistates'] = multistates
     scrolling = struct.unpack_from('<H3B', data, meta + METADATA.size - 16)
     result['scrolling'] = {
         'horizontal_duration': struct.unpack_from('<H', data, meta + 6)[0] / 1000,
@@ -888,7 +897,11 @@ def _decode(data: bytes) -> dict[str, object]:
         }
         value['button'] = labels[button]
         value.update(
-            switch_actions(mode, _patch(data, offset, on, metadata, set(), labels))
+            switch_actions(
+                mode,
+                _patch(data, offset, on, metadata, set(), labels),
+                cast(dict[str, object], metadata.get(str(on), {})).get('_multistate'),
+            )
         )
         hooks = meta + METADATA.size + ni * 64 + nb * 8 + np * 4
         if flags & page_settings.EXPRESSION_FLAG:
@@ -1023,7 +1036,9 @@ def apply_patch_edit_origins(
     return detached
 
 
-def switch_actions(mode: int, action: dict[str, object]) -> dict[str, object]:
+def switch_actions(
+    mode: int, action: dict[str, object], multistate: object = None
+) -> dict[str, object]:
     if mode < len(SWITCH_MODES):
         return {'mode': SWITCH_MODES[mode], 'on': action} if mode else {'on': action}
     advance = mode - len(SWITCH_MODES)
@@ -1033,9 +1048,10 @@ def switch_actions(mode: int, action: dict[str, object]) -> dict[str, object]:
         or len(steps) < 2
     ):
         raise binary_format.DocumentFormatError('invalid switch cycle')
-    return {'mode': 'cycle', 'steps': steps} | (
-        {'advance': SWITCH_ADVANCES[advance]} if advance else {}
-    )
+    return {
+        'mode': 'cycle',
+        'steps': multistate if isinstance(multistate, str) else steps,
+    } | ({'advance': SWITCH_ADVANCES[advance]} if advance else {})
 
 
 def _patch(
@@ -1387,7 +1403,15 @@ def _patch(
                 else {}
             )
             selected = patch(on)
-            action.update(switch_actions(mode, selected))
+            action.update(
+                switch_actions(
+                    mode,
+                    selected,
+                    cast(dict[str, object], metadata.get(str(on), {})).get(
+                        '_multistate'
+                    ),
+                )
+            )
             label = (
                 selected.get('display_name')
                 or selected.get('name')

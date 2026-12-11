@@ -185,6 +185,7 @@ class PatchCompiler:
         self.labels: list[str] = []
         self.children: dict[int, list[int]] = {}
         self.named: dict[str, int] = {}
+        self.multistates: dict[str, int] = {}
         self.programs: dict[
             int, tuple[bytes, int, str | None, str | None, display.DisplayPatch]
         ] = {}
@@ -197,6 +198,29 @@ class PatchCompiler:
         self.binding_assignments: list[
             tuple[str, models.SwitchAssignment, int, int]
         ] = []
+
+    def multistate_node(self, name: str, path: str) -> int:
+        if name not in self.show.multistates:
+            raise CompilationError([f'{path}: unknown multistate {name!r}'])
+        if name not in self.multistates:
+            self.multistates[name] = -1
+            self.multistates[name] = self.add(
+                models.Sequence(patches=self.show.multistates[name]),
+                f'multistates.{name}',
+                name,
+            )
+        index = self.multistates[name]
+        if index < 0:
+            raise CompilationError([f'{path}: recursive multistate {name!r}'])
+        return index
+
+    def switch_action(self, binding: models.SwitchBinding, path: str) -> int:
+        if isinstance(binding.steps, str):
+            return self.multistate_node(binding.steps, path + '.steps')
+        if binding.steps is not None:
+            return self.add(models.Sequence(patches=binding.steps), path + '.steps')
+        assert binding.on is not None
+        return self.add(binding.on, path + '.on')
 
     def parse(self, raw: object, path: str, name: str | None = None) -> int | None:
         if path.startswith('patch_cycles.') and type(raw) is int:
@@ -825,10 +849,7 @@ class PatchCompiler:
             on = (
                 recorder
                 if recorder is not None
-                else self.add(
-                    action.primary_action,
-                    context + ('.steps' if action.steps is not None else '.on'),
-                )
+                else self.switch_action(action, context)
             )
             off = (
                 self.add(action.off, context + '.off')
@@ -1509,6 +1530,67 @@ class PatchCompiler:
         contexts.append(result)
         return result
 
+    def cycle_pattern(
+        self,
+        leaves: list[tuple[models.Patch, str, models.Setup]],
+        resolved: dict[int, tuple['PatchCompiler', int]],
+    ) -> dict[tuple[str, int, int], int] | None:
+        pattern: dict[tuple[str, int, int], int] = {}
+
+        def program_change(route: tuple[str, int], program: int) -> None:
+            for key in tuple(pattern):
+                if key[:2] == route and key[2] not in (0, 32):
+                    del pattern[key]
+            pattern[(*route, 128)] = program
+            for selector, bank in ((0, 130), (32, 131)):
+                if (*route, selector) in pattern:
+                    pattern[(*route, bank)] = pattern[(*route, selector)]
+
+        for value, _, setup in leaves:
+            if isinstance(value, models.Delay):
+                continue
+            if isinstance(value, models.ProgramChange):
+                context, index = resolved[id(value)]
+                if index not in context.programs or value.instrument is None:
+                    return None
+                instrument = models.Instrument.model_validate(
+                    setup.instruments[value.instrument]
+                )
+                route = instrument.output, instrument.channel
+                program = context.programs[index][0]
+                for control, expected in ((0, program[5]), (32, program[6])):
+                    if expected != 255:
+                        pattern[(*route, control)] = expected
+                program_change(route, program[4])
+                for control, expected in ((7, program[7]), (10, program[8])):
+                    if expected != 255:
+                        pattern[(*route, control)] = expected
+                continue
+            if not isinstance(value, models.ChannelMessage):
+                return None
+            assert value.output is not None and value.channel is not None
+            route = value.output, value.channel
+            if isinstance(value, models.ControlChange):
+                if value.controller in (6, 38) or value.controller >= 96:
+                    return None
+                if value.resolution == 14:
+                    pattern[(*route, value.controller)] = value.value >> 7
+                    pattern[(*route, value.controller + 32)] = value.value & 127
+                else:
+                    pattern[(*route, value.controller)] = value.value
+            elif isinstance(value, models.ChannelProgramChange):
+                program_change(route, value.program - 1)
+            elif isinstance(value, models.PitchBend):
+                pattern[(*route, 129)] = value.value + 8192
+            elif isinstance(value, models.Nrpn):
+                base = 16640 if value.resolution == 7 else 256
+                pattern[(*route, base + value.parameter)] = value.value
+            elif isinstance(value, models.Rpn):
+                pattern[(*route, 33024 + value.parameter)] = value.value
+            else:
+                return None
+        return pattern or None
+
     def validate(
         self, assignments: list[tuple[str, models.SwitchAssignment, int, int]]
     ) -> None:
@@ -1530,6 +1612,34 @@ class PatchCompiler:
                 if index is None:
                     index = context.add(value, path)
                 resolved[id(value)] = context, index
+        cycle_roots = dict.fromkeys(self.multistates.values())
+        cycle_roots.update(
+            (on, None) for _, a, on, _ in assignments if a.steps is not None
+        )
+        for on in cycle_roots:
+            steps = [leaves[i] for i in self.children[on]]
+            actions = [[v for v, _, _ in step] for step in steps]
+            patterns = [self.cycle_pattern(s, resolved) for s in steps]
+            observable = all(p is not None for p in patterns)
+            for i, pattern in enumerate(patterns):
+                for j, previous in enumerate(patterns[:i]):
+                    if actions[i] and actions[i] == actions[j]:
+                        reason = 'duplicate resolved actions'
+                    elif (
+                        observable
+                        and pattern is not None
+                        and previous is not None
+                        and all(
+                            pattern[k] == previous[k]
+                            for k in pattern.keys() & previous.keys()
+                        )
+                    ):
+                        reason = 'observable MIDI states can match simultaneously'
+                    else:
+                        continue
+                    self.errors.append(
+                        f'{self.paths[on]}: steps {j + 1} and {i + 1} have {reason}'
+                    )
         ownership: list[tuple[str, str, set[tuple[str, int, int]]]] = []
         for key, assignment, on, off in assignments:
             resources: set[tuple[str, int, int]] = set()
@@ -1847,6 +1957,7 @@ class PatchCompiler:
             self.children[index] = children
 
     def display_metadata(self) -> dict[str, object]:
+        multistates = {i: k for k, i in self.multistates.items()}
         return {
             str(i): {
                 k: v
@@ -1886,6 +1997,7 @@ class PatchCompiler:
                 else {}
             )
             | self.derivations.get(i, {})
+            | ({'_multistate': multistates[i]} if i in multistates else {})
             | (
                 {'_document': p.document}
                 if isinstance(p, models.Reference) and p.document
