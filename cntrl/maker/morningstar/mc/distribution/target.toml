@@ -22,6 +22,7 @@ runtime = 294912
 [compiled_button_ids]
 
 [controls]
+settings_shortcut = true
 previous = "A"
 next = "B"
 confirm = "C"
