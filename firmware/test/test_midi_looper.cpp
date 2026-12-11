@@ -500,6 +500,23 @@ void exported_phrase_matches_ram_in_both_directions() {
         }
     }
 }
+void wide_records_keep_their_checkpoints_after_late_insertion() {
+    MidiPhrase phrase;
+    for (unsigned row = 0; row < 64; ++row) {
+        const Packet pressure{13,{0xd0,uint8_t(row),0}};
+        assert(phrase.append(&pressure,1,row * MidiPhrase::beat));
+    }
+    const Packet last{12,{0xc0,10,0}};
+    assert(phrase.append(&last,1,300 * MidiPhrase::beat));
+    const Packet pair[] = {{11,{0xb0,1,65}},{11,{0xb0,33,17}}};
+    assert(phrase.append(pair,2,31 * MidiPhrase::beat + MidiPhrase::beat / 2));
+    PhraseEvent event;
+    assert(phrase.event(31,event) && event.time == 31 * MidiPhrase::beat && event.first == 31);
+    assert(phrase.event(32,event) && event.first == 1 && event.previous == 33 && event.next == 35);
+    assert(phrase.event(33,event) && event.first == 33 && event.previous == 33 && event.next == 35);
+    assert(phrase.event(34,event) && event.time == 32 * MidiPhrase::beat && event.first == 32);
+    assert(phrase.event(66,event) && event.time == 300 * MidiPhrase::beat && event.first == 10);
+}
 void repeated_attacks_keep_fifo_velocities_and_receive_individual_stop_releases() {
     Session s;
     assert(s.loop.record(s.clock(),500000)); s.poll(MidiLooper::beat);
@@ -585,6 +602,7 @@ int main() {
     compact_payload_uses_message_lengths_and_four_byte_times();
     compact_insertion_preserves_checkpoints_groups_and_terminal_reservations();
     exported_phrase_matches_ram_in_both_directions();
+    wide_records_keep_their_checkpoints_after_late_insertion();
     repeated_attacks_keep_fifo_velocities_and_receive_individual_stop_releases();
     imported_fractional_terminal_time_uses_the_same_rounding_as_duration();
     clear_retains_ownership_until_continuous_control_resets_are_delivered();

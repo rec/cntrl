@@ -1,5 +1,6 @@
 #pragma once
 #include "midi_stream_timeline.h"
+#include "numeric.h"
 #include <cstring>
 
 namespace cntrl::midi {
@@ -22,12 +23,6 @@ struct PhraseEvent {
         return (status >> 4 == 12 || status >> 4 == 13) ? 2 : 3;
     }
 
-    void read_message(const uint8_t *bytes) {
-        status = bytes[0];
-        first = bytes[1];
-        second = message_size(status) == 3 ? bytes[2] : 0;
-    }
-
     bool reverse_time(uint64_t duration) {
         if (time > duration) return false;
         time = duration - time;
@@ -43,6 +38,44 @@ struct PhraseEvent {
         if (packet.cin == 11 && first >= 64 && first <= 69)
             std::swap(second, reverse_value);
         return true;
+    }
+};
+
+// Each record begins with little-endian ticks and the MIDI message. RAM packs
+// these records consecutively. File slots use wide ticks and carry extension
+// fields for reverse metadata and source-file payloads.
+struct PhraseRecord {
+    static constexpr unsigned slot_size = 32, file_tick_width = 8, next_link = 28;
+
+    static uint64_t read_value(const uint8_t *bytes, unsigned width) {
+        const uint64_t low = u32(bytes);
+        return width == 4 ? low : low | (uint64_t(u32(bytes + 4)) << 32);
+    }
+
+    static void write_value(uint8_t *bytes, unsigned width, uint64_t value) {
+        write_word(bytes,uint32_t(value));
+        if (width == 8) write_word(bytes + 4,uint32_t(value >> 32));
+    }
+
+    static unsigned size(const uint8_t *record, unsigned width) {
+        return width + PhraseEvent::message_size(record[width]);
+    }
+
+    static void write(uint8_t *record, unsigned width, uint64_t ticks, const uint8_t *message) {
+        write_value(record,width,ticks);
+        std::memcpy(record + width,message,PhraseEvent::message_size(message[0]));
+    }
+
+    static void read(const uint8_t *record, unsigned width, PhraseEvent &event) {
+        event.time = read_value(record,width);
+        event.status = record[width];
+        event.first = record[width + 1];
+        event.second = PhraseEvent::message_size(event.status) == 3 ? record[width + 2] : 0;
+    }
+
+private:
+    static void write_word(uint8_t *bytes,uint32_t value) {
+        for (unsigned i = 0; i < 4; ++i) bytes[i] = uint8_t(value >> (8 * i));
     }
 };
 
@@ -89,8 +122,9 @@ public:
 
     bool link_payload(unsigned previous, unsigned next) {
         if (!index_ || previous >= count_) return false;
-        const uint8_t link[] = {uint8_t(next), uint8_t(next >> 8), uint8_t(next >> 16), uint8_t(next >> 24)};
-        return index_->write(previous * 32 + 28, link, sizeof(link));
+        uint8_t link[4];
+        PhraseRecord::write_value(link,sizeof(link),next);
+        return index_->write(previous * PhraseRecord::slot_size + PhraseRecord::next_link,link,sizeof(link));
     }
 
     bool finish(uint64_t duration) {
@@ -108,26 +142,30 @@ public:
     CNTRL_FLASH_ROUTINE(midi_file_write_event)
 #endif
     static bool write_event(MidiFile &index, uint32_t position, const PhraseEvent &event) {
-        uint8_t record[32] = {};
-        for (unsigned i = 0; i < 8; ++i) record[i] = uint8_t(event.time >> (i * 8));
-        for (unsigned i = 0; i < 4; ++i) { record[8 + i] = uint8_t(event.offset >> (i * 8)); record[12 + i] = uint8_t(event.length >> (i * 8)); }
-        record[16] = event.status; record[17] = event.first; record[18] = event.second; record[19] = event.reverse_value; record[20] = event.complete_sysex;
-        for (unsigned i = 0; i < 4; ++i) record[24 + i] = uint8_t(event.previous >> (i * 8));
-        for (unsigned i = 0; i < 4; ++i) record[28 + i] = uint8_t(event.next >> (i * 8));
-        return position < UINT32_MAX / 32 && index.write(position * 32, record, 32);
+        uint8_t record[PhraseRecord::slot_size] = {};
+        const uint8_t message[] = {event.status,event.first,event.second};
+        PhraseRecord::write(record,PhraseRecord::file_tick_width,event.time,message);
+        record[11] = event.reverse_value;
+        record[12] = event.complete_sysex;
+        PhraseRecord::write_value(record + 16,4,event.offset);
+        PhraseRecord::write_value(record + 20,4,event.length);
+        PhraseRecord::write_value(record + 24,4,event.previous);
+        PhraseRecord::write_value(record + PhraseRecord::next_link,4,event.next);
+        return position < UINT32_MAX / sizeof(record) && index.write(position * sizeof(record),record,sizeof(record));
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_file_read_event)
 #endif
     static bool read_event(MidiFile &index, uint32_t position, PhraseEvent &event) {
         event = {};
-        uint8_t record[32];
-        if (position >= index.size() / 32 || !index.read(position * 32, record, 32)) return false;
-        for (unsigned i = 0; i < 8; ++i) event.time |= uint64_t(record[i]) << (i * 8);
-        for (unsigned i = 0; i < 4; ++i) { event.offset |= uint32_t(record[8 + i]) << (i * 8); event.length |= uint32_t(record[12 + i]) << (i * 8); }
-        for (unsigned i = 0; i < 4; ++i) { event.previous |= uint32_t(record[24 + i]) << (i * 8); event.next |= uint32_t(record[28 + i]) << (i * 8); }
-        event.read_message(record + 16);
-        event.reverse_value = record[19]; event.complete_sysex = record[20];
+        uint8_t record[PhraseRecord::slot_size];
+        if (position >= index.size() / sizeof(record) || !index.read(position * sizeof(record),record,sizeof(record))) return false;
+        PhraseRecord::read(record,PhraseRecord::file_tick_width,event);
+        event.reverse_value = record[11]; event.complete_sysex = record[12];
+        event.offset = uint32_t(PhraseRecord::read_value(record + 16,4));
+        event.length = uint32_t(PhraseRecord::read_value(record + 20,4));
+        event.previous = uint32_t(PhraseRecord::read_value(record + 24,4));
+        event.next = uint32_t(PhraseRecord::read_value(record + PhraseRecord::next_link,4));
         return true;
     }
 
@@ -140,7 +178,7 @@ public:
     bool reserve(unsigned events, unsigned bytes, unsigned groups = 0) {
         const unsigned event_capacity = (events + 31) / 32 * 32;
         const unsigned byte_capacity = (bytes + 95) / 96 * 96;
-        return grow(times_,event_capacity * time_width()) && grow(bytes_,byte_capacity)
+        return grow(bytes_,byte_capacity + event_capacity * time_width())
             && grow(checkpoints_,((events + 31) / 32) * 4)
             && (!groups || grow(groups_,((groups + 7) / 8) * 8 * sizeof(Group)));
     }
@@ -152,19 +190,25 @@ public:
         const uint64_t tick = (time >> 8) + ((time & 255) >= 128 && time <= UINT64_MAX - 128);
         if (tick > UINT32_MAX && !wide_times_ && !widen_times()) return false;
         unsigned bytes = 0;
-        for (unsigned i = 0; i < count; ++i) bytes += packets[i].size();
-        if (!reserve(count_ + count + terminal,used_ + bytes + terminal * 3)
+        for (unsigned i = 0; i < count; ++i) bytes += PhraseEvent::message_size(packets[i].bytes[0]);
+        const unsigned width = time_width();
+        if (!reserve(count_ + count + terminal,used_ - count_ * width + bytes + terminal * 3)
             || (count > 1 && !grow(groups_,((groups_count_ + 8) / 8) * 8 * sizeof(Group)))) return false;
         unsigned row = count_;
-        while (row && tick_at(row - 1) > tick) --row;
+        while (row && PhraseRecord::read_value(bytes_.data + byte_offset(row - 1),width) > tick) --row;
         const unsigned offset = byte_offset(row);
-        std::memmove(bytes_.data + offset + bytes,bytes_.data + offset,used_ - offset);
-        const unsigned width = time_width();
-        std::memmove(times_.data + (row + count) * width,times_.data + row * width,(count_ - row) * width);
+        const unsigned total = bytes + count * width;
+        const bool at_end = row == count_;
+        if (!at_end) std::memmove(bytes_.data + offset + total,bytes_.data + offset,used_ - offset);
+        auto *checkpoints = reinterpret_cast<uint32_t *>(checkpoints_.data);
         unsigned cursor = offset;
         for (unsigned i = 0; i < count; ++i) {
-            std::memcpy(bytes_.data + cursor,packets[i].bytes,packets[i].size()); cursor += packets[i].size();
-            set_tick(row + i,tick);
+            if (at_end) {
+                if (!((row + i) % 32)) checkpoints[(row + i) / 32] = cursor;
+                last_offset_ = cursor;
+            }
+            PhraseRecord::write(bytes_.data + cursor,width,tick,packets[i].bytes);
+            cursor += PhraseRecord::size(bytes_.data + cursor,width);
         }
         for (unsigned i = 0; i < groups_count_; ++i) if (groups()[i].first >= row) groups()[i].first += uint16_t(count);
         if (count > 1) {
@@ -173,9 +217,9 @@ public:
             std::memmove(groups() + at + 1,groups() + at,(groups_count_ - at) * sizeof(Group));
             groups()[at] = {uint16_t(row),uint8_t(count),0}; ++groups_count_;
         }
-        if (!(row % 32)) reinterpret_cast<uint32_t *>(checkpoints_.data)[row / 32] = offset;
-        count_ += count; used_ += bytes;
-        rebuild_checkpoints(row / 32);
+        if (!(row % 32)) checkpoints[row / 32] = offset;
+        count_ += count; used_ += total;
+        if (!at_end) rebuild_checkpoints(row / 32);
         reverse_.clear();
         return true;
     }
@@ -183,8 +227,8 @@ public:
         if (row >= count_) return false;
         if (index_) return read_event(*index_, row, event);
         event = {};
-        event.time = tick_at(row) << 8;
-        event.read_message(bytes_.data + byte_offset(row));
+        PhraseRecord::read(bytes_.data + byte_offset(row),time_width(),event);
+        event.time <<= 8;
         if (reverse_.size) event.reverse_value = reverse_.data[row];
         unsigned first = 0, end = groups_count_;
         while (first < end) {
@@ -240,15 +284,15 @@ public:
     CNTRL_FLASH_ROUTINE(compact_loop_trim)
 #endif
     bool trim() {
-        return times_.resize(count_ * time_width()) && bytes_.resize(used_)
+        return bytes_.resize(used_)
             && groups_.resize(groups_count_ * sizeof(Group)) && checkpoints_.resize(((count_ + 31) / 32) * 4);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_phrase_clear)
 #endif
     void clear() {
-        times_.clear(); bytes_.clear(); groups_.clear(); checkpoints_.clear(); reverse_.clear();
-        count_ = used_ = groups_count_ = 0; length = 0;
+        bytes_.clear(); groups_.clear(); checkpoints_.clear(); reverse_.clear();
+        count_ = used_ = groups_count_ = last_offset_ = 0; length = 0;
         index_ = nullptr;
         time_base_ = PhraseTimeBase::beats;
         wide_times_ = false;
@@ -257,17 +301,18 @@ public:
     CNTRL_FLASH_ROUTINE(midi_phrase_swap)
 #endif
     void swap(MidiPhrase &other) {
-        times_.swap(other.times_); bytes_.swap(other.bytes_); groups_.swap(other.groups_);
+        bytes_.swap(other.bytes_); groups_.swap(other.groups_);
         checkpoints_.swap(other.checkpoints_); reverse_.swap(other.reverse_);
         std::swap(count_,other.count_); std::swap(used_,other.used_); std::swap(groups_count_,other.groups_count_); std::swap(length,other.length);
+        std::swap(last_offset_,other.last_offset_);
         std::swap(index_,other.index_); std::swap(time_base_,other.time_base_);
         std::swap(wide_times_,other.wide_times_);
     }
     unsigned count() const { return count_; }
-    unsigned payload_bytes() const { return used_ + count_ * time_width(); }
+    unsigned payload_bytes() const { return used_; }
     unsigned storage_bytes() const {
         unsigned bytes = 0;
-        for (const auto *buffer : {&times_,&bytes_,&groups_,&checkpoints_,&reverse_})
+        for (const auto *buffer : {&bytes_,&groups_,&checkpoints_,&reverse_})
             bytes += unsigned(memory_allocation_charge(buffer->data,buffer->size));
         return bytes;
     }
@@ -276,29 +321,27 @@ private:
     MidiFile *index_ = nullptr;
     PhraseTimeBase time_base_ = PhraseTimeBase::beats;
     bool wide_times_ = false;
-    // RAM stores short messages separately from their quantized beat positions.
     // Sparse checkpoints bound random access to at most 31 message lengths.
-    MemoryBuffer times_, bytes_, groups_, checkpoints_, reverse_;
-    unsigned count_ = 0, used_ = 0, groups_count_ = 0;
+    MemoryBuffer bytes_, groups_, checkpoints_, reverse_;
+    unsigned count_ = 0, used_ = 0, groups_count_ = 0, last_offset_ = 0;
     unsigned time_width() const { return wide_times_ ? sizeof(uint64_t) : sizeof(uint32_t); }
-    uint64_t tick_at(unsigned row) const {
-        if (wide_times_) return reinterpret_cast<const uint64_t *>(times_.data)[row];
-        return reinterpret_cast<const uint32_t *>(times_.data)[row];
-    }
-    void set_tick(unsigned row, uint64_t tick) {
-        if (wide_times_) reinterpret_cast<uint64_t *>(times_.data)[row] = tick;
-        else reinterpret_cast<uint32_t *>(times_.data)[row] = uint32_t(tick);
-    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_phrase_widen_times)
 #endif
     bool widen_times() {
         MemoryBuffer expanded;
-        if (!expanded.resize(times_.size * 2)) return false;
-        auto *ticks = reinterpret_cast<uint64_t *>(expanded.data);
-        for (unsigned row = 0; row < count_; ++row) ticks[row] = tick_at(row);
-        times_.swap(expanded);
+        if (!expanded.resize(bytes_.size + count_ * 4)) return false;
+        unsigned source = 0, target = 0;
+        for (unsigned row = 0; row < count_; ++row) {
+            const auto *record = bytes_.data + source;
+            PhraseRecord::write(expanded.data + target,8,PhraseRecord::read_value(record,4),record + 4);
+            source += PhraseRecord::size(record,4);
+            target += PhraseRecord::size(expanded.data + target,8);
+        }
+        bytes_.swap(expanded);
+        used_ = target;
         wide_times_ = true;
+        rebuild_checkpoints(0);
         return true;
     }
     Group *groups() { return reinterpret_cast<Group *>(groups_.data); }
@@ -310,17 +353,21 @@ private:
     static bool allocate(MemoryBuffer &storage, unsigned size) { return storage.resize(size); }
     unsigned byte_offset(unsigned row) const {
         if (row == count_) return used_;
+        if (row + 1 == count_) return last_offset_;
         const auto *checkpoints = reinterpret_cast<const uint32_t *>(checkpoints_.data);
         unsigned first = row / 32 * 32, offset = checkpoints[first / 32];
-        for (unsigned i = first; i < row; ++i) offset += PhraseEvent::message_size(bytes_.data[offset]);
+        const unsigned width = time_width();
+        for (unsigned i = first; i < row; ++i) offset += PhraseRecord::size(bytes_.data + offset,width);
         return offset;
     }
     void rebuild_checkpoints(unsigned block) {
         auto *checkpoints = reinterpret_cast<uint32_t *>(checkpoints_.data);
         unsigned first = block * 32, offset = first ? checkpoints[block] : 0;
+        const unsigned width = time_width();
         for (unsigned i = first; i < count_; ++i) {
             if (!(i % 32)) checkpoints[i / 32] = offset;
-            offset += PhraseEvent::message_size(bytes_.data[offset]);
+            last_offset_ = offset;
+            offset += PhraseRecord::size(bytes_.data + offset,width);
         }
     }
 };
