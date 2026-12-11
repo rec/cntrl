@@ -10,6 +10,21 @@ after successful execution, and starts again at step one when reopened.
 The existing semantics are documented in [Multistate switches and shared
 parameter state](../doc/momentary-latched.md#multistate-switches).
 
+## Activating and inspecting a Scene
+
+**Activate** is the default when you select a Scene in Patch Chooser or reach
+it through song navigation. It runs the configured entry actions and installs
+the Scene's controls. Authors can use the entry actions to establish a known
+starting state, such as Clean with Boost off. Leaving an activated Scene follows
+its normal cleanup rules. [Scene entry and cleanup](../doc/patches.md)
+
+**Inspect** is an explicit, read-only way to view the same Scene. It displays
+the steps that match the MIDI values the pedal currently knows. For cycles that
+use an execution position, show the recorded position if one is available.
+Opening and closing the inspection runs no entry or cleanup actions, sends no
+MIDI, and preserves cycle positions. Closing returns to the active view and
+its existing controls.
+
 ## Choosing the next step
 
 For a cycle whose steps all describe observable MIDI values, match each step's
@@ -78,8 +93,22 @@ fall back to step one.
    together. Keep existing compiled setups readable and verify their behavior
    before retiring the legacy runtime handling.
 
+For Scene inspection, resolve the selected Scene's bindings and prepare the
+patterns through the same code used for activation. Render the indicators with
+the same matcher. Enter the inspection view before the activation path would
+run entry actions or install a control map. Keep the active Scene and song
+position live while the inspection is open. Route inspection inputs to viewing
+and closing the inspection, so the displayed Scene's switches cannot dispatch
+actions. The exact button or menu entry for Inspect is a UI decision.
+
 ## Acceptance tests
 
+- Select a Scene through normal navigation and verify its entry actions
+  establish the configured starting values. Leave it and verify normal cleanup.
+- With Crunch and Boost already active, inspect a Scene whose entry actions
+  would select Clean and switch Boost off. Verify the inspection shows Crunch
+  and Boost on. Open and close it with no MIDI sent, then verify the active
+  Scene, song position, and next cycle step.
 - Turn Boost on in a Scene and press the corresponding switch on another page.
   Verify both indicators and the single outgoing Off message. Repeat after
   leaving and reopening the page.
