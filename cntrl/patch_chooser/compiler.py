@@ -333,6 +333,7 @@ def compile_show(
                     cycle_program_entries.append((index, entry))
                     compiler.browser.append((index, alias, path))
     switch_records: list[bytes] = []
+    switch_triggers: list[bytes] = []
     switch_views: list[display.DisplayPatch] = []
     assignments: list[tuple[str, models.SwitchAssignment, int, int]] = []
     gesture_records = [
@@ -351,11 +352,6 @@ def compile_show(
             assignment = models.SwitchAssignment.model_validate(raw)
         except ValidationError as error:
             errors.extend(validation_errors(path, error))
-            continue
-        if assignment.trigger is not None:
-            errors.append(
-                f'{path}.trigger: use a Scene or an inherited binding for MIDI triggers'
-            )
             continue
         if assignment.button in buttons:
             errors.append(f'{path}.button: duplicate switch button {assignment.button}')
@@ -438,6 +434,11 @@ def compile_show(
                 shifted_on, shifted_off, *events, *timings
             )
         name = key if assignment.name is None else assignment.name
+        switch_triggers.append(
+            compiler.encode_trigger(
+                assignment.trigger, path + '.trigger', switch_triggers
+            )
+        )
         switch_records.append(
             SWITCH.pack(
                 button,
@@ -795,7 +796,7 @@ def compile_show(
         + memon_settings
         + b'CNAM'
         + b''.join(names)
-        + compiler.pack(roots, switch_records)
+        + compiler.pack(roots, switch_records, switch_triggers)
         + display_records
     )
     if errors:

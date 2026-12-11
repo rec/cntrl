@@ -245,7 +245,7 @@ private:
             s.settings = gestures(s.record[0]);
             s.hooks = bindings_ ? (u16(s.record + binding_hooks_offset) != 65535 || u16(s.record + binding_hooks_offset + 2) != 65535 ? s.record + binding_hooks_offset : nullptr) : document_.switch_hooks(s.record[0]);
             if (s.hooks && (u16(s.hooks) != 65535 || u16(s.hooks + 2) != 65535)) hooks_enabled_ = true;
-            if (s.shifted || s.is_cycle() || (resolved_ && resolved_->switches[i].trigger)) hooks_enabled_ = true;
+            if (s.shifted || s.is_cycle() || midi_trigger_record(i)) hooks_enabled_ = true;
             for (unsigned layer = 0; layer < 2; ++layer) {
                 s.on[layer].count = s.off[layer].count = 0;
                 s.on[layer].complete = s.off[layer].complete = false;
@@ -378,14 +378,14 @@ public:
         open_ = closing_ = shifted_ = hooks_enabled_ = false; ++revision_;
     }
     bool midi_trigger(unsigned input, const midi::Packet &packet) {
-        if (!open_ || closing_ || !resolved_) return false;
+        if (!open_ || closing_) return false;
         bool consume = false;
         for (unsigned i = 0; i < count_; ++i) {
-            const auto *trigger = resolved_->switches[i].trigger;
+            const auto *trigger = midi_trigger_record(i);
             if (!trigger || trigger[0] != input || trigger[1] != packet.bytes[0]
                 || trigger[2] != packet.bytes[1] || (trigger[3] != 255 && trigger[3] != packet.bytes[2])) continue;
             auto &state = states_[i];
-            if (state.recorder) continue;
+            if (state.recorder || state.settings || state.shifted) continue;
             if (!outputs_.prepare_owner_cycle(state.executor)) {
                 hardware_.error(ui::i18n::text(ui::i18n::Message::switch_delivery_memory_unavailable));
                 continue;
@@ -570,6 +570,9 @@ public:
 private:
     // Queue the edge until the earlier step completes and the next node is known.
     static constexpr unsigned cycle_edge = 65535;
+    const uint8_t *midi_trigger_record(unsigned index) const {
+        return resolved_ ? resolved_->switches[index].trigger : document_.switch_trigger(index);
+    }
     struct Pattern {
         CheckedArray<PatchExecutor::Resource> values;
         unsigned count = 0;

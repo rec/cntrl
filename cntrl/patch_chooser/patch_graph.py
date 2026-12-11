@@ -732,6 +732,43 @@ class PatchCompiler:
             switches.append(buttons[index])
         return switches
 
+    def encode_trigger(
+        self, trigger: models.MidiTrigger | None, path: str, previous: list[bytes]
+    ) -> bytes:
+        if trigger is None:
+            return bytes((255, 0, 0, 0, 0))
+        endpoint = next(
+            (
+                e
+                for e in self.target.midi_endpoints
+                if e.input and e.name == trigger.input
+            ),
+            None,
+        )
+        if endpoint is None:
+            self.errors.append(f'{path}: unavailable MIDI input {trigger.input!r}')
+            return bytes((255, 0, 0, 0, 0))
+        status = {'note-on': 0x90, 'note-off': 0x80, 'control-change': 0xB0}[
+            trigger.message
+        ]
+        encoded = bytes(
+            (
+                endpoint.route,
+                status + trigger.channel - 1,
+                trigger.number,
+                255 if trigger.value is None else trigger.value,
+                trigger.consume,
+            )
+        )
+        if any(
+            t[:3] == encoded[:3] and (t[3] == 255 or encoded[3] in (255, t[3]))
+            for t in previous
+        ):
+            self.errors.append(
+                f'{path}: overlaps another MIDI trigger in this binding map'
+            )
+        return encoded
+
     def compile_bindings(
         self, value: models.ConcretePatch, child: int, path: str, cleanup: int | None
     ) -> bytes:
@@ -850,43 +887,9 @@ class PatchCompiler:
             assignment = models.SwitchAssignment(
                 button=switch, **action.model_dump(exclude_unset=True)
             )
-            trigger = action.trigger
-            if trigger is None:
-                triggers.append(bytes((255, 0, 0, 0, 0)))
-            else:
-                endpoint = next(
-                    (
-                        e
-                        for e in self.target.midi_endpoints
-                        if e.input and e.name == trigger.input
-                    ),
-                    None,
-                )
-                if endpoint is None:
-                    self.errors.append(
-                        f'{context}.trigger: unavailable MIDI input {trigger.input!r}'
-                    )
-                status = {'note-on': 0x90, 'note-off': 0x80, 'control-change': 0xB0}[
-                    trigger.message
-                ]
-                encoded = bytes(
-                    (
-                        endpoint.route if endpoint is not None else 255,
-                        status + trigger.channel - 1,
-                        trigger.number,
-                        255 if trigger.value is None else trigger.value,
-                        trigger.consume,
-                    )
-                )
-                if endpoint is not None and any(
-                    t[:3] == encoded[:3] and (t[3] == 255 or encoded[3] in (255, t[3]))
-                    for t in triggers
-                ):
-                    self.errors.append(
-                        f'{context}.trigger: overlaps another MIDI trigger '
-                        'in this binding map'
-                    )
-                triggers.append(encoded)
+            triggers.append(
+                self.encode_trigger(action.trigger, context + '.trigger', triggers)
+            )
             on = (
                 recorder
                 if recorder is not None
@@ -2050,13 +2053,19 @@ class PatchCompiler:
             for i, p in enumerate(self.values)
         }
 
-    def pack(self, roots: list[int], switches: list[bytes]) -> bytes:
+    def pack(
+        self, roots: list[int], switches: list[bytes], triggers: list[bytes]
+    ) -> bytes:
+        trigger_data = (
+            b'CTRG' + b''.join(triggers) if any(t[0] != 255 for t in triggers) else b''
+        )
         prefix = (
             GRAPH.size
             + len(self.nodes) * 4
             + len(roots) * 2
             + len(switches) * SWITCH.size
             + len(self.named) * NAMED.size
+            + len(trigger_data)
         )
         offsets: list[int] = []
         for n in self.nodes:
@@ -2075,5 +2084,6 @@ class PatchCompiler:
             + b''.join(struct.pack('<H', r) for r in roots)
             + b''.join(switches)
             + b''.join(NAMED.pack(k.encode('utf-8'), v) for k, v in self.named.items())
+            + trigger_data
             + b''.join(self.nodes)
         )

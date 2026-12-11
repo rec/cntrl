@@ -114,7 +114,17 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
     held_fixture = tmp_path / 'held.bin'
     held_fixture.write_bytes(compiler.compile_show(momentary, {}, [], target))
     cycles = {
-        'A': {'mode': 'cycle', 'steps': [cc(23, v) for v in (1, 5, 9)]},
+        'A': {
+            'mode': 'cycle',
+            'steps': [cc(23, v) for v in (1, 5, 9)],
+            'trigger': {
+                'input': 'din',
+                'channel': 2,
+                'message': 'note-on',
+                'number': 60,
+                'consume': True,
+            },
+        },
         'B': {
             'mode': 'cycle',
             'advance': 'release',
@@ -131,28 +141,13 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
     cycle_setup = {
         'multistates': {'timing': [{'duration': 0.001}, {'duration': 0.002}]},
         'switches': {k: {'button': k, **v} for k, v in cycles.items()},
-        'patches': {
-            'cycle_scene': {
-                'scene': cycles
-                | {
-                    'A': cycles['A']
-                    | {
-                        'trigger': {
-                            'input': 'din',
-                            'channel': 2,
-                            'message': 'note-on',
-                            'number': 60,
-                            'consume': True,
-                        }
-                    }
-                },
-            }
-        },
+        'patches': {'cycle_scene': {'scene': cycles}},
         'patch_cycles': {'Live': ['cycle_scene']},
     }
     cycle_data = compiler.compile_show(cycle_setup, {}, [], target)
     restored = tomlkit.parse(resolved.export(cycle_data)).unwrap()
     assert restored['switches']['B']['advance'] == 'release'
+    assert restored['switches']['A']['trigger'] == cycles['A']['trigger']
     assert restored['patches']['cycle_scene']['scene']['C']['advance'] == 'both'
     assert restored['patches']['cycle_scene']['scene']['D']['steps'] == 'timing'
     assert restored['switches']['E']['steps'] == 'timing'

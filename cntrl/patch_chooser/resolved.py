@@ -884,6 +884,8 @@ def _decode(data: bytes) -> dict[str, object]:
     result['patch_cycles'] = patch_cycles
     switches: dict[str, object] = {}
     keys = list(authored_switches)
+    trigger_start = switch_start + ns * SWITCH.size + nn * NAMED.size
+    has_triggers = data[trigger_start : trigger_start + 4] == b'CTRG'
     for i in range(ns):
         button, mode, on, off, name, _ = SWITCH.unpack_from(
             data, switch_start + i * SWITCH.size
@@ -895,6 +897,29 @@ def _decode(data: bytes) -> dict[str, object]:
             for k, v in cast(dict[str, object], original).items()
             if k in ('name', 'style')
         }
+        if has_triggers:
+            route, status, number, expected, consume = struct.unpack_from(
+                '<5B', data, trigger_start + 4 + i * 5
+            )
+            if route != 255:
+                message = {8: 'note-off', 9: 'note-on', 11: 'control-change'}.get(
+                    status >> 4
+                )
+                if message is None or route not in names:
+                    raise binary_format.DocumentFormatError(
+                        'invalid switch MIDI trigger'
+                    )
+                trigger: dict[str, object] = {
+                    'input': names[route],
+                    'channel': (status & 15) + 1,
+                    'message': message,
+                    'number': number,
+                }
+                if expected != 255:
+                    trigger['value'] = expected
+                if consume:
+                    trigger['consume'] = True
+                value['trigger'] = trigger
         value['button'] = labels[button]
         value.update(
             switch_actions(

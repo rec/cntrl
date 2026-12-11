@@ -238,8 +238,9 @@ The modes are `press` (default), `momentary`, `latched`, and `cycle`.
 Cycle bindings run successive entries from `steps` on press, release, or both.
 See [Multistate switches](momentary-latched.md#multistate-switches).
 
-Add a `trigger` to a Scene switch or inherited press or cycle binding to
-invoke the same action from incoming MIDI.
+Add a `trigger` to a press or cycle binding to invoke the same action from
+incoming MIDI. The field works on the Switches page, in a Scene, and in
+inherited bindings.
 
 ```toml
 [patches.verse.scene.A]

@@ -664,6 +664,12 @@ public:
         scope = midi::Streams::system_scope; return true;
     }
     const uint8_t *switch_assignment(unsigned i) const { return data_ + graph_ + 16 + nodes() * 4 + patches_ * 2 + i * 72; }
+    const uint8_t *switch_trigger(unsigned slot) const {
+        const auto *table = named_patch(named_patches());
+        if (!nodes() || table == node(0)) return nullptr;
+        const auto *entry = table + 4 + slot * 5;
+        return entry[0] == 255 ? nullptr : entry;
+    }
     unsigned nodes() const { return u16(data_ + graph_ + 8); }
     int binding_scope(unsigned kind, const char *name = "") const {
         for (unsigned i = 0; i < nodes(); ++i) {
@@ -994,6 +1000,13 @@ private:
         const unsigned offset = u32(graph + 16 + on * 4);
         return offset <= size && size - offset >= 6 && graph[offset] == 5 && u16(graph + offset + 4) >= 2;
     }
+    static bool trigger_valid(const uint8_t *trigger, unsigned mode, unsigned inputs) {
+        const unsigned route = trigger[0], kind = trigger[1] >> 4;
+        return route == 255 || (route < 16 && (inputs & (1u << route))
+            && (kind == 8 || kind == 9 || kind == 11) && trigger[2] < 128
+            && (trigger[3] < 128 || trigger[3] == 255) && trigger[4] <= 1
+            && !(trigger[4] && kind == 8) && (!mode || mode >= switch_cycle_press));
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(document_graph_valid)
 #endif
@@ -1022,6 +1035,13 @@ private:
             if (!label_valid(n, 64) || u16(n + 64) >= count) return false;
             for (unsigned j = 0; j < i; ++j) if (!std::strcmp(reinterpret_cast<const char *>(n),
                 reinterpret_cast<const char *>(g + names + j * 66))) return false;
+        }
+        if (count && u32(g + 16) != first) {
+            const unsigned length = 4 + switches * 5;
+            if (!switches || size - first < length || std::memcmp(g + first, "CTRG", 4)) return false;
+            for (unsigned i = 0; i < switches; ++i)
+                if (!trigger_valid(g + first + 4 + i * 5, g[assignments + i * 72 + 1], input_routes)) return false;
+            first += length;
         }
         for (unsigned i = 0; i < count; ++i) {
             unsigned offset = u32(g + 16 + i * 4);
@@ -1140,13 +1160,9 @@ private:
                     const uint8_t *s = p + 220 + j * binding_record_size;
                     if (p[67] & 128) {
                         const auto *t = triggers + j * 5;
-                        if (t[0] != 255 && (t[0] >= 16 || !(input_routes & (1u << t[0]))
-                            || ((t[1] >> 4) != 8 && (t[1] >> 4) != 9 && (t[1] >> 4) != 11)
-                            || t[2] >= 128 || (t[3] >= 128 && t[3] != 255) || t[4] > 1
-                            || (t[4] && (t[1] >> 4) == 8)
-                            || (s[1] && s[1] < switch_cycle_press)
-                            || u16(s + 72 + gesture_debounce_offset)
-                            || u16(s + binding_shifted_offset) != 65535)) return false;
+                        if (!trigger_valid(t, s[1], input_routes) || (t[0] != 255
+                            && (u16(s + 72 + gesture_debounce_offset)
+                                || u16(s + binding_shifted_offset) != 65535))) return false;
                     }
                     if (s[0] >= input_count || (assigned & (1u << s[0])) || !label_valid(s + 6, 64)
                         || !switch_actions_valid(g, size, count, s) || u16(s + 70) < 65534) return false;

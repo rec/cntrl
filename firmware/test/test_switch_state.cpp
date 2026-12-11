@@ -57,18 +57,16 @@ void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl
     };
     assert(switches.enter(document, 1u << 1, bindings));
     edge(1, false, {}); // The press took place before the binding was active.
-    if (bindings) {
-        board.writable = false;
-        edge(0, true, {});
-        edge(0, false, {});
-        assert(!switches.midi_trigger(1, {9, {0x91, 60, 127}}));
-        assert(!switches.midi_trigger(0, {8, {0x81, 60, 0}}));
-        assert(switches.midi_trigger(0, {9, {0x91, 60, 127}}));
-        assert(switches.midi_trigger(0, {9, {0x91, 60, 100}}));
-        board.writable = true;
-        tick();
-        assert((board.sent == std::vector<unsigned>{0xb01701, 0xb01705, 0xb01709}));
-    }
+    board.writable = false;
+    edge(0, true, {});
+    edge(0, false, {});
+    assert(!switches.midi_trigger(1, {9, {0x91, 60, 127}}));
+    assert(!switches.midi_trigger(0, {8, {0x81, 60, 0}}));
+    assert(switches.midi_trigger(0, {9, {0x91, 60, 127}}));
+    assert(switches.midi_trigger(0, {9, {0x91, 60, 100}}));
+    board.writable = true;
+    tick();
+    assert((board.sent == std::vector<unsigned>{0xb01701, 0xb01705, 0xb01709}));
     for (unsigned value : {1u, 5u, 9u, 1u}) {
         edge(0, true, {0xb01700 + value});
         edge(0, false, {});
