@@ -104,6 +104,19 @@ void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl
     edge(0, false, {});
     assert(board.submit(0, {11, {0xb0, 23, 9}}));
     tick();
+    if (bindings) {
+        board.sent.clear();
+        assert(switches.inspect_active());
+        assert(board.sent.empty());
+        assert(std::strstr(switches.inspection_pane(0, 3).lines[1].text, "3/3"));
+        assert(switches.midi_trigger(0, {9, {0x91, 60, 127}}));
+        tick();
+        assert((board.sent == std::vector<unsigned>{0xb01701}));
+        assert(std::strstr(switches.inspection_pane(0, 3).lines[1].text, "1/3"));
+        switches.finish_inspection();
+        assert(board.sent.size() == 1 && switches.scene_active());
+        assert(board.submit(0, {11, {0xb0, 23, 9}}));
+    }
     edge(0, true, {0xb01701});
     switches.stop();
     assert(switches.enter(document, 0, bindings));

@@ -31,8 +31,7 @@ def test_scene_reads_tapped_tempo_in_switch_label_and_status(tmp_path: Path) -> 
             'patches': {
                 'tap': {'operation': 'tap-tempo', 'name': 'Tap'},
                 'verse': {
-                    'patches': [],
-                    'bindings': {
+                    'scene': {
                         'a': {
                             'on': 'tap',
                             'trigger': {
@@ -88,6 +87,23 @@ def test_scene_reads_tapped_tempo_in_switch_label_and_status(tmp_path: Path) -> 
             assert after['lcd-1'][span] != first['lcd-1'][span]
         assert after['lcd-2'] == first['lcd-2']
         assert after['lcd-3'] == first['lcd-3']
+        session.button('c', True)
+        session.button('f', True)
+        session.advance(session.time_us + 60_000)
+        session.release_all()
+        session.advance(session.time_us + 120_000)
+        assert target.controls.previous is not None
+        assert target.controls.confirm is not None
+        assert target.controls.back is not None
+        press(target.controls.previous, 180_000)  # Wrap to Inspect Scene.
+        settings = dict(session.frames)
+        press(target.controls.confirm, 180_000)
+        assert session.frames != settings
+        inspected = dict(session.frames)
+        press(target.controls.previous, 180_000)
+        assert session.frames == inspected
+        press(target.controls.back, 180_000)
+        assert session.frames == settings
         assert not [m for m in session.messages if m.kind in ('midi', 'error')]
 
 
@@ -109,7 +125,24 @@ def test_scene_recorder_records_and_plays_latest(tmp_path: Path, switches: int) 
                     'post_delay': 10,
                 },
                 'verse': {
-                    'scene': {'a': 'take'},
+                    'scene': {'a': 'take'}
+                    | (
+                        {
+                            'b': {
+                                'on': {'operation': 'finish-midi-file'},
+                                'trigger': {
+                                    'input': 'din',
+                                    'channel': 1,
+                                    'message': 'control-change',
+                                    'number': 119,
+                                    'value': 127,
+                                    'consume': True,
+                                },
+                            }
+                        }
+                        if switches == 1
+                        else {}
+                    ),
                     'song_navigation': switches != 6,
                 },
             },
@@ -178,7 +211,27 @@ def test_scene_recorder_records_and_plays_latest(tmp_path: Path, switches: int) 
         session.advance(session.time_us + 100_000)
         session.midi('din', b'\x80\x3c\x00')
         session.advance(session.time_us + 100_000)
-        primary()
+        if switches == 1:
+            session.button('c', True)
+            session.button('f', True)
+            session.advance(session.time_us + 60_000)
+            session.release_all()
+            session.advance(session.time_us + 120_000)
+            assert (
+                target.controls.previous
+                and target.controls.confirm
+                and target.controls.back
+            )
+            tap(target.controls.previous)
+            tap(target.controls.confirm)
+            recording = dict(session.frames)
+            session.midi('din', b'\xb0\x77\x7f')
+            session.advance(session.time_us + 150_000)
+            assert session.frames['lcd-1'] != recording['lcd-1']
+            tap(target.controls.back)
+            tap(target.controls.back)
+        else:
+            primary()
         (recorded,) = midi.glob('*.mid')
         assert b'\x90\x3c\x60' in recorded.read_bytes()
         start = len(session.messages)

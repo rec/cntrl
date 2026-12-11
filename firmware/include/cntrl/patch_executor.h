@@ -112,6 +112,23 @@ public:
             return fail(ui::i18n::Message::cannot_select_midi_streams);
         return true;
     }
+    bool describe(const Document &document, unsigned node) {
+        if (busy() || !document.valid()) return false;
+        reset();
+        document_ = document;
+        describing_ = validating_ = true;
+        sources_.begin(); pinned_ = true;
+        bool ok = push(&document_, node);
+        while (ok && depth_ && state_complete_) {
+            const auto *leaf = next_leaf(true);
+            if (!leaf) { ok = status_ != Status::failed; break; }
+            ok = collect(leaf, *frames_[depth_ - 1].document);
+            if (ok) advance_leaf();
+        }
+        finish(ok ? Status::idle : Status::failed);
+        describing_ = false;
+        return ok;
+    }
     // Reconstruct the traversal without replaying completed effects. The caller
     // consumes its durable continuation before this method dispatches anything.
     bool resume(const Document &document, unsigned node, unsigned completed, uint32_t fingerprint,
@@ -339,6 +356,7 @@ private:
     bool invocation_prepared_ = false;
     bool leaving_scene_ = false;
     bool state_complete_ = true;
+    bool describing_ = false;
     bool retain_counters_ = false;
     bool retained_owner_ = false;
 
@@ -348,7 +366,10 @@ private:
     }
     void finish(Status status) {
         status_ = status;
-        if (validating_) { validating_ = false; outputs_.validation_context(*this, false); }
+        if (validating_) {
+            validating_ = false;
+            if (!describing_) outputs_.validation_context(*this, false);
+        }
         if (status != Status::pending && status != Status::suspended) { document_ = Document(); depth_ = 0; }
         if (pinned_) { pinned_ = false; sources_.end(); }
         if (status != Status::pending && status != Status::suspended && invocation_prepared_) {
@@ -385,7 +406,7 @@ private:
             const Document *document = f.document;
             const uint8_t *n = document->node(f.node), *p = n + 4;
             if (!f.child && validating) { hash(u32(document->data() + document->core_offset() + 20)); hash(f.node); }
-            if (n[0] == 3 && (p[0] == 7 || p[0] == 8)) {
+            if (!describing_ && n[0] == 3 && (p[0] == 7 || p[0] == 8)) {
                 if (f.child) { if (!validating) outputs_.selection_complete(p[0]); --depth_; continue; }
                 ++f.child; unsigned node = 0;
                 if (!bind_selection(validating, p[0], document, node)) return nullptr;
@@ -416,7 +437,7 @@ private:
                 if (node < 0) { fail(ui::i18n::Message::referenced_patch_missing); return nullptr; }
                 if (!push(document, unsigned(node))) return nullptr;
             } else {
-                if (validating && n[0] == 3 && !outputs_.preview_state(p[0], u32(p + 1))) {
+                if (validating && !describing_ && n[0] == 3 && !outputs_.preview_state(p[0], u32(p + 1))) {
                     fail(ui::i18n::Message::invalid_application_operation); return nullptr;
                 }
                 return n;
@@ -469,7 +490,8 @@ private:
         cc(7, patch[5]); cc(10, patch[6]); return length;
     }
     bool prepare_message(const char *output, const uint8_t *bytes, unsigned length) {
-        return outputs_.prepare_message(*this, output, bytes, length) || fail(ui::i18n::Message::midi_state_memory_unavailable);
+        return describing_ || outputs_.prepare_message(*this, output, bytes, length)
+            || fail(ui::i18n::Message::midi_state_memory_unavailable);
     }
     bool program_resources(const char *output, unsigned channel, uint8_t program) {
         int msb = -1, lsb = -1;
@@ -531,6 +553,7 @@ private:
                 if (!resource(output, status & 15, control, expected)) return false;
             }
         } else if (node[0] == 14 || node[0] == 16) {
+            if (describing_) { state_complete_ = false; return true; }
             const uint8_t *definition = document.counter(u16(p));
             const char *output = reinterpret_cast<const char *>(node[0] == 16 ? p + 2 : definition + 64);
             const uint8_t status = node[0] == 16 ? uint8_t((definition[96] & 0xf0) | (p[34] - 1)) : definition[96];

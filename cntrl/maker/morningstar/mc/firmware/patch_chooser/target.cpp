@@ -827,6 +827,13 @@ public:
     bool midi_trigger(unsigned input, unsigned, const cntrl::midi::Packet &packet, uint32_t) {
         return switches.midi_trigger(input, packet);
     }
+    bool inspect_scene(const cntrl::Document *document, unsigned node) override {
+        return document ? switches.inspect(*document, node) : switches.inspect_active();
+    }
+    void finish_scene_inspection() override { switches.finish_inspection(); }
+    cntrl::Pane scene_inspection(unsigned window, unsigned windows) const override {
+        return switches.inspection_pane(window, windows);
+    }
     void midi_switch_tick(uint32_t now) {
         switches.tick(now, uint32_t(application.held));
         if (switches.revision() == binding_revision_) return;

@@ -53,6 +53,10 @@ Run `cntrl songs new "First Light.toml"` to create a song with one Scene named
 reusable Scene definitions.
 In each definition, use a `scene` table to map switch names to named patches.
 Add `patches` to run actions when entering the Scene.
+Open Settings and select **Inspect Scene** to read the current state of the
+active Scene or the Scene selected in Patch Chooser. The view shows known
+cycle positions and live loop and file-recording status. Back returns to
+Settings. Incoming MIDI continues to use the active Scene's bindings.
 The [worked song library](../examples/patch-chooser/scenes.toml) gives Verse
 and Chorus different sounds and different actions for the same button.
 

@@ -141,7 +141,12 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
     cycle_setup = {
         'multistates': {'timing': [{'duration': 0.001}, {'duration': 0.002}]},
         'switches': {k: {'button': k, **v} for k, v in cycles.items()},
-        'patches': {'cycle_scene': {'scene': cycles}},
+        'patches': {
+            'cycle_scene': {
+                'scene': cycles,
+                'patches': [cc(23, 5)],
+            }
+        },
         'patch_cycles': {'Live': ['cycle_scene']},
     }
     cycle_data = compiler.compile_show(cycle_setup, {}, [], target)

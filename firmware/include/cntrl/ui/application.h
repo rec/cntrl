@@ -24,6 +24,9 @@ struct ApplicationServices {
     virtual bool scene_active() const { return false; }
     virtual bool scene_owns_song_navigation() const { return false; }
     virtual uint8_t scene_page_chord(unsigned) const { return 0; }
+    virtual bool inspect_scene(const Document *, unsigned) { return false; }
+    virtual void finish_scene_inspection() {}
+    virtual Pane scene_inspection(unsigned, unsigned) const { return {}; }
     virtual void refresh_switches() {}
     virtual void open_switch_editor(const Document &, uint64_t held) = 0;
     virtual bool shift_switch_editor(bool backwards) = 0;
@@ -162,6 +165,7 @@ public:
 #endif
     void stop_setup() {
         stopping_setup_ = true;
+        setups.stop_inspection();
         primary_.stop();
         for (unsigned i = 1; i < layout.controllers(); ++i) at(i).stop();
         for (auto &bank : banked_) if (bank) bank->stop();
@@ -218,7 +222,12 @@ public:
             finish_settings_library();
             return true;
         }
-        if (settings_frontmost()) return setups.return_to_performance();
+        if (settings_frontmost()) {
+            const bool inspecting = setups.inspecting();
+            const bool returned = setups.return_to_performance();
+            if (inspecting && !setups.inspecting()) services.finish_scene_inspection();
+            return returned;
+        }
         return open_tool(PageLayout::settings, services, true);
     }
     bool tool_editor_open(const ApplicationServices &services) const {
@@ -238,7 +247,7 @@ public:
             const bool performing = song_navigation_active();
             editing_tool = page;
             settings_shortcut_hint_ = shortcut_hint;
-            if (!setups.enter_settings(songs_, performing, shortcut_hint)) { editing_tool = 0; return false; }
+            if (!setups.enter_settings(songs_, performing, shortcut_hint, services.scene_active() || inspection_candidate() >= 0)) { editing_tool = 0; return false; }
         } else if (page == PageLayout::setups) {
             if (documents_.dirty()) return false;
             setups.enter();
@@ -378,7 +387,16 @@ public:
             if (!setups.open() || documents_.busy()) return false;
             const unsigned button = operation == Operation::setup_previous ? 0 : operation == Operation::setup_next ? 1 : operation == Operation::setup_confirm ? 2
                 : operation == Operation::setup_previous_section ? 3 : operation == Operation::setup_next_section ? 4 : 5;
+            const bool inspecting = setups.inspecting();
             setups.button(button, true, services.application_time());
+            if (inspecting && !setups.inspecting()) services.finish_scene_inspection();
+            if (!inspecting && setups.inspecting()) {
+                const int candidate = inspection_candidate();
+                if (!services.inspect_scene(services.scene_active() ? nullptr : &controller().document(), unsigned(candidate))) {
+                    setups.resume_settings();
+                    hardware_.error("Scene inspection unavailable");
+                }
+            }
             if (const auto library = setups.take_library_request(); library != SetupUi::Library::none) {
                 if (songs_.busy() || services.song_transfer_busy()) {
                     setups.resume_settings();
@@ -411,6 +429,23 @@ public:
             services.open_switch_editor(documents_.document(), 0); controls_locked = true; return true;
         default: return false;
         }
+    }
+    int inspection_candidate() {
+        if (!layout.controllers()) return -1;
+        auto &current = controller();
+        const auto &document = current.document();
+        if (!document.valid() || !document.patches()) return -1;
+        int index = int(document.browser_root(current.selected_patch()));
+        for (unsigned depth = 0; index >= 0 && unsigned(index) < document.nodes()
+             && depth < document.nodes(); ++depth) {
+            const auto *node = document.node(unsigned(index));
+            if (node[0] == 10) return ControlBindings{node + 4}.scene() ? index : -1;
+            if (node[0] == 12) index = u16(node + 4);
+            else if (node[0] == 6 && u16(node + 4) == 65535)
+                index = document.named_patch(reinterpret_cast<const char *>(node + 6));
+            else return -1;
+        }
+        return -1;
     }
     PageLayout layout;
     PageAllocation allocation;

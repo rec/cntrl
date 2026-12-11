@@ -15,6 +15,8 @@ class SetupUi {
 public:
     SetupUi(Documents &documents, Hardware &hardware) : docs_(documents), hardware_(hardware) {}
     bool open() const { return mode_ != Mode::closed; }
+    bool inspecting() const { return mode_ == Mode::inspect; }
+    void stop_inspection() { if (inspecting()) mode_ = Mode::closed; }
     ExpressionPedals *calibration() const { return mode_ == Mode::calibration ? hardware_.expression_calibration() : nullptr; }
     enum class Library { none, songs, setlists };
     Library take_library_request() {
@@ -64,10 +66,12 @@ public:
         if (!name_[0]) browse(false);
         render();
     }
-    bool enter_settings(const Songs &songs, bool performing, bool shortcut_hint = false) {
+    bool enter_settings(const Songs &songs, bool performing, bool shortcut_hint = false,
+                        bool inspect_available = false) {
         if (open() || docs_.busy() || docs_.dirty() || !docs_.document().valid()) return false;
         settings_ = true;
         shortcut_hint_ = shortcut_hint;
+        inspect_available_ = inspect_available;
         songs_ = &songs;
         std::snprintf(current_set_, sizeof(current_set_), "%s", performing ? songs.active_set() : "");
         shortcut_ = has_performance_shortcut() ? Shortcut::performance : Shortcut::setup;
@@ -157,11 +161,15 @@ public:
             }
             return;
         }
+        if (mode_ == Mode::inspect) {
+            if (button == 5) { mode_ = Mode::current; render(); }
+            return;
+        }
         if (mode_ == Mode::current) {
             if (button == 5) { close(); return; }
             const unsigned first = has_performance_shortcut() ? 0 : 1;
             if (button < 2) {
-                const unsigned count = unsigned(Shortcut::count) - first;
+                const unsigned count = unsigned(Shortcut::count) - first - unsigned(!inspect_available_);
                 shortcut_ = Shortcut(first + (unsigned(shortcut_) - first + count + (button == 0 ? -1 : 1)) % count);
             }
             if (shortcut_ == Shortcut::setup) {
@@ -173,6 +181,7 @@ public:
                     mode_ = Mode::instruments;
                 }
             } else if (button == 2) {
+                if (shortcut_ == Shortcut::inspect) { mode_ = Mode::inspect; return; }
                 if (shortcut_ == Shortcut::pedal) { mode_ = Mode::pedal; item_ = 0; }
                 else if (shortcut_ == Shortcut::songs || shortcut_ == Shortcut::setlists) {
                     library_request_ = shortcut_ == Shortcut::songs ? Library::songs : Library::setlists;
@@ -339,20 +348,21 @@ private:
     enum class Mode { closed, current, pedal, brightness, startup_set, boot_firmware, language, language_saving,
                       calibration, calibration_name_action, catalogue, action, selecting, decision, saving,
                       failed, history, comparison, history_work, instruments, instrument_value,
-                      calibration_options, calibration_delay, calibration_name };
+                      calibration_options, calibration_delay, calibration_name, inspect };
     Documents &docs_; Hardware &hardware_;
     Mode mode_ = Mode::closed, history_destination_ = Mode::history;
     Revision revision_;
     unsigned changed_patches_ = 0, changed_routes_ = 0;
     bool changed_settings_ = false, changed_formatting_ = false;
     bool locked_ = false, browsing_ = false, settings_ = false, draft_changed_ = false;
-    enum class Shortcut { performance, setup, setups, songs, setlists, pedal, count };
+    enum class Shortcut { performance, setup, setups, songs, setlists, pedal, inspect, count };
     Shortcut shortcut_ = Shortcut::setup;
     const Songs *songs_ = nullptr;
     Mode device_editor_ = Mode::closed;
     Mode resume_editor_ = Mode::closed;
     bool return_from_shortcut_ = false;
     bool shortcut_hint_ = false;
+    bool inspect_available_ = false;
     unsigned brightness_ = 0, compiled_brightness_ = 0, brightness_step_ = 10;
     bool brightness_known_ = false;
     BootFirmware boot_draft_ = BootFirmware::unavailable;
@@ -572,6 +582,7 @@ private:
     CNTRL_FLASH_ROUTINE(setup_ui_render)
 #endif
     void render() {
+        if (inspecting()) return;
         ui::Prompt prompt(hardware_);
         using Role = ControlRole;
         const char *title = ui::i18n::text(ui::i18n::Message::setups), *value = browsing_ ? ui::i18n::text(ui::i18n::Message::working) : name_[0] ? name_ : ui::i18n::text(ui::i18n::Message::no_setups);
@@ -595,6 +606,9 @@ private:
             } else if (shortcut_ == Shortcut::songs || shortcut_ == Shortcut::setlists) {
                 value_label = ui::i18n::text(shortcut_ == Shortcut::songs ? ui::i18n::Message::songs : ui::i18n::Message::setlists);
                 value = ui::i18n::text(ui::i18n::Message::browse);
+            } else if (shortcut_ == Shortcut::inspect) {
+                value_label = "Inspect Scene";
+                value = "";
             } else {
                 value_label = ui::i18n::text(ui::i18n::Message::pedal);
                 value = ui::i18n::text(ui::i18n::Message::startup_set);

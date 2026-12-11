@@ -259,6 +259,13 @@ public:
     bool song_transfer_busy() const override { return false; }
     bool switch_editor_open() const override { return switches && switches->open(); }
     bool switch_performance_active() const override { return switches && switches->performance(); }
+    bool inspect_scene(const Document *document, unsigned node) override {
+        return switches && (document ? switches->inspect(*document, node) : switches->inspect_active());
+    }
+    void finish_scene_inspection() override { if (switches) switches->finish_inspection(); }
+    Pane scene_inspection(unsigned window, unsigned windows) const override {
+        return switches ? switches->inspection_pane(window, windows) : Pane{};
+    }
     bool scene_active() const override { return switches && switches->scene_active(); }
     bool scene_owns_song_navigation() const override { return switches && switches->scene_owns_song_navigation(); }
     uint8_t scene_page_chord(unsigned i) const override { return switches ? switches->page_chord(i) : 0; }

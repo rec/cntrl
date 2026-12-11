@@ -22,6 +22,71 @@ public:
     bool performance() const { return bool(bindings_); }
     bool scene_active() const { return open_ && bindings_.scene(); }
     bool scene_owns_song_navigation() const { return open_ && bindings_.scene_owns_song_navigation(); }
+    bool inspecting() const { return bool(inspection_); }
+    void finish_inspection() { inspection_.reset(); }
+    bool inspect(const Document &document, unsigned node) {
+        if (node >= document.nodes() || document.node(node)[0] != 10
+            || !ControlBindings{document.node(node) + 4}.scene()) return false;
+        std::unique_ptr<Switches> candidate(new (std::nothrow) Switches(hardware_, outputs_, sources_, page_, owner_));
+        if (!candidate || !candidate->bound_.resize(document.length())) return false;
+        std::memcpy(candidate->bound_.data, document.data(), document.length());
+        Document copy;
+        if (!copy.load(candidate->bound_.data, candidate->bound_.size, hardware_)) return false;
+        if (document.data() == document_.data() && scope_source_) {
+            candidate->scope_source_.reset(new (std::nothrow) BindingDocument);
+            if (!candidate->scope_source_
+                || !candidate->scope_source_->copy(scope_source_->document, hardware_)) return false;
+            candidate->context_song_ = scope_song_;
+        }
+        candidate->initialize(copy, 0, {copy.node(node) + 4}, true);
+        if (!candidate->open_) return false;
+        inspection_ = std::move(candidate);
+        return true;
+    }
+    bool inspect_active() {
+        if (!scene_active()) return false;
+        for (unsigned node = 0; node < document_.nodes(); ++node)
+            if (document_.node(node) + 4 == bindings_.data) return inspect(document_, node);
+        return false;
+    }
+    Pane inspection_pane(unsigned window, unsigned windows) const {
+        Pane pane;
+        if (!inspection_ || !windows) return pane;
+        const auto &view = *inspection_;
+        pane.graphics = view.document_.graphics(1);
+        for (auto &line : pane.lines) line.graphics = pane.graphics;
+        std::snprintf(pane.lines[0].text, 64, "Inspect: %s", view.bindings_.title());
+        unsigned row = 1;
+        for (unsigned i = window; i < view.count_; i += windows) {
+            const auto &state = view.states_[i];
+            if (state.document->node(u16(state.record + 2))[0] == 21) continue;
+            char label[48];
+            view.switch_text(state, label, sizeof(label), reinterpret_cast<const char *>(state.record + 6));
+            const auto *saved = saved_cycle(state);
+            if (state.is_cycle()) {
+                const unsigned step = state.cycle_offsets.empty() ? (saved ? saved->step : 0) : view.cycle_position(state);
+                if (step) std::snprintf(pane.lines[row++].text, 64, "%s | %u/%u", label, step, u16(state.cycle_steps()));
+                else std::snprintf(pane.lines[row++].text, 64, "%s | Unknown", label);
+            } else {
+                const int match = view.match(state.on[0]);
+                std::snprintf(pane.lines[row++].text, 64, "%s%s", label,
+                    match == 1 ? " | On" : match == 2 ? " | Partial" : match == 0 ? " | Other" : " | Unknown");
+            }
+        }
+        if (!window) if (const auto *files = outputs_.midi_scene_files()) {
+            if (files->looper.configured())
+                std::snprintf(pane.lines[row++].text, 64, "Loop: %s", MidiRecorderControls::loop_status(*files));
+            std::snprintf(pane.lines[row++].text, 64, "File: %s", MidiRecorderControls::recording_status(*files));
+        }
+        ui::Prompt prompt(hardware_);
+        prompt.add(ControlRole::back, ui::i18n::text(ui::i18n::Message::back));
+        std::snprintf(pane.lines[row].text, 64, "%s", prompt.text());
+        for (unsigned i = 0; i <= row; ++i) {
+            pane.lines[i].y = int16_t(i * hardware_.display_height() / (row + 1));
+            pane.lines[i].fit = true;
+        }
+        return pane;
+    }
     unsigned revision() const { return revision_; }
     ExpressionAssignment expression(unsigned input) const { return resolved_ ? resolved_->expressions[input] : ExpressionAssignment{}; }
     bool binding_context(const Document *document = nullptr, unsigned song = ~0u) {
@@ -177,7 +242,8 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(switches_initialize)
 #endif
-    void initialize(const Document &document, uint32_t held, ControlBindings bindings) {
+    void initialize(const Document &document, uint32_t held, ControlBindings bindings,
+                    bool inspection = false) {
         document_ = document;
         resolved_.reset();
         if (bindings) {
@@ -194,7 +260,7 @@ private:
             if (!merged || !resolved_->overlay(document_, bindings, true, true)) {
                 hardware_.error("Too many inherited switch bindings"); return;
             }
-            for (unsigned i = 0; i < 4; ++i) if (resolved_->expressions[i].channel && !outputs_.expression_available(i)) {
+            for (unsigned i = 0; !inspection && i < 4; ++i) if (resolved_->expressions[i].channel && !outputs_.expression_available(i)) {
                 hardware_.error(ui::i18n::text(ui::i18n::Message::cannot_install_patch_bindings)); return;
             }
         }
@@ -217,6 +283,12 @@ private:
             s.visual = bindings_ ? resolved_->switches[i].visual : nullptr;
             s.record = bindings_ ? resolved_->switches[i].record : document_.switch_assignment(i);
             const auto *on = s.document->node(u16(s.record + 2));
+            if (inspection) {
+                if ((on[0] == 21) ||
+                    (s.is_cycle() ? prepare_cycle(s, true)
+                                  : s.executor.describe(*s.document, u16(s.record + 2)) && capture(s.on[0], s.executor))) continue;
+                open_ = false; unpin(); return;
+            }
             if (bindings_.scene() && on && on[0] == 21 && bindings_.find(s.record[0]) == s.record) {
                 for (unsigned j = 0; j < i; ++j) {
                     const auto &prior = states_[j];
@@ -369,6 +441,7 @@ public:
 #endif
     void stop() {
         // Setup replacement cancels actions, including repeating release hooks.
+        finish_inspection();
         scene_cleanup_.reset();
         if (pending_invocation_) { pending_invocation_ = nullptr; sources_.end(); }
         prepared_controls_.reset(); pending_.clear(); pending_document_ = Document();
@@ -627,6 +700,7 @@ private:
     unsigned context_song_ = ~0u, scope_song_ = ~0u;
     MemoryBuffer bound_, pending_;
     std::unique_ptr<Switches> prepared_controls_;
+    std::unique_ptr<Switches> inspection_;
     std::unique_ptr<PatchExecutor> scene_cleanup_;
     Document pending_document_;
     PatchExecutor *pending_invocation_ = nullptr;
@@ -739,14 +813,16 @@ private:
         if (count) std::memcpy(pattern.values.data(), executor.resources(), count * sizeof(PatchExecutor::Resource));
         pattern.count = count; pattern.complete = executor.state_complete(); return true;
     }
-    bool prepare_cycle(State &state) {
+    bool prepare_cycle(State &state, bool inspection = false) {
         const auto *steps = state.cycle_steps();
         const unsigned count = u16(steps);
         state.cycle_values.clear();
         if (!state.cycle_offsets.resize(count + 1)) return false;
         state.cycle_offsets[0] = 0;
         for (unsigned step = 0; step < count; ++step) {
-            if (!state.executor.start(*state.document, u16(steps + 2 + 2 * step), true)) {
+            const auto node = u16(steps + 2 + 2 * step);
+            if (!(inspection ? state.executor.describe(*state.document, node)
+                             : state.executor.start(*state.document, node, true))) {
                 state.executor.cancel();
                 return false;
             }

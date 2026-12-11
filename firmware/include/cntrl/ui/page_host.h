@@ -201,6 +201,7 @@ public:
     CNTRL_FLASH_ROUTINE(page_host_show)
 #endif
     void show(unsigned pane, const cntrl::Pane &content) {
+        if (application_.setups.inspecting()) return;
         if (application_.utility_visible()) return;
         if (content.page < application_.layout.pages()) {
             const unsigned r = application_.layout.page_region(content.page);
@@ -573,6 +574,13 @@ public:
             pages_.revisit();
 #endif
         save_view();
+        const bool inspecting = application_.setups.inspecting() && !splash_visible_;
+        if (inspecting && (!inspection_visible_ || uint32_t(now - inspection_view_at_) >= 100)) {
+            inspection_view_at_ = now;
+            for (unsigned i = 0; i < display_.count(); ++i)
+                renderer_.show(i, platform_.scene_inspection(i, display_.count()));
+        }
+        inspection_visible_ = inspecting;
         if (const auto *pedals = application_.setups.calibration(); pedals && !splash_visible_ && display_.count()
             && uint32_t(now - calibration_view_at_) >= 100) {
             calibration_view_at_ = now;
@@ -638,7 +646,7 @@ public:
         const int patch_screen = application_.allocation.controller_display(application_.visible_index, 0);
         unsigned screen = patch_screen >= 0 ? unsigned(patch_screen) : 0;
         renderer_.target_brightness(throb_.brightness(
-            patch_screen >= 0 && !splash_visible_ && !brightness_feedback_ ? pending_patch_ : -1, now, 128),screen);
+            patch_screen >= 0 && !splash_visible_ && !brightness_feedback_ && !application_.setups.inspecting() ? pending_patch_ : -1, now, 128),screen);
         uint8_t brightness = brightness_feedback_ ? feedback_brightness_ : platform_.animation_session().brightness(platform_.runtime.brightness, now);
         if (brightness != applied_brightness_) {
             platform_.display_brightness(brightness); applied_brightness_ = brightness;
@@ -769,6 +777,8 @@ private:
     PixelThrob throb_;
     bool splash_visible_ = false, management_visible_ = false;
     uint32_t calibration_view_at_ = 0;
+    uint32_t inspection_view_at_ = 0;
+    bool inspection_visible_ = false;
     bool pending_animations_ = true;
     int pending_patch_ = -1;
     bool brightness_feedback_ = false;

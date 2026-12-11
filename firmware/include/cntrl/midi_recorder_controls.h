@@ -82,6 +82,17 @@ public:
         if (job_ == Job::play) return slot == 1 && (files.player.active() || files.recorder.active());
         return false;
     }
+    static const char *loop_status(const Files &files) {
+        constexpr const char *states[] = {"Empty", "Waiting for beat", "Recording", "Closing",
+            "Playing", "Waiting for overdub", "Overdubbing", "Preparing", "Stopped",
+            "Waiting for loop", "Undo pending", "Loading"};
+        return files.storage_busy() && files.looper.state() != Loop::State::loading
+            ? "Saving" : states[unsigned(files.looper.state())];
+    }
+    static const char *recording_status(const Files &files) {
+        if (files.looper.file_transport_busy()) return "Ready";
+        return files.recorder.failed() ? "Recording failed" : files.recorder.active() ? "Recording" : "Ready";
+    }
 
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_recorder_status)
@@ -102,11 +113,7 @@ public:
             } else if (files.arp_source() != Files::ArpSource::none) {
                 label = files.arp_preparing() ? "Preparing Mono Arp" : "Mono Arp";
             } else if (job_ == Job::loop) {
-                constexpr const char *states[] = {"Empty", "Waiting for beat", "Recording", "Closing",
-                    "Playing", "Waiting for overdub", "Overdubbing", "Preparing", "Stopped",
-                    "Waiting for loop", "Undo pending", "Loading"};
-                label = files.storage_busy() && files.looper.state() != Loop::State::loading
-                    ? "Saving" : states[unsigned(files.looper.state())];
+                label = loop_status(files);
                 if (!error) error = files.arp_error() ? files.arp_error() : loop_error(files.looper.error());
             } else if (job_ == Job::record) {
                 label = files.recorder.active() ? "Recording" : "Ready";
