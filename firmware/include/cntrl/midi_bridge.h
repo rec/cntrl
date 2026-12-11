@@ -728,9 +728,9 @@ public:
         return batch.size && r.pedal.append(std::move(batch));
     }
     // Report physical packet completion even without an available USB receiver.
-    bool receive(unsigned route, uint8_t b, uint32_t now, unsigned source = 65535) {
+    bool receive(unsigned route, uint8_t b, uint32_t now, unsigned source = 65535, bool consumed = false) {
         if (route >= destinations() || (host_routes_ & (1u << route)) || !usb_device_ || !enabled_ || (!forwarding_ && (physical_routes_ & (1u << route)))) return false;
-        return receive_byte(route, b, now, forwarding_, source);
+        return receive_byte(route, b, now, forwarding_ && !consumed, source);
     }
     // Hosted-device forwarding is independent of the physical MIDI-interface switch.
     void relay_packet(unsigned route, const Packet &packet, uint32_t now) {

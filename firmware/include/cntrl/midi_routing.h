@@ -370,10 +370,12 @@ public:
         if (replacement) erase_if(cleanup_, [output](const Cleanup &entry) { return entry.output == output; });
         sysex_outputs_ &= ~(1u << output);
     }
-    void byte(unsigned input, uint8_t byte, uint64_t now, unsigned cable = 0) {
+    void byte(unsigned input, uint8_t byte, uint64_t now, unsigned cable = 0, bool consumed = false) {
         if (input >= parsers_.size()) return;
         Packet packet;
-        if (parsers_[input].receive(byte, packet)) { packet.source = uint16_t(input * 16 + cable); receive(input, packet, now); }
+        if (parsers_[input].receive(byte, packet) && !consumed) {
+            packet.source = uint16_t(input * 16 + cable); receive(input, packet, now);
+        }
     }
     void receive(unsigned input, Packet packet, uint64_t now) {
         if (packet.source == 65535) packet.source = uint16_t(input * 16);

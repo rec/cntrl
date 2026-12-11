@@ -287,6 +287,61 @@ void test_relay_runs_when_physical_interface_is_disabled() {
     runtime.poll(services);
     assert(services.writes == std::vector<unsigned>{1});
 }
+void midi_triggers_can_consume_messages_without_losing_running_status() {
+    using namespace cntrl::midi;
+    struct TriggerServices : Services {
+        std::vector<Packet> triggers;
+        using Services::Services;
+        bool midi_trigger(unsigned input, unsigned cable, const Packet &packet, uint32_t) {
+            assert(packet.source == input * 16 + cable);
+            triggers.push_back(packet);
+            return packet.cin == 11 && packet.bytes[1] == 7;
+        }
+    } services(1);
+    services.sources[0].clear();
+    Runtime runtime;
+    for (uint8_t byte : {0xb2, 7, 0xf8, 63, 8, 64, 0x92, 60, 0}) {
+        InputEvent event;
+        event.input = 0; event.forward = 1; event.byte = byte;
+        services.sources[0].push_back(event);
+    }
+    InputEvent event;
+    event.input = 1; event.forward = 0; event.cable = 3; event.packetized = true;
+    event.packet = {11, {0xb2, 7, 65}};
+    services.sources[0].push_back(event);
+    event.packet.bytes[1] = 9;
+    services.sources[0].push_back(event);
+    for (unsigned i = 0; i < 32; ++i) runtime.poll(services);
+    assert(services.triggers.size() == 5);
+    assert(services.triggers[0].bytes[1] == 7 && services.triggers[1].bytes[1] == 8);
+    const auto &release = services.triggers[2];
+    assert(release.cin == 8 && release.bytes[0] == 0x82 && release.bytes[1] == 60);
+    assert(services.triggers[3].source == 19 && services.triggers[4].source == 19);
+    std::vector<unsigned> forwarded;
+    for (const auto &packet : services.packets)
+        if (packet.cin == 11) forwarded.push_back(packet.bytes[1]);
+    std::sort(forwarded.begin(), forwarded.end());
+    assert((forwarded == std::vector<unsigned>{8, 9}));
+
+    // Explicit streams must retain running status even when they drop the
+    // completed message, just like built-in forwarding.
+    std::vector<uint8_t> graph(87, 0);
+    std::memcpy(graph.data(), "CSTR", 4); cntrl::put32(graph.data() + 4, unsigned(graph.size()));
+    graph[8] = graph[10] = graph[14] = 1;
+    graph[12] = graph[13] = 255; graph[16] = 2; graph[20] = 'a';
+    assert(runtime.streams().load(graph.data(), unsigned(graph.size()), services.midi_outputs(), services.time));
+    services.packets.clear();
+    for (uint8_t byte : {0xb2, 7, 63, 8, 64}) {
+        InputEvent raw;
+        raw.input = 0; raw.forward = 0; raw.byte = byte;
+        services.sources[0].push_back(raw);
+    }
+    for (unsigned i = 0; i < 32; ++i) runtime.poll(services);
+    forwarded.clear();
+    for (const auto &packet : services.packets)
+        if (packet.cin == 11) forwarded.push_back(packet.bytes[1]);
+    assert((forwarded == std::vector<unsigned>{8}));
+}
 void test_explicit_routes_replace_forwarding_and_yield_to_utilities() {
     Services services(1); services.sources[0].clear();
     cntrl::midi::Runtime runtime;
@@ -523,6 +578,7 @@ int main() {
     test_exclusive_utilities_and_diagnostics();
     test_relay_runs_when_physical_interface_is_disabled();
     test_explicit_routes_replace_forwarding_and_yield_to_utilities();
+    midi_triggers_can_consume_messages_without_losing_running_status();
     test_setup_handoff_releases_state_and_is_bounded();
     setup_handoff_finds_channels_with_only_counted_notes();
     setup_handoff_waits_for_pending_loop_control_resets();

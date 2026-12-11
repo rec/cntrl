@@ -50,6 +50,7 @@ public:
                 setup_channels_[output] |= uint16_t(1u << channel);
             });
             streams_.deactivate(); arpeggiator.suspend(); arpeggiator_parsers_.clear();
+            for (auto &parser : trigger_parsers_) parser.reset();
             s.runtime_midi_files().player.cancel();
             s.runtime_pages().generator.stop(); s.midi_bridge().stop();
             monitor_.close(); text_messages = TextMessages();
@@ -129,9 +130,13 @@ public:
             uint64_t identity = endpoint_identity(s, endpoint.route, 0);
             uint64_t generation = endpoint_generation(s, endpoint.route, 0);
             if (!present || generation != generations_[endpoint.route] || !bridge.usb_enabled(endpoint.route)) text_messages.forget(endpoint.route);
-            if (!bridge.usb_enabled(endpoint.route)) arpeggiator.disconnect(endpoint.route);
+            if (!bridge.usb_enabled(endpoint.route)) {
+                arpeggiator.disconnect(endpoint.route);
+                if (endpoint.route < 16) trigger_parsers_[endpoint.route].reset();
+            }
             if (!present || generation != generations_[endpoint.route]) s.forget_pickup_source(endpoint.route);
             if (!present || generation != generations_[endpoint.route]) {
+                if (endpoint.route < 16) trigger_parsers_[endpoint.route].reset();
                 arpeggiator.disconnect(endpoint.route);
                 arpeggiator_parsers_.erase_if([&](const ArpeggiatorParser &entry) { return entry.input == endpoint.route; });
                 files.looper.connection(endpoint.route); files.forget_input(endpoint.route); s.forget_output(endpoint.route);
@@ -212,24 +217,31 @@ public:
                 else files.receive(event.input,event.byte,timestamp,reserved ? BeatPosition{} : position);
 #if CNTRL_CABLE_TEST
                 if (s.cable_test.enabled()) {
+                    if (event.input < 16) trigger_parsers_[event.input].reset();
                     if (!event.packetized && event.cable_input != InputEvent::absent)
                         s.cable_test.receive(event.cable_input, event.byte, now);
                     continue;
                 }
 #endif
 #if CNTRL_PANIC
-                if (s.panic_owns_midi) continue;
+                if (s.panic_owns_midi) {
+                    if (event.input < 16) trigger_parsers_[event.input].reset();
+                    continue;
+                }
 #endif
+                const bool consumed = trigger(s, event, now, 0);
                 const unsigned input_pending = streams_.pending();
                 const uint32_t input_started = s.microseconds();
-                if (event.packetized) streams_.receive(event.input, event.packet, extend(timestamp));
-                else streams_.byte(event.input, event.byte, extend(timestamp), event.cable);
+                if (event.packetized) {
+                    if (!consumed) streams_.receive(event.input, event.packet, extend(timestamp));
+                } else streams_.byte(event.input, event.byte, extend(timestamp), event.cable, consumed);
                 const uint32_t input_elapsed = s.microseconds() - input_started;
                 if (input_elapsed > max_stream_input_us_) {
                     max_stream_input_us_ = input_elapsed; max_stream_input_pending_ = input_pending;
                 }
                 if (streams_.explicit_system()) continue;
                 if (event.forward == InputEvent::absent) continue;
+                if (consumed && event.packetized) continue;
                 if (event.relay) {
                     bridge.relay_packet(event.forward, event.packet, now);
                     continue;
@@ -237,7 +249,7 @@ public:
                 if (event.packetized) {
                     const auto *output = s.midi_outputs().route(event.forward);
                     if (output && s.available(output->name)) bridge.forward_packet(event.forward, event.packet, now);
-                } else bridge.receive(event.forward, event.byte, now, event.input * 16 + event.cable);
+                } else bridge.receive(event.forward, event.byte, now, event.input * 16 + event.cable, consumed);
             }
         }
         source_cursor_ = count ? (source_cursor_ + 1) % count : 0;
@@ -406,6 +418,7 @@ private:
         setup_ready_ = true;
     }
     Monitor monitor_;
+    Parser trigger_parsers_[16];
     struct ArpeggiatorParser { unsigned input, cable; Parser parser; };
     CheckedList<ArpeggiatorParser> arpeggiator_parsers_;
     unsigned prepared_parser_capacity_ = 0;
@@ -437,6 +450,25 @@ private:
         stream_time_ += uint32_t(now - previous_time_); previous_time_ = now;
         return stream_time_;
     }
+    template<class Services>
+    auto trigger(Services &s, const InputEvent &event, uint32_t now, int)
+        -> decltype(s.midi_trigger(event.input, event.cable, event.packet, now)) {
+        Packet packet = event.packet;
+        if (!event.packetized) {
+            if (event.input >= 16 || !trigger_parsers_[event.input].receive(event.byte, packet)) return false;
+            packet.source = uint16_t(event.input * 16 + event.cable);
+        }
+        const unsigned kind = packet.bytes[0] >> 4;
+        if ((kind != 8 && kind != 9 && kind != 11) || packet.cin != kind
+            || packet.bytes[1] >= 128 || packet.bytes[2] >= 128) return false;
+        if (kind == 9 && !packet.bytes[2]) {
+            packet.cin = 8;
+            packet.bytes[0] -= 16;
+        }
+        return s.midi_trigger(event.input, event.cable, packet, now);
+    }
+    template<class Services>
+    static bool trigger(Services &, const InputEvent &, uint32_t, long) { return false; }
     template<class Services>
     static auto endpoint_connected(Services &s, const OutputConnection &endpoint, int) -> decltype(s.midi_endpoint_connected(endpoint.route)) {
         return s.midi_endpoint_connected(endpoint.route);
