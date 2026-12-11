@@ -1,7 +1,19 @@
 #include "boot_switch/selection.h"
+#include "boot_switch/usb_boot.h"
 #include <cassert>
 
 int main() {
+    UsbBootRequest usb;
+    assert(!usb.update(576000, 10));
+    assert(!usb.update(500000, 20));
+    assert(!usb.update(134, 30));
+    assert(!usb.update(576000, 40));
+    assert(!usb.update(500000, 50));
+    assert(!usb.update(500000, 2050));
+    assert(!usb.update(576000, 2051));
+    assert(!usb.update(500000, 2100));
+    assert(usb.update(576000, 2200));
+    assert(!usb.update(576000, 2300));
     uint32_t words[selection_records * 2];
     for (auto &word : words) word = UINT32_MAX;
     assert(inspect_boot_selection(words).choice == BootChoice::cntrl);

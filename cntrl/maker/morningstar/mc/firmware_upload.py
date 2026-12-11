@@ -51,9 +51,18 @@ class Upload(BaseModel, frozen=True):
     first_install: bool
 
 
-def request_bootloader(serial: str, *, quiet: bool = False) -> None:
+def request_bootloader(
+    serial: str, *, quiet: bool = False, port: Path | None = None
+) -> None:
     """Select the Teensy USB core's special 134-baud bootloader request."""
-    ports = [d.port for d in connected() if d.serial == serial]
+    if port is None:
+        ports = [d.port for d in connected() if d.serial == serial]
+    else:
+        ports = [
+            Path(p.device)
+            for p in comports()
+            if Path(p.device) == port and p.serial_number == serial
+        ]
     if len(ports) != 1:
         raise ValueError('the expected pedal is not uniquely present in serial mode')
     with Serial(str(ports[0]), baudrate=134, timeout=5, write_timeout=5):

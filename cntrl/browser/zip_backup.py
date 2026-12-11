@@ -39,50 +39,74 @@ def run(command: ZipBackup) -> None:
         return
     if path.suffix.lower() != '.zip':
         raise backups.BackupError(f'{path}: expected a .zip file')
+    if not command.restore:
+        save_backup(path, command.port, include_sources=command.include_sources)
+        return
     try:
         with TemporaryDirectory(prefix='cntrl-backup-') as working:
             snapshot = Path(working) / 'snapshot'
-            if command.restore:
-                read_archive(path, snapshot)
-                starts = backups.saved_starts(snapshot) if command.set_starts else None
-                if starts == 0:
-                    raise backups.BackupError('the ZIP has no startup count to restore')
-                saved_model = controller(
-                    read_sync_file(snapshot / 'status.txt').decode()
+            read_archive(path, snapshot)
+            starts = backups.saved_starts(snapshot) if command.set_starts else None
+            if starts == 0:
+                raise backups.BackupError('the ZIP has no startup count to restore')
+            saved_model = controller(read_sync_file(snapshot / 'status.txt').decode())
+            port = devices.select_port(command.port)
+            with transport.SerialConnection(port) as connection:
+                live_model = controller(
+                    transport.SetupClient(connection).request('CNTRL STATUS')
                 )
-                port = devices.select_port(command.port)
-                with transport.SerialConnection(port) as connection:
-                    live_model = controller(
-                        transport.SetupClient(connection).request('CNTRL STATUS')
+                if live_model != saved_model:
+                    raise backups.BackupError(
+                        f'backup is for {saved_model}, pedal is {live_model}'
                     )
-                    if live_model != saved_model:
-                        raise backups.BackupError(
-                            f'backup is for {saved_model}, pedal is {live_model}'
-                        )
-                    target = backups.read_target(
-                        controller_directory(live_model) / 'target.toml'
-                    )
-                    backups.restore_setups(
-                        snapshot,
-                        port,
-                        target,
-                        connection=connection,
-                        snapshot=True,
-                        starts=starts,
-                    )
-                print(f'Restored {path}')
-            else:
-                if path.exists():
-                    raise backups.BackupError(f'{path}: backup already exists')
-                port = devices.select_port(command.port)
-                backups.backup_pedal(
+                target = backups.read_target(
+                    controller_directory(live_model) / 'target.toml'
+                )
+                backups.restore_setups(
                     snapshot,
                     port,
+                    target,
+                    connection=connection,
                     snapshot=True,
-                    include_sources=command.include_sources,
+                    starts=starts,
                 )
-                write_archive(path, snapshot)
-                print(f'Backup saved to {path}')
+            print(f'Restored {path}')
+    except (OSError, BadZipFile) as error:
+        raise backups.BackupError(str(error)) from error
+
+
+def save_backup(
+    path: Path,
+    port: Path | None,
+    *,
+    include_sources: bool,
+    connection: transport.SerialConnection | None = None,
+) -> None:
+    if path.suffix.lower() != '.zip':
+        raise backups.BackupError(f'{path}: expected a .zip file')
+    if path.exists():
+        raise backups.BackupError(f'{path}: backup already exists')
+    port = devices.select_port(port)
+    try:
+        with TemporaryDirectory(prefix='cntrl-backup-') as working:
+            snapshot = Path(working) / 'snapshot'
+            backups.backup_pedal(
+                snapshot,
+                port,
+                connection,
+                snapshot=True,
+                include_sources=include_sources,
+            )
+            write_archive(path, snapshot)
+    except (OSError, BadZipFile) as error:
+        raise backups.BackupError(str(error)) from error
+    print(f'Backup saved to {path}')
+
+
+def verify_archive(path: Path) -> None:
+    try:
+        with TemporaryDirectory(prefix='cntrl-verify-backup-') as working:
+            read_archive(path, Path(working))
     except (OSError, BadZipFile) as error:
         raise backups.BackupError(str(error)) from error
 

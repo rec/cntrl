@@ -22,7 +22,7 @@ from ..emulator.errors import EmulatorError, EmulatorFileError
 from ..file_lock import WriterLockError, WriterLockHeld, writer_lock
 from ..fonts.assets import FontDecodeError
 from ..localization import catalogue
-from ..maker.morningstar.mc import font_coverage
+from ..maker.morningstar.mc import factory, font_coverage
 from . import (
     autocycles,
     backups,
@@ -189,6 +189,7 @@ class CommandLine(BaseModel, frozen=True):
         Annotated[Compile, tyro.conf.subcommand(name='compile')]
         | Annotated[SetupCLI, tyro.conf.subcommand(name='setup')]
         | Annotated[zip_backup.ZipBackup, tyro.conf.subcommand(name='backup')]
+        | Annotated[factory.Factory, tyro.conf.subcommand(name='factory')]
         | Annotated[Status, tyro.conf.subcommand(name='status')]
         | Annotated[device_globals.GlobalCLI, tyro.conf.subcommand(name='global')]
         | Annotated[languages.LanguageCLI, tyro.conf.subcommand(name='language')]
@@ -766,6 +767,8 @@ def main() -> None:
             run_setup(command.command)
         elif isinstance(command, zip_backup.ZipBackup):
             zip_backup.run(command)
+        elif isinstance(command, factory.Factory):
+            factory.run(command.command)
         elif isinstance(command, device_globals.GlobalCLI):
             device_globals.run(command.command)
         elif isinstance(command, languages.LanguageCLI):
@@ -801,6 +804,7 @@ def main() -> None:
         DownloadOutputError,
         EmulatorError,
         EmulatorFileError,
+        factory.FactoryError,
         FontDecodeError,
         font_coverage.ReportError,
         history.HistoryError,

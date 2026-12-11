@@ -167,7 +167,15 @@ def linker_script(original: str, *, diagnostics: bool = False) -> str:
             '*(.text._ZN19BluetoothController*)',
             '*(.text._ZN19BluetoothConnection*)',
             '*(.text._ZN5cntrl10ModuleMenu6renderEv*)',
-            '*(.text._ZN5cntrl14StorageListing4nextE*)',
+            # USB storage scans, transfer parsing and factory cleanup.
+            '*(.text._ZN5cntrl14StorageListing*)',
+            '*(.text._ZNK5cntrl14StartupCounter10usb_statusE*)',
+            '*(.text._ZSt10from_charsIy*)',
+            '*(.text._ZSt12__to_chars_iIy*)',
+            '*(.text._ZN5cntrl9animation6Router7receiveE*)',
+            '*(.text._ZN5cntrl9animation8Receiver7receiveE*)',
+            '*(.text._ZN7FatFile5rmdirE*)',
+            '*(.text._ZN9ExFatFile5rmdirE*)',
             '*(.text._ZN5cntrl2ui19FirmwareVisitRecord6decodeE*)',
             # Startup and explicit reconfiguration, not drawing, MIDI I/O,
             # UART interrupts or SPI transfers.

@@ -1231,6 +1231,26 @@ FLASHMEM const char *Board::save_boot_firmware(cntrl::BootFirmware firmware) {
 
 FLASHMEM bool asset_command(const char *line) {
 #if CNTRL_ORIGINAL_FIRMWARE
+    if (!std::strcmp(line, "CNTRL FACTORY STATUS")) {
+        board.reply(cntrl::device::sd_factory_cleanup ? "CNTRL FACTORY CLEANING" : "CNTRL FACTORY READY");
+        return true;
+    }
+    if (!std::strcmp(line, "CNTRL FACTORY CLEAN")) {
+        if (!cntrl::device::sd_factory_cleanup &&
+            (deployment.pending() || documents.busy() || documents.dirty()
+            || application.busy() || application.patch_pending()
+            || songs.busy() || songs.executing() || midi_files.storage_busy()
+            || firmware_visit.busy() || cntrl::device::sd_open_writers)) {
+            board.reply("CNTRL ERROR factory-busy");
+            return true;
+        }
+        board.reply(setup_filesystem.clear_cntrl() ? "CNTRL OK" : "CNTRL ERROR factory-disk-cleanup");
+        return true;
+    }
+    if (cntrl::device::sd_factory_cleanup) {
+        board.reply("CNTRL ERROR factory-cleanup");
+        return true;
+    }
     constexpr char boot_default[] = "CNTRL BOOT DEFAULT";
     if (!std::strcmp(line, boot_default) || !std::strncmp(line, "CNTRL BOOT DEFAULT ", sizeof(boot_default))) {
         if (!line[sizeof(boot_default) - 1]) {

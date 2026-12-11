@@ -25,6 +25,24 @@ through final verification. A second invocation under the same account exits
 immediately, even if it selects a different pedal or output directory. The
 operating system releases the lock when the flashing process exits.
 
+## Return to Morningstar firmware
+
+On an installation that supports factory commands, connect the MC6 Pro by USB
+and run `cntrl factory reset`. The command selects the same pedal through each
+USB reconnect, including when it starts in Morningstar mode. It checks the
+pinned stock image before removing the CNTRL directory, then uploads stock
+firmware and waits for that pedal to return in Morningstar mode. Morningstar's
+presets and files outside the CNTRL directory are retained.
+
+Use `cntrl factory archive pedal.zip` to take a backup first. It reopens the ZIP
+and checks the manifest and file checksums before requesting disk cleanup.
+Omit the ZIP path to choose it in a file dialog. Canceling the dialog aborts
+the operation. Add `--copy` to include original setup source files.
+
+`cntrl factory info`, `enable`, and `disable` read or change the boot default.
+They use the same one-time USB return from Morningstar mode. Installations made
+with an older boot hook need an update to support that return.
+
 ## First installation from Morningstar firmware
 
 1. Use Morningstar's updater to upgrade an older stock version to the pinned

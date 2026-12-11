@@ -4,6 +4,7 @@
 #include <cntrl/filesystem.h>
 #include <cntrl/memory.h>
 #include <cntrl/deployment.h>
+#include <cstring>
 #include "cpu_load.h"
 
 namespace cntrl::device {
@@ -11,12 +12,14 @@ namespace cntrl::device {
 // bytes until close, so its entire lifetime counts as an in-progress write.
 inline uint64_t sd_write_generation = 0;
 inline unsigned sd_open_writers = 0;
+inline bool sd_factory_cleanup = false;
 
 class SdFile : public files::File, public CheckedHeapAllocation {
 public:
     ~SdFile() override { close(); }
     bool open(const char *path, files::Mode mode) override {
         close();
+        if (sd_factory_cleanup && mode != files::Mode::read) return false;
         char mapped[224]; if (!persistent_path(path, mapped)) return false;
         oflag_t flags = mode == files::Mode::read ? O_RDONLY : O_CREAT | O_RDWR;
         if (mode == files::Mode::exclusive) flags |= O_EXCL;
@@ -106,6 +109,18 @@ private:
 };
 class SdFileSystem : public files::FileSystem {
 public:
+    __attribute__((section(".flashmem.cntrl_sd_factory_cleanup"), noinline))
+    bool clear_cntrl() {
+        const CpuWorkScope work(cpu_load, CpuWork::storage);
+        if (!available() || sd_open_writers) return false;
+        sd_factory_cleanup = true;
+        if (SD.sdfs.exists("/cntrl")) {
+            FsFile directory = SD.sdfs.open("/cntrl", O_RDONLY);
+            if (!directory || !clear_directory(directory, 0)) return false;
+        }
+        return available() && !SD.sdfs.exists("/cntrl");
+    }
+
     bool exists(const char *path) override {
         char mapped[224]; if (!persistent_path(path, mapped)) return false;
         const CpuWorkScope work(cpu_load, CpuWork::storage);
@@ -113,6 +128,7 @@ public:
     }
     __attribute__((section(".flashmem.cntrl_sd_make_directory"), noinline))
     bool make_directory(const char *path) override {
+        if (sd_factory_cleanup) return false;
         char mapped[224]; if (!persistent_path(path, mapped)) return false;
         ++sd_write_generation;
         const CpuWorkScope work(cpu_load, CpuWork::storage);
@@ -120,6 +136,7 @@ public:
     }
     __attribute__((section(".flashmem.cntrl_sd_rename"), noinline))
     bool rename(const char *from, const char *to) override {
+        if (sd_factory_cleanup) return false;
         char first[224], second[224];
         if (!persistent_path(from, first) || !persistent_path(to, second)) return false;
         ++sd_write_generation;
@@ -128,6 +145,7 @@ public:
     }
     __attribute__((section(".flashmem.cntrl_sd_remove"), noinline))
     bool remove(const char *path) override {
+        if (sd_factory_cleanup) return false;
         char mapped[224]; if (!persistent_path(path, mapped)) return false;
         ++sd_write_generation;
         const CpuWorkScope work(cpu_load, CpuWork::storage);
@@ -136,6 +154,26 @@ public:
     bool available() const override { return SD.sdfs.card() && !SD.sdfs.card()->errorCode(); }
     std::unique_ptr<files::Directory> directory() override { return std::unique_ptr<files::Directory>(new (std::nothrow) SdDirectory); }
     std::unique_ptr<files::File> file() override { return std::unique_ptr<files::File>(new (std::nothrow) SdFile); }
+private:
+    __attribute__((section(".flashmem.cntrl_sd_factory_directory"), noinline))
+    static bool clear_directory(FsFile &directory, unsigned depth) {
+        if (depth == 16 || !directory.isDirectory()) return false;
+        FsFile entry;
+        while (entry.openNext(&directory, O_RDONLY)) {
+            char name[256];
+            if (!entry.getName(name, sizeof(name)) || std::strpbrk(name, "/\\:")) return false;
+            if (!std::strcmp(name, ".") || !std::strcmp(name, "..")) {
+                if (!entry.close()) return false;
+                continue;
+            }
+            if (entry.isDirectory()) {
+                if (!clear_directory(entry, depth + 1)) return false;
+            } else {
+                if (!entry.close() || !directory.remove(name)) return false;
+            }
+        }
+        return !directory.getError() && directory.rmdir();
+    }
 };
 } // namespace cntrl::device
 #endif
