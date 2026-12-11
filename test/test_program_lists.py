@@ -75,6 +75,69 @@ def test_keyed_bank_uses_configured_controller_mapping(target: models.Target) ->
         compiler.compile_show(show, {}, [], target)
 
 
+@pytest.mark.parametrize(
+    ('controller', 'select_bytes'), [(0, b'\x02\xff'), (32, b'\xff\x02')]
+)
+@pytest.mark.parametrize('external', [False, True])
+def test_ordered_banks_derive_addresses_from_positions(
+    target: models.Target, controller: int, select_bytes: bytes, external: bool
+) -> None:
+    instrument = {
+        'bank_select': controller,
+        'banks': [['Piano'], [], ['Lead', {}, 'Strings']],
+    }
+    route = {'channel': 1, 'output': 'din'}
+    show = {
+        'instruments': {'synth': route if external else route | instrument},
+        'patch_cycles': {'Live': [{'name': 'Piano'}, {'name': 'Strings'}]},
+    }
+    tables = [{'instruments': {'synth': instrument}}] if external else []
+    data = compiler.compile_show(show, {}, tables, target)
+    first, last = resolved.patch(data, 0), resolved.patch(data, 1)
+    assert (first['bank'], first['program']) == (0, 1)
+    assert (last['bank'], last['program']) == (2, 3)
+    bank_bytes = 76 + 68 + 68 + 82 + 5
+    assert data[bank_bytes : bank_bytes + 2] == select_bytes
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    assert compiler.compile_show(exported, {}, [], target) == data
+
+
+@pytest.mark.parametrize(
+    'fields',
+    [
+        {'banks': [['Piano']]},
+        {'bank_select': 1, 'banks': [['Piano']]},
+        {'bank_select': 32, 'banks': ['Piano']},
+        {'bank_select': 32, 'banks': [['Piano']] * 129},
+        {'bank_select': 32, 'banks': [['Piano']], 'programs': ['Piano']},
+    ],
+)
+def test_ordered_banks_reject_invalid_declarations(
+    target: models.Target, fields: dict[str, object]
+) -> None:
+    show = {'instruments': {'synth': {'channel': 1, 'output': 'din', **fields}}}
+    with pytest.raises(compiler_errors.CompilationError, match=r'instruments.synth'):
+        compiler.compile_show(show, {}, [], target)
+
+
+def test_ordered_banks_are_used_by_referenced_patches(target: models.Target) -> None:
+    show = {'patch_cycles': {'Live': [{'document': 'other', 'patch': 'lead'}]}}
+    source = {
+        'patches': {'lead': {'instrument': 'synth', 'bank': 1, 'program': 1}},
+        'instruments': {
+            'synth': {
+                'channel': 1,
+                'output': 'din',
+                'bank_select': 0,
+                'banks': [[], ['Lead']],
+            }
+        },
+    }
+    data = compiler.compile_show(show, {}, [], target, documents={'other': source})
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    assert exported['definitions']['profiles'][0]['banks'] == {'1': {'msb': 1}}
+
+
 def test_name_lookup_is_exact_and_qualifies_ambiguous_instruments(
     show: dict[str, object], target: models.Target
 ) -> None:
@@ -105,16 +168,18 @@ def test_invalid_program_lists_are_rejected(
 
 
 @pytest.mark.parametrize('avoid_confict', [False, True])
-@pytest.mark.parametrize('keyed', [False, True])
+@pytest.mark.parametrize('form', ['flat', 'keyed', 'ordered'])
 def test_combining_program_lists_never_appends_program_slots(
-    tmp_path: Path, avoid_confict: bool, keyed: bool
+    tmp_path: Path, avoid_confict: bool, form: str
 ) -> None:
     first, second = tmp_path / 'one.toml', tmp_path / 'two.toml'
-    header = (
-        '[instruments.synth.programs]\n0' if keyed else '[instruments.synth]\nprograms'
-    )
-    first.write_text(header + " = ['Flute']\n")
-    second.write_text(header + " = ['Lead']\n")
+    template = {
+        'flat': "[instruments.synth]\nprograms = ['{}']\n",
+        'keyed': "[instruments.synth.programs]\n0 = ['{}']\n",
+        'ordered': "[instruments.synth]\nbank_select = 32\nbanks = [['{}']]\n",
+    }[form]
+    first.write_text(template.format('Flute'))
+    second.write_text(template.format('Lead'))
     expression = data_files.DataFile(name='Live', paths=[first, second])
     errors: list[str] = []
     data_files.load(expression, avoid_confict, errors)
@@ -122,8 +187,7 @@ def test_combining_program_lists_never_appends_program_slots(
     second.write_text(first.read_text())
     errors.clear()
     result = data_files.load(expression, avoid_confict, errors)
-    programs = result['instruments']['synth']['programs']
-    assert (programs['0'] if keyed else programs) == ['Flute']
+    assert result == tomlkit.parse(first.read_text()).unwrap()
     assert not errors
 
 

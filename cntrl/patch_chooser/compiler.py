@@ -178,6 +178,7 @@ def compile_show(
             *tables,
         ],
         errors,
+        profiles=profiles,
     )
     instruments: dict[str, models.Instrument] = {}
     instrument_records: list[bytes] = []

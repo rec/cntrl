@@ -170,7 +170,32 @@ using whichever qualifiers are needed to select one program. These shorthand
 entries can include presentation properties, volume and pan. Named patches,
 switch assignments, sequences and songs accept patch operations and named references.
 
-For explicit banks, use a table whose keys are bank numbers:
+For an instrument that selects banks with a single controller, set
+`bank_select` to `0` for CC 0 or `32` for CC 32 and list the banks in order.
+
+```toml
+[instruments.synth]
+channel = 1
+output = 'din'
+bank_select = 32
+banks = [
+    ['Piano', 'Flute'],
+    [],
+    ['Lead', {}, 'Strings'],
+]
+
+[patch_cycles]
+Live = [{name = 'Piano'}, {name = 'Strings'}]
+```
+
+Bank positions run from 0 to 127. Program positions in each bank run from 1
+to 128. In this example, `Strings` is program 3 in bank 2. An empty bank
+list skips a bank number without shifting later banks, just as `{}` skips a
+program number. The same fields can live in a program list loaded with
+`--table`, with routing supplied by the setup.
+
+For custom bank mappings or instruments that use both controllers, use a table
+whose keys are bank numbers:
 
 ```toml
 [instruments.synth]

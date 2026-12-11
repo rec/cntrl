@@ -151,9 +151,10 @@ def expand_program_files(
         for alias, instrument in instruments.items():
             if not isinstance(instrument, dict) or 'program_files' not in instrument:
                 continue
-            if 'programs' in instrument:
+            if {'programs', 'banks', 'bank_select'} & instrument.keys():
                 raise DocumentSourceError(
-                    f'instruments.{alias}: specify program_files or programs, not both'
+                    f'instruments.{alias}: program_files cannot be combined with '
+                    'programs or banks'
                 )
             instrument['programs'] = _shared_programs(
                 instrument.pop('program_files'),
@@ -195,7 +196,13 @@ def source_reference(
     return relocations[key]
 
 
-def join_tables(tables: list[object], errors: list[str]) -> list[models.TablePatch]:
+def join_tables(
+    tables: list[object],
+    errors: list[str],
+    *,
+    profiles: dict[tuple[str, str], models.InstrumentProfile] | None = None,
+) -> list[models.TablePatch]:
+    """Merge program entries and add ordered bank mappings to profiles when supplied."""
     entries: dict[tuple[str, str, int, int | None], models.TablePatch] = {}
     for index, table in enumerate(tables):
         if not isinstance(table, dict) or not (
@@ -206,7 +213,7 @@ def join_tables(tables: list[object], errors: list[str]) -> list[models.TablePat
             continue
         rows = table.get('patches', [])
         rows = rows if isinstance(rows, list) else []
-        rows = rows + _program_rows(table, errors)
+        rows = rows + _program_rows(table, errors, profiles)
         for row, raw in enumerate(rows):
             context = f'table[{index + 1}].patches[{row + 1}]'
             try:
@@ -299,31 +306,77 @@ def join_tables(tables: list[object], errors: list[str]) -> list[models.TablePat
 
 def instrument_from_source(alias: str, raw: object) -> models.Instrument:
     if isinstance(raw, dict):
-        raw = {k: v for k, v in raw.items() if k not in ('programs', 'tags')}
+        raw = {
+            k: v
+            for k, v in raw.items()
+            if k not in ('programs', 'tags', 'banks', 'bank_select')
+        }
         raw.setdefault('instrument', alias)
     return models.Instrument.model_validate(raw)
 
 
-def _program_rows(table: dict[str, object], errors: list[str]) -> list[object]:
+def _program_rows(
+    table: dict[str, object],
+    errors: list[str],
+    profiles: dict[tuple[str, str], models.InstrumentProfile] | None,
+) -> list[object]:
     rows: list[object] = []
     instruments = table.get('instruments', {})
     if not isinstance(instruments, dict):
         return rows
     for alias, instrument in instruments.items():
-        if not isinstance(instrument, dict) or 'programs' not in instrument:
+        if not isinstance(instrument, dict):
             continue
-        programs = instrument['programs']
-        if isinstance(programs, list):
+        context = f'instruments.{alias}'
+        identity = instrument.get('instrument', alias)
+        profile = instrument.get('profile', 'default')
+        programs = instrument.get('programs')
+        if 'banks' in instrument or 'bank_select' in instrument:
+            try:
+                ordered, controller = _ordered_banks(instrument, context)
+            except DocumentSourceError as error:
+                errors.append(str(error))
+                continue
+            field = 'banks'
+            banks = {str(i): p for i, p in enumerate(ordered)}
+            if (
+                profiles is not None
+                and isinstance(identity, str)
+                and isinstance(profile, str)
+            ):
+                key = identity, profile
+                previous = profiles.get(key) or models.InstrumentProfile(
+                    instrument=identity, name=profile
+                )
+                mappings = dict(previous.banks)
+                for bank, values in enumerate(ordered):
+                    if not values:
+                        continue
+                    mapping = (
+                        models.Bank(msb=bank)
+                        if controller == 0
+                        else models.Bank(lsb=bank)
+                    )
+                    if bank in mappings and mappings[bank] != mapping:
+                        errors.append(
+                            f'{context}.banks[{bank}]: conflicting mapping for {key}'
+                        )
+                    else:
+                        mappings[bank] = mapping
+                profiles[key] = previous.model_copy(update={'banks': mappings})
+        elif isinstance(programs, list):
+            field = 'programs'
             banks = {None: programs}
         elif isinstance(programs, dict):
+            field = 'programs'
             banks = programs
+        elif 'programs' not in instrument:
+            continue
         else:
-            errors.append(
-                f'instruments.{alias}.programs: expected an array or bank table'
-            )
+            errors.append(f'{context}.programs: expected an array or bank table')
             continue
         for bank, values in banks.items():
-            context = f'instruments.{alias}.programs'
+            context = f'instruments.{alias}.{field}'
             if bank is not None:
                 context += f'.{bank}'
                 if (
@@ -347,8 +400,8 @@ def _program_rows(table: dict[str, object], errors: list[str]) -> list[object]:
                     )
                     continue
                 address = {
-                    'instrument': instrument.get('instrument', alias),
-                    'profile': instrument.get('profile', 'default'),
+                    'instrument': identity,
+                    'profile': profile,
                     'program': number,
                     'bank': int(bank) if bank is not None else None,
                 }
@@ -359,6 +412,22 @@ def _program_rows(table: dict[str, object], errors: list[str]) -> list[object]:
                     continue
                 rows.append(value | address)
     return rows
+
+
+def _ordered_banks(
+    instrument: dict[str, object], context: str
+) -> tuple[list[object], int]:
+    if 'programs' in instrument:
+        raise DocumentSourceError(f'{context}: specify either banks or programs')
+    banks = instrument.get('banks')
+    if not isinstance(banks, list) or len(banks) > 128:
+        raise DocumentSourceError(
+            f'{context}.banks: expected an array of up to 128 banks'
+        )
+    controller = instrument.get('bank_select')
+    if type(controller) is not int or controller not in (0, 32):
+        raise DocumentSourceError(f'{context}.bank_select: expected CC 0 or CC 32')
+    return banks, controller
 
 
 def _shared_programs(
@@ -404,6 +473,11 @@ def _shared_programs(
                 f'{path}: program file instrument names must be distinct'
             )
         programs = instrument.get('programs')
+        if 'banks' in instrument or 'bank_select' in instrument:
+            banks, _ = _ordered_banks(instrument, f'{path}: instruments.{alias}')
+            populated = [b for b in banks if b != []]
+            if len(populated) == 1:
+                programs = populated[0]
         if isinstance(programs, dict) and len(programs) == 1:
             programs = next(iter(programs.values()))
         if not isinstance(programs, list) or not 1 <= len(programs) <= 128:

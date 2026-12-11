@@ -1462,8 +1462,9 @@ class PatchCompiler:
             return found
         profiles = dict(self.profiles)
         entries = self.entries
+        source_profiles: dict[tuple[str, str], models.InstrumentProfile] = {}
         if source.definitions:
-            profiles.update(
+            source_profiles.update(
                 {(s.instrument, s.name): s for s in source.definitions.profiles}
             )
             entries = join_tables(
@@ -1479,7 +1480,9 @@ class PatchCompiler:
                 {'instruments': source.instruments},
             ],
             self.errors,
+            profiles=source_profiles,
         )
+        profiles.update(source_profiles)
         instruments: dict[str, models.Instrument] = {}
         for key, raw in source.instruments.items():
             try:

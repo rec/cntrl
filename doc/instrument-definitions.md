@@ -88,7 +88,9 @@ programs = ['First sound', {}, 'Third sound']
 Array position sets the program number, starting at 1. `{}` skips an unknown
 position without shifting later program numbers. Do not populate fake entries.
 
-If bank selection is required, use bank tables instead of that list:
+For sequential banks selected by a single controller, use
+[`bank_select` and an ordered `banks` list](patches.md#simple-program-lists).
+For other bank mappings, use numbered bank tables:
 
 ```toml
 [instruments.synth.programs]

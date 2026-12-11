@@ -313,7 +313,7 @@ def _merge(
             continue
         old = result[key]
         positional_programs = path.startswith('instruments.') and (
-            key == 'programs' or prefix.endswith('.programs')
+            key in ('banks', 'programs') or prefix.endswith('.programs')
         )
         if isinstance(old, dict) and isinstance(new, dict):
             _merge(old, new, origins, source, path, avoid_confict, errors)
