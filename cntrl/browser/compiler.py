@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from . import (
     arpeggiator,
-    autocycles,
+    automatic_patch_lists,
     banked,
     binary_format,
     counters,
@@ -69,7 +69,7 @@ def compile_show(
     binding_scopes: list[tuple[int, str, dict[str, object]]] | None = None,
     scene_images: dict[int, tuple[str, models.Style, int]] | None = None,
     song_scenes: dict[str, tuple[str, str, str | None]] | None = None,
-    include_cycle_programs: bool = False,
+    include_patch_list_programs: bool = False,
 ) -> bytes:
     errors: list[str] = []
     generated: dict[int, bytes] = {}
@@ -246,7 +246,7 @@ def compile_show(
             compiler.paths.append(path)
             compiler.labels.append(name or 'Global')
             compiler.children[marker] = [child]
-    patch_cycles: list[bytes] = []
+    patch_lists: list[bytes] = []
     records: list[bytes] = []
     banks: list[int] = []
     names: list[bytes] = []
@@ -254,14 +254,14 @@ def compile_show(
     views: list[display.DisplayPatch] = []
     programs_by_alias: dict[str, list[models.TablePatch]] = {}
     recipes: list[binary_format.Record] = []
-    for patch_cycle, raw in show.patch_cycles.items():
+    for patch_list, raw in show.patch_lists.items():
         label = fixed_text(
-            patch_cycle, 64, target, f'patch_cycles.{patch_cycle}', errors, unicode=True
+            patch_list, 64, target, f'patch_lists.{patch_list}', errors, unicode=True
         )
         if isinstance(raw, dict):
-            context = f'patch_cycles.{patch_cycle}'
+            context = f'patch_lists.{patch_list}'
             try:
-                selector = autocycles.Selector.model_validate(raw)
+                selector = automatic_patch_lists.Selector.model_validate(raw)
             except ValidationError as error:
                 errors.extend(validation_errors(context, error))
                 continue
@@ -270,7 +270,7 @@ def compile_show(
                 errors.append(f'{context}: unknown instrument {selector.instrument!r}')
                 continue
             if selector.instrument not in programs_by_alias:
-                programs_by_alias[selector.instrument] = autocycles.programs(
+                programs_by_alias[selector.instrument] = automatic_patch_lists.programs(
                     entries, instrument
                 )
             raw = [
@@ -279,7 +279,7 @@ def compile_show(
                     'program': e.program,
                     'bank': e.bank,
                 }
-                for e in autocycles.select(
+                for e in automatic_patch_lists.select(
                     programs_by_alias[selector.instrument], selector
                 )
             ]
@@ -292,47 +292,45 @@ def compile_show(
             )
             recipes.append(
                 binary_format.Record(
-                    tag=binary_format.CYCLE_RECIPE,
-                    data=autocycles.RECIPE.pack(
-                        len(patch_cycles),
+                    tag=binary_format.PATCH_LIST_RECIPE,
+                    data=automatic_patch_lists.RECIPE.pack(
+                        len(patch_lists),
                         list(instruments).index(selector.instrument),
                         tag,
                     ),
                 )
             )
         if not isinstance(raw, list):
-            errors.append(
-                f'patch_cycles.{patch_cycle}: expected a list of Patch values'
-            )
+            errors.append(f'patch_lists.{patch_list}: expected a list of Patch values')
             continue
         if not raw:
-            errors.append(f'patch_cycles.{patch_cycle}: patch cycle is empty')
+            errors.append(f'patch_lists.{patch_list}: patch list is empty')
         start = len(roots)
         for i, value in enumerate(raw):
-            path = f'patch_cycles.{patch_cycle}[{i}]'
+            path = f'patch_lists.{patch_list}[{i}]'
             if (index := compiler.parse(value, path)) is None:
                 continue
             roots.append(index)
-            compiler.browser.append((index, patch_cycle, path))
-        patch_cycles.append(
+            compiler.browser.append((index, patch_list, path))
+        patch_lists.append(
             struct.pack(
                 '<64sHH', label, min(start, 65535), min(len(roots) - start, 65535)
             )
         )
-    cycle_program_entries: list[tuple[int, models.TablePatch]] = []
-    prepare_cycle_programs = include_cycle_programs and any(
+    patch_list_program_entries: list[tuple[int, models.TablePatch]] = []
+    prepare_patch_list_programs = include_patch_list_programs and any(
         p.type == 'browser' for p in show.pages.values()
     )
-    if prepare_cycle_programs:
+    if prepare_patch_list_programs:
         for alias, instrument in instruments.items():
-            for entry in autocycles.programs(entries, instrument):
+            for entry in automatic_patch_lists.programs(entries, instrument):
                 path = f'instruments.{alias}.programs[{entry.bank}, {entry.program}]'
                 index = compiler.parse(
                     {'instrument': alias, 'program': entry.program, 'bank': entry.bank},
                     path,
                 )
                 if index is not None:
-                    cycle_program_entries.append((index, entry))
+                    patch_list_program_entries.append((index, entry))
                     compiler.browser.append((index, alias, path))
     switch_records: list[bytes] = []
     switch_triggers: list[bytes] = []
@@ -455,7 +453,7 @@ def compile_show(
             display.DisplayPatch(
                 context=path,
                 values={
-                    'patch_cycle.name': 'Switches',
+                    'patch_list.name': 'Switches',
                     'display_name': name,
                     'switch.name': f'{assignment.button}: {name}'
                     if assignment.button in target.buttons
@@ -469,7 +467,7 @@ def compile_show(
         )
     compiler.named = named
     compiler.validate(assignments + gesture_assignments)
-    for position, (index, patch_cycle, path) in enumerate(compiler.browser):
+    for position, (index, patch_list, path) in enumerate(compiler.browser):
         patch, presentation = compiler.presentation(index)
         label = presentation.display_name or presentation.name or compiler.labels[patch]
         value = compiler.values[index]
@@ -482,7 +480,7 @@ def compile_show(
         view = display.DisplayPatch(
             context=path,
             values={
-                'patch_cycle.name': patch_cycle,
+                'patch_list.name': patch_list,
                 'display_name': label,
                 'name': presentation.name,
                 'program': None,
@@ -499,17 +497,17 @@ def compile_show(
         if program is not None:
             record, bank, name, program_name, program_view = program
             record = bytearray(record)
-            # Patch cycle index is presentation data; node execution does not read it.
-            patch_cycle_index = (
+            # Patch list index is presentation data; node execution does not read it.
+            patch_list_index = (
                 0
                 if position >= len(roots)
                 else next(
                     i
-                    for i, c in enumerate(patch_cycles)
-                    if c[:64].split(b'\0')[0].decode('utf-8') == patch_cycle
+                    for i, c in enumerate(patch_lists)
+                    if c[:64].split(b'\0')[0].decode('utf-8') == patch_list
                 )
             )
-            struct.pack_into('<H', record, 2, patch_cycle_index)
+            struct.pack_into('<H', record, 2, patch_list_index)
             record[12:76] = fixed_text(
                 label, 64, target, path + '.display_name', errors, unicode=True
             ).ljust(64, b'\0')
@@ -518,10 +516,10 @@ def compile_show(
                     'context': path,
                     'style': presentation.style,
                     'autostyle': autostyle,
-                    'live_cycle_name': position >= len(roots),
+                    'live_list_name': position >= len(roots),
                     'tags': presentation.tags,
                     'values': program_view.values
-                    | {'patch_cycle.name': patch_cycle, 'display_name': label},
+                    | {'patch_list.name': patch_list, 'display_name': label},
                 }
             )
             records.append(bytes(record))
@@ -540,8 +538,8 @@ def compile_show(
                     65535,
                     next(
                         i
-                        for i, c in enumerate(patch_cycles)
-                        if c[:64].split(b'\0')[0].decode('utf-8') == patch_cycle
+                        for i, c in enumerate(patch_lists)
+                        if c[:64].split(b'\0')[0].decode('utf-8') == patch_list
                     ),
                     0,
                     255,
@@ -586,7 +584,7 @@ def compile_show(
         )
     for label, count, maximum in (
         ('instruments', len(instruments), target.max_instruments),
-        ('patch_cycles', len(patch_cycles), target.max_patch_cycles),
+        ('patch_lists', len(patch_lists), target.max_patch_lists),
         ('patches', len(roots), target.max_patches),
         ('switches', len(assignments), target.max_switches),
     ):
@@ -639,13 +637,13 @@ def compile_show(
         r[:-2] + struct.pack('<H', references[len(records) + i][1])
         for i, r in enumerate(switch_records)
     ]
-    if prepare_cycle_programs:
+    if prepare_patch_list_programs:
         recipes.insert(
             0,
             binary_format.Record(
-                tag=binary_format.CYCLE_PROGRAMS,
-                data=autocycles.pack_cycle_programs(
-                    cycle_program_entries,
+                tag=binary_format.PATCH_LIST_PROGRAMS,
+                data=automatic_patch_lists.pack_patch_list_programs(
+                    patch_list_program_entries,
                     records,
                     banks,
                     names,
@@ -724,7 +722,7 @@ def compile_show(
             for d in (
                 show.scrolling.send,
                 show.scrolling.patches,
-                show.scrolling.cycles,
+                show.scrolling.patch_lists,
             )
         ),
         int(show.fast_debounce)
@@ -742,7 +740,7 @@ def compile_show(
         + layout.estimate_ram(
             show.pages,
             len(instruments),
-            len(patch_cycles),
+            len(patch_lists),
             regions=page_layout[7],
         )
         + midi_processing.estimate_ram(
@@ -752,7 +750,7 @@ def compile_show(
         + arpeggiator.estimate_ram(arpeggiator_settings),
         crc32(setup_name_bytes),
     )
-    body = b''.join(screen_records + instrument_records + patch_cycles + records)
+    body = b''.join(screen_records + instrument_records + patch_lists + records)
     body += (
         metadata
         + b''.join(identities + mappings)
@@ -830,7 +828,7 @@ def compile_show(
         show,
         body,
         instruments=len(instruments),
-        cycles=len(patch_cycles),
+        patch_lists=len(patch_lists),
         roots=len(roots),
         flags=(
             (page_settings.EXPRESSION_FLAG if expression else 0)
@@ -858,7 +856,7 @@ def compile_show(
         extra := banked.estimate_ram(show.pages, len(result))
         - banked.estimate_ram(show.pages, core_length + 28)
     ):
-        address = 76 + len(instruments) * 68 + len(patch_cycles) * 68 + len(roots) * 82
+        address = 76 + len(instruments) * 68 + len(patch_lists) * 68 + len(roots) * 82
         address += METADATA.size - 8
         core = bytearray(binary_format.core(result))
         struct.pack_into(

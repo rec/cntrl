@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from ..fonts.catalogue import UI_FONTS
 from . import (
     arpeggiator,
-    autocycles,
+    automatic_patch_lists,
     banked,
     binary_format,
     counters,
@@ -68,8 +68,8 @@ def refresh_memory(data: bytes, fonts: dict[int, bytes], *, target: Target) -> b
         raise binary_format.DocumentFormatError(
             'upgrade setup before refreshing its memory estimate'
         )
-    _, _, _, _, instruments, cycles, patches, *_ = HEADER.unpack_from(data)
-    metadata = 76 + instruments * 68 + cycles * 68 + patches * 82
+    _, _, _, _, instruments, patch_lists, patches, *_ = HEADER.unpack_from(data)
+    metadata = 76 + instruments * 68 + patch_lists * 68 + patches * 82
     page = _page_offsets(data)[0]
     settings = Setup.model_validate(tomlkit.parse(export(saved)).unwrap())
     displays = [
@@ -98,7 +98,7 @@ def refresh_memory(data: bytes, fonts: dict[int, bytes], *, target: Target) -> b
         + layout.estimate_ram(
             settings.pages,
             instruments,
-            cycles,
+            patch_lists,
             regions=data[page + 7],
         )
         + midi_processing.estimate_ram(streams, endpoint_count=len(endpoints))
@@ -152,9 +152,9 @@ def upgrade(data: bytes, *, migrate_retired_pages: bool = False) -> bytes:
         return _upgrade_current_layout(
             data, migrate_retired_pages=migrate_retired_pages
         )
-    _, _, _, _, instruments, cycles, patches, *_ = HEADER.unpack_from(data)
+    _, _, _, _, instruments, patch_lists, patches, *_ = HEADER.unpack_from(data)
     presentation_settings = (
-        76 + instruments * 68 + cycles * 68 + patches * 82 + METADATA.size - 10
+        76 + instruments * 68 + patch_lists * 68 + patches * 82 + METADATA.size - 10
     )
     if version in (41, 42, 43, 44, 45):
         if (
@@ -593,7 +593,7 @@ def _decode(data: bytes) -> dict[str, object]:
     _, _, hold, _, ni, nc, np, flags, _, timeout = HEADER.unpack_from(data)
     meta = 76 + ni * 68 + nc * 68 + np * 82
     nb = struct.unpack_from('<H', data, meta + 4)[0]
-    source = read_source(data, offset)
+    source = models.normalize_patch_list_fields(read_source(data, offset))
     labels = input_labels(data)
     metadata = cast(dict[str, object], source.pop('patch_metadata', {}))
     detached = apply_patch_edit_origins(edits, data, offset, metadata)
@@ -630,7 +630,9 @@ def _decode(data: bytes) -> dict[str, object]:
         'vertical_duration': scrolling[0] / 1000,
         **{
             k: SCROLL_DIRECTIONS[d]
-            for k, d in zip(('send', 'patches', 'cycles'), scrolling[1:], strict=True)
+            for k, d in zip(
+                ('send', 'patches', 'patch_lists'), scrolling[1:], strict=True
+            )
         },
     }
     period, minimum, maximum = struct.unpack_from('<HBB', data, meta + 8)
@@ -859,8 +861,8 @@ def _decode(data: bytes) -> dict[str, object]:
         data, banked_offset, {v: k for k, v in named_nodes.items()}
     ).items():
         pages[list(pages)[page]].update(settings)
-    patch_cycles: dict[str, object] = {}
-    automatic = autocycles.recipes(serialized, list(instruments), nc)
+    patch_lists: dict[str, object] = {}
+    automatic = automatic_patch_lists.recipes(serialized, list(instruments), nc)
     for i in range(nc):
         address = 76 + ni * 68 + i * 68
         start, count = struct.unpack_from('<HH', data, address + 64)
@@ -883,10 +885,8 @@ def _decode(data: bytes) -> dict[str, object]:
                 cache = 76 + ni * 68 + nc * 68 + position * 82
                 value['display_name'] = _text(data, cache + 12, 64)
             values.append(value)
-        patch_cycles[_text(data, address, 64)] = (
-            recipe if recipe is not None else values
-        )
-    result['patch_cycles'] = patch_cycles
+        patch_lists[_text(data, address, 64)] = recipe if recipe is not None else values
+    result['patch_lists'] = patch_lists
     switches: dict[str, object] = {}
     keys = list(authored_switches)
     trigger_start = switch_start + ns * SWITCH.size + nn * NAMED.size
@@ -997,7 +997,7 @@ def _decode(data: bytes) -> dict[str, object]:
         switches[key] = value
     result['switches'] = switches
     programs: list[dict[str, object]] = []
-    cycle_programs = autocycles.cycle_program_nodes(serialized)
+    patch_list_programs = automatic_patch_lists.patch_list_program_nodes(serialized)
     for i in range(nodes):
         address = (
             offset + struct.unpack_from('<I', data, offset + GRAPH.size + i * 4)[0]
@@ -1009,7 +1009,11 @@ def _decode(data: bytes) -> dict[str, object]:
                 dict[str, object], cast(dict[str, object], metadata[str(i)])['_program']
             )
         )
-        if cycle_programs is not None and i not in cycle_programs and entry.get('name'):
+        if (
+            patch_list_programs is not None
+            and i not in patch_list_programs
+            and entry.get('name')
+        ):
             continue
         instrument = struct.unpack_from('<H', data, address + 4)[0]
         identity = meta + METADATA.size + instrument * 64

@@ -14,7 +14,7 @@ public:
     struct ProgramHistory { uint16_t patch; int previous; };
     struct NavigationState {
         uint16_t selected = 0;
-        unsigned depth = 0, cycles = 0, instruments = 0;
+        unsigned depth = 0, patch_lists = 0, instruments = 0;
         int center = -1;
         const uint16_t *cursors = nullptr;
         const ProgramHistory *history = nullptr;
@@ -27,14 +27,14 @@ public:
             return *this;
         }
         ~NavigationState() { release(); }
-        unsigned encoded_size() const { return 20 + cycles * 2 + instruments * 8 + depth * 6; }
+        unsigned encoded_size() const { return 20 + patch_lists * 2 + instruments * 8 + depth * 6; }
         bool encode(uint8_t *bytes, unsigned size) const {
-            if (!valid || size != encoded_size() || (cycles && !cursors) || (depth && !history)
+            if (!valid || size != encoded_size() || (patch_lists && !cursors) || (depth && !history)
                 || (instruments && (!current || !last_sent))) return false;
-            put32(bytes, selected); put32(bytes + 4, cycles); put32(bytes + 8, instruments);
+            put32(bytes, selected); put32(bytes + 4, patch_lists); put32(bytes + 8, instruments);
             put32(bytes + 12, depth); put32(bytes + 16, uint32_t(center));
             unsigned offset = 20;
-            for (unsigned i = 0; i < cycles; ++i, offset += 2) put16(bytes + offset, cursors[i]);
+            for (unsigned i = 0; i < patch_lists; ++i, offset += 2) put16(bytes + offset, cursors[i]);
             for (unsigned i = 0; i < instruments; ++i, offset += 8) {
                 put32(bytes + offset, uint32_t(current[i])); put32(bytes + offset + 4, uint32_t(last_sent[i]));
             }
@@ -69,7 +69,7 @@ public:
         struct Allocation { MemoryBuffer block; unsigned references = 1; };
         Allocation *allocation_ = nullptr;
         bool allocate(unsigned c, unsigned n, unsigned d) {
-            cycles = c; instruments = n; depth = d;
+            patch_lists = c; instruments = n; depth = d;
             const uint64_t required = uint64_t(c) * 2 + uint64_t(n) * 8 + uint64_t(d) * sizeof(ProgramHistory);
             if (required > UINT_MAX - sizeof(Allocation)) { valid = false; return false; }
             const unsigned bytes = unsigned(required);
@@ -84,7 +84,7 @@ public:
             return true;
         }
         void copy(const NavigationState &other) {
-            selected = other.selected; depth = other.depth; cycles = other.cycles; instruments = other.instruments; center = other.center;
+            selected = other.selected; depth = other.depth; patch_lists = other.patch_lists; instruments = other.instruments; center = other.center;
             cursors = other.cursors; history = other.history; current = other.current; last_sent = other.last_sent;
             valid = other.valid; allocation_ = other.allocation_; if (allocation_) ++allocation_->references;
         }
@@ -99,8 +99,8 @@ public:
     };
     NavigationState navigation() const {
         NavigationState state; state.selected = uint16_t(selected_); state.center = center_;
-        if (!state.allocate(document_.patch_cycles(), document_.instruments(), depth_)) return state;
-        if (document_.patch_cycles()) std::memcpy(state.writable_cursors(), cursors_, document_.patch_cycles() * sizeof(uint16_t));
+        if (!state.allocate(document_.patch_lists(), document_.instruments(), depth_)) return state;
+        if (document_.patch_lists()) std::memcpy(state.writable_cursors(), cursors_, document_.patch_lists() * sizeof(uint16_t));
         unsigned history_index = 0;
         for (const auto &entry : history_) state.writable_history()[history_index++] = entry;
         if (document_.instruments()) {
@@ -110,13 +110,13 @@ public:
         return state;
     }
     bool navigation(const NavigationState &state) {
-        if (!state.valid || state.cycles != document_.patch_cycles() || state.instruments != document_.instruments()
-            || (state.cycles && !state.cursors) || (state.depth && !state.history)
+        if (!state.valid || state.patch_lists != document_.patch_lists() || state.instruments != document_.instruments()
+            || (state.patch_lists && !state.cursors) || (state.depth && !state.history)
             || (state.instruments && (!state.current || !state.last_sent))) return false;
-        if (state.selected >= document_.patch_cycles() && (document_.patch_cycles() || state.selected)) return false;
+        if (state.selected >= document_.patch_lists() && (document_.patch_lists() || state.selected)) return false;
         if (state.center < -1 || (state.center >= 0 && unsigned(state.center) >= document_.patches())) return false;
-        for (unsigned i = 0; i < document_.patch_cycles(); ++i)
-            if (state.cursors[i] >= u16(document_.patch_cycle(i) + 66)) return false;
+        for (unsigned i = 0; i < document_.patch_lists(); ++i)
+            if (state.cursors[i] >= u16(document_.patch_list(i) + 66)) return false;
         for (unsigned i = 0; i < state.depth; ++i) {
             const ProgramHistory &a = state.history[i];
             if (a.patch >= document_.patches() || u16(document_.patch(a.patch)) >= document_.instruments()
@@ -129,7 +129,7 @@ public:
         }
         if (!history_.reserve(state.depth)) return false;
         selected_ = state.selected; depth_ = state.depth; center_ = state.center;
-        if (document_.patch_cycles()) std::memcpy(cursors_, state.cursors, document_.patch_cycles() * sizeof(uint16_t));
+        if (document_.patch_lists()) std::memcpy(cursors_, state.cursors, document_.patch_lists() * sizeof(uint16_t));
         history_.clear();
         for (unsigned i = 0; i < state.depth; ++i) (void)history_.append(state.history[i]);
         if (document_.instruments()) {
@@ -144,16 +144,16 @@ public:
     bool prepare(const Document &document) {
         cancel_preparation();
         const unsigned instruments = document.valid() ? document.instruments() : 0;
-        const unsigned cycles = document.valid() ? document.patch_cycles() : 0;
-        if (instruments == state_instruments_ && cycles == state_cycles_) return true;
-        if (!pending_state_.resize(instruments * 2 * sizeof(int) + cycles * 2 * sizeof(uint16_t))) return false;
+        const unsigned patch_lists = document.valid() ? document.patch_lists() : 0;
+        if (instruments == state_instruments_ && patch_lists == state_patch_lists_) return true;
+        if (!pending_state_.resize(instruments * 2 * sizeof(int) + patch_lists * 2 * sizeof(uint16_t))) return false;
         state_prepared_ = true;
         return true;
     }
     void cancel_preparation() { pending_state_.clear(); state_prepared_ = false; }
     void deactivate() {
         executor_.cancel(); sending_ = -1; cancel_gesture(); document_ = Document();
-        state_.clear(); cancel_preparation(); state_instruments_ = state_cycles_ = 0;
+        state_.clear(); cancel_preparation(); state_instruments_ = state_patch_lists_ = 0;
         history_.release();
         selected_ = depth_ = preview_selected_ = preview_depth_ = 0; center_ = -1;
         current_ = last_sent_ = nullptr; cursors_ = preview_cursors_ = nullptr;
@@ -172,7 +172,7 @@ public:
         previewing_ = enabled;
         if (enabled) {
             preview_selected_ = selected_; preview_depth_ = depth_;
-            if (state_cycles_) std::memcpy(preview_cursors_, cursors_, state_cycles_ * sizeof(uint16_t));
+            if (state_patch_lists_) std::memcpy(preview_cursors_, cursors_, state_patch_lists_ * sizeof(uint16_t));
         }
     }
     bool preview_state(unsigned operation, uint32_t) {
@@ -185,7 +185,7 @@ public:
             if (!document_.patches()) return false;
             unsigned selected = previewing_ ? preview_selected_ : selected_;
             const uint16_t *cursors = previewing_ ? preview_cursors_ : cursors_;
-            unsigned p = u16(document_.patch_cycle(selected) + 64) + cursors[selected];
+            unsigned p = u16(document_.patch_list(selected) + 64) + cursors[selected];
             node = document_.browser_root(p); return true;
         }
         unsigned depth = previewing_ ? preview_depth_ : depth_;
@@ -194,7 +194,7 @@ public:
         node = document_.browser_root(unsigned(a.previous));
         if (previewing_) {
             --preview_depth_; preview_selected_ = u16(document_.patch(a.patch) + 2);
-            preview_cursors_[preview_selected_] = a.patch - u16(document_.patch_cycle(preview_selected_) + 64);
+            preview_cursors_[preview_selected_] = a.patch - u16(document_.patch_list(preview_selected_) + 64);
         }
         return true;
     }
@@ -205,7 +205,7 @@ public:
         current_[instrument] = a.previous;
         center_ = last_sent_[instrument] = a.previous;
         selected_ = u16(document_.patch(a.patch) + 2);
-        cursors_[selected_] = a.patch - u16(document_.patch_cycle(selected_) + 64);
+        cursors_[selected_] = a.patch - u16(document_.patch_list(selected_) + 64);
         --depth_;
         history_.pop_back();
         render();
@@ -220,16 +220,16 @@ public:
         executor_.cancel(); sending_ = -1;
         cancel_gesture();
         if (state_prepared_) { state_.swap(pending_state_); cancel_preparation(); }
-        state_instruments_ = document.instruments(); state_cycles_ = document.patch_cycles();
+        state_instruments_ = document.instruments(); state_patch_lists_ = document.patch_lists();
         if (state_.data) {
             current_ = reinterpret_cast<int *>(state_.data); last_sent_ = current_ + state_instruments_;
             cursors_ = reinterpret_cast<uint16_t *>(last_sent_ + state_instruments_);
-            preview_cursors_ = cursors_ + state_cycles_;
+            preview_cursors_ = cursors_ + state_patch_lists_;
         }
         document_ = document;
         brightness_ = document.brightness(); selected_ = depth_ = 0;
         history_.release();
-        for (unsigned i = 0; i < state_cycles_; ++i) cursors_[i] = 0;
+        for (unsigned i = 0; i < state_patch_lists_; ++i) cursors_[i] = 0;
         clear_programs(); center_ = -1; held_ = 0; reverse_ = false;
         if (configure) {
             hardware_.counters.reset();
@@ -312,13 +312,13 @@ public:
         return executor_.invoke(StatePatch{operation});
     }
     bool navigate(unsigned operation) {
-        if (!document_.valid() || !document_.patch_cycles()) return false;
+        if (!document_.valid() || !document_.patch_lists()) return false;
         if (operation == 5 || operation == 6) {
-            if (document_.patch_cycles() > 1)
+            if (document_.patch_lists() > 1)
                 scroll(2, operation == 6, 0);
-            selected_ = (selected_ + document_.patch_cycles() + (operation == 6 ? -1 : 1)) % document_.patch_cycles();
+            selected_ = (selected_ + document_.patch_lists() + (operation == 6 ? -1 : 1)) % document_.patch_lists();
         } else if (operation == 3 || operation == 4) {
-            unsigned count = u16(document_.patch_cycle(selected_) + 66);
+            unsigned count = u16(document_.patch_list(selected_) + 66);
             if (count > 1)
                 scroll(1, operation == 4, 0);
             cursors_[selected_] = uint16_t((cursors_[selected_] + count + (operation == 4 ? -1 : 1)) % count);
@@ -365,7 +365,7 @@ private:
     Document document_;
     CheckedList<ProgramHistory> history_;
     MemoryBuffer state_, pending_state_;
-    unsigned state_instruments_ = 0, state_cycles_ = 0;
+    unsigned state_instruments_ = 0, state_patch_lists_ = 0;
     bool state_prepared_ = false;
     uint16_t *cursors_ = nullptr, *preview_cursors_ = nullptr;
     int *current_ = nullptr;
@@ -383,11 +383,11 @@ private:
         for (unsigned i = 0; i < state_instruments_; ++i) current_[i] = last_sent_[i] = -1;
     }
     bool move(unsigned operation, unsigned &selected, uint16_t *cursors) const {
-        if (!document_.valid() || !document_.patch_cycles()) return false;
+        if (!document_.valid() || !document_.patch_lists()) return false;
         if (operation == 5 || operation == 6)
-            selected = (selected + document_.patch_cycles() + (operation == 6 ? -1 : 1)) % document_.patch_cycles();
+            selected = (selected + document_.patch_lists() + (operation == 6 ? -1 : 1)) % document_.patch_lists();
         else if (operation == 3 || operation == 4) {
-            unsigned count = u16(document_.patch_cycle(selected) + 66);
+            unsigned count = u16(document_.patch_list(selected) + 66);
             cursors[selected] = uint16_t((cursors[selected] + count + (operation == 4 ? -1 : 1)) % count);
         } else return false;
         return true;
@@ -396,7 +396,7 @@ private:
         if (flashing_ && document_.valid()) hardware_.set_brightness(brightness_);
         flashing_ = c_held_ = false;
     }
-    unsigned candidate() const { return document_.patch_cycles() ? u16(document_.patch_cycle(selected_) + 64) + cursors_[selected_] : 0; }
+    unsigned candidate() const { return document_.patch_lists() ? u16(document_.patch_list(selected_) + 64) + cursors_[selected_] : 0; }
     bool can_undo(unsigned depth) const { return depth && history_[depth - 1].previous >= 0; }
     static uint16_t undo_color(uint16_t background) {
         const auto linear = [](unsigned value, unsigned maximum) {
@@ -448,7 +448,7 @@ private:
         current_[instrument] = a.previous;
         center_ = last_sent_[instrument] = a.previous;
         selected_ = u16(document_.patch(a.patch) + 2);
-        cursors_[selected_] = a.patch - u16(document_.patch_cycle(selected_) + 64);
+        cursors_[selected_] = a.patch - u16(document_.patch_list(selected_) + 64);
         --depth_;
         history_.pop_back();
         sending_ = -1; scroll(0, true);

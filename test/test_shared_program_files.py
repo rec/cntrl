@@ -156,7 +156,7 @@ def test_numeric_cycle_entries_require_one_route(target: models.Target) -> None:
             'a': {'output': 'din', 'channel': 1},
             'b': {'output': 'trs', 'channel': 1},
         },
-        'patch_cycles': {'All': [1]},
+        'patch_lists': {'All': [1]},
     }
     with pytest.raises(
         compiler_errors.CompilationError, match='exactly one instrument'

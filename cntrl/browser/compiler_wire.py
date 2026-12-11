@@ -91,8 +91,8 @@ STATE_OPERATIONS = {
             'usb-midi-interface',
             'next-patch',
             'previous-patch',
-            'next-patch-cycle',
-            'previous-patch-cycle',
+            'next-patch-list',
+            'previous-patch-list',
             'activate-selection',
             'undo',
             '',
@@ -117,7 +117,7 @@ def pack_document(
     body: bytes,
     *,
     instruments: int,
-    cycles: int,
+    patch_lists: int,
     roots: int,
     flags: int,
 ) -> bytes:
@@ -128,7 +128,7 @@ def pack_document(
             round(show.navigation.hold_delay * 1000),
             HEADER.size + len(body),
             instruments,
-            cycles,
+            patch_lists,
             roots,
             show.brightness
             | int(bool(show.splash_movie)) << 8
@@ -144,7 +144,9 @@ def pack_document(
     )
     if extra_ram := banked.estimate_ram(show.pages, len(result) + 28):
         result = bytearray(result)
-        address = 76 + instruments * 68 + cycles * 68 + roots * 82 + METADATA.size - 8
+        address = (
+            76 + instruments * 68 + patch_lists * 68 + roots * 82 + METADATA.size - 8
+        )
         struct.pack_into(
             '<I',
             result,

@@ -1,4 +1,4 @@
-"""Seeded, optional cycle styles and their compiled presentation."""
+"""Seeded, optional patch list styles and their compiled presentation."""
 
 from pathlib import Path
 from random import getstate
@@ -31,7 +31,7 @@ def test_custom_foreground_brightness_limit(target: models.Target) -> None:
         models.Setup(foreground_brightness_limit=0.3),
         [(n, None) for n in ('a', 'b', 'c')],
         target,
-        'cycle',
+        formatting.PATCH_LIST_SEED_SALT,
     )
     for s in styles.values():
         assert s.foreground_color is not None
@@ -42,19 +42,22 @@ def test_custom_foreground_brightness_limit(target: models.Target) -> None:
             models.Setup(foreground_brightness_limit=0.0001, background_color='black'),
             [('a', None)],
             target,
-            'cycle',
+            formatting.PATCH_LIST_SEED_SALT,
         )
 
 
-def test_seeded_cycles_keep_their_styles_when_neighbors_change(
+def test_seeded_patch_lists_keep_their_styles_when_neighbors_change(
     target: models.Target,
 ) -> None:
     keys = [(str(i), None) for i in range(12)]
     state = getstate()
     show = models.Setup()
-    styles = formatting.styles(show, keys, target, 'cycle')
+    styles = formatting.styles(show, keys, target, formatting.PATCH_LIST_SEED_SALT)
     regrouped = formatting.styles(
-        show, [*reversed(keys[2:]), ('new cycle', None)], target, 'cycle'
+        show,
+        [*reversed(keys[2:]), ('new list', None)],
+        target,
+        formatting.PATCH_LIST_SEED_SALT,
     )
     assert {k: regrouped[k] for k in keys[2:]} == {k: styles[k] for k in keys[2:]}
     assert getstate() == state
@@ -70,7 +73,9 @@ def test_seeded_cycles_keep_their_styles_when_neighbors_change(
         > show.contrast
         for s in styles.values()
     )
-    assert styles != formatting.styles(models.Setup(seed=1), keys, target, 'cycle')
+    assert styles != formatting.styles(
+        models.Setup(seed=1), keys, target, formatting.PATCH_LIST_SEED_SALT
+    )
 
 
 def test_background_anchor_excludes_its_color(
@@ -80,7 +85,7 @@ def test_background_anchor_excludes_its_color(
         models.Setup(background_color='black'),
         [(n, None) for n in ('a', 'b', 'c')],
         target,
-        'cycle',
+        formatting.PATCH_LIST_SEED_SALT,
     )
     assert all(s.background_color == 'black' for s in styles.values())
     assert all(s.foreground_color != '0x000000' for s in styles.values())
@@ -88,7 +93,12 @@ def test_background_anchor_excludes_its_color(
 
 def test_impossible_generated_contrast_is_reported(target: models.Target) -> None:
     with pytest.raises(ValueError, match='brightness limit and contrast'):
-        formatting.styles(models.Setup(contrast=1), [('a', None)], target, 'cycle')
+        formatting.styles(
+            models.Setup(contrast=1),
+            [('a', None)],
+            target,
+            formatting.PATCH_LIST_SEED_SALT,
+        )
 
 
 @pytest.mark.parametrize('seed', [0, 1, 42])
@@ -97,7 +107,10 @@ def test_generated_foregrounds_stay_below_half_brightness(
     target: models.Target,
 ) -> None:
     styles = formatting.styles(
-        models.Setup(seed=seed), [(str(i), None) for i in range(64)], target, 'cycle'
+        models.Setup(seed=seed),
+        [(str(i), None) for i in range(64)],
+        target,
+        formatting.PATCH_LIST_SEED_SALT,
     )
     for style in styles.values():
         assert style.foreground_color is not None
@@ -108,11 +121,17 @@ def test_generated_foregrounds_stay_below_half_brightness(
 def test_disabled_filling_does_not_generate_styles(target: models.Target) -> None:
     assert (
         formatting.styles(
-            models.Setup(fill_in_styles=False), [('a', None)], target, 'cycle'
+            models.Setup(fill_in_styles=False),
+            [('a', None)],
+            target,
+            formatting.PATCH_LIST_SEED_SALT,
         )
         == {}
     )
-    assert formatting.styles(models.Setup(), [], target, 'cycle') == {}
+    assert (
+        formatting.styles(models.Setup(), [], target, formatting.PATCH_LIST_SEED_SALT)
+        == {}
+    )
 
 
 @pytest.mark.parametrize(
@@ -135,7 +154,10 @@ def test_formatting_settings_are_validated(values: dict[str, object]) -> None:
 def test_invalid_background_is_reported(target: models.Target) -> None:
     with pytest.raises(ValueError, match='unknown color'):
         formatting.styles(
-            models.Setup(background_color='wrong'), [('a', None)], target, 'cycle'
+            models.Setup(background_color='wrong'),
+            [('a', None)],
+            target,
+            formatting.PATCH_LIST_SEED_SALT,
         )
 
 
@@ -145,8 +167,8 @@ def test_generated_formatting_survives_export(
 ) -> None:
     show = compiler_inputs.read_document(FIXTURES / 'show.json')
     assert isinstance(show, dict)
-    show.update(fill_in_styles=True, seed=seed, patch_cycle_seeds={'synth': 72})
-    show['patch_cycles']['wind'][0]['seed'] = 12
+    show.update(fill_in_styles=True, seed=seed, patch_list_seeds={'synth': 72})
+    show['patch_lists']['wind'][0]['seed'] = 12
     data = compiler.compile_show(
         show, compiler_inputs.read_document(FIXTURES / 'definitions.json'), [], target
     )
@@ -154,24 +176,24 @@ def test_generated_formatting_survives_export(
     assert isinstance(exported['seed'], int)
     if seed is not None:
         assert exported['seed'] == seed
-    assert exported['patch_cycle_seeds'] == {'synth': 72}
-    assert exported['patch_cycles']['wind'][0]['seed'] == 12
+    assert exported['patch_list_seeds'] == {'synth': 72}
+    assert exported['patch_lists']['wind'][0]['seed'] == 12
     assert compiler.compile_show(exported, {}, [], target) == data
 
 
-def test_cycle_formatting_is_shared_without_overriding_authored_properties(
+def test_patch_list_formatting_is_shared_without_overriding_authored_properties(
     target: models.Target,
 ) -> None:
     show = models.Setup(style=models.Style(foreground_color='red'))
     patches = [
-        display.DisplayPatch(values={'patch_cycle.name': 'wind', 'display_name': n})
+        display.DisplayPatch(values={'patch_list.name': 'wind', 'display_name': n})
         for n in ['Flute', 'Oboe']
     ]
     patches[1] = patches[1].model_copy(
         update={'program_style': models.Style(font_name='Arimo')}
     )
     _, references, block = display.compile_display(show, patches, target)
-    # Equal cycle headings share a page style, while program overrides remain local.
+    # Equal list headings share a page style. Program overrides stay local.
     first = lines(block, references[0][0])
     second = lines(block, references[1][0])
     assert first[0][1] == second[0][1]
@@ -182,11 +204,11 @@ def test_cycle_formatting_is_shared_without_overriding_authored_properties(
 
 def test_local_patch_seed_styles_only_its_content(target: models.Target) -> None:
     patches = [
-        display.DisplayPatch(values={'patch_cycle.name': 'wind', 'display_name': n})
+        display.DisplayPatch(values={'patch_list.name': 'wind', 'display_name': n})
         for n in ('Flute', 'Oboe')
     ]
     plain = models.Setup()
-    local = models.Setup(patch_cycle_seeds={'wind': 9})
+    local = models.Setup(patch_list_seeds={'wind': 9})
     _, default_refs, default_block = display.compile_display(plain, patches, target)
     _, local_refs, local_block = display.compile_display(local, patches, target)
     assert (

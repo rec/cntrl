@@ -517,7 +517,7 @@ next-bank-page = ["e", "f"]
 previous-bank-page = ["d", "e"]
 menu = ["d", "f"]
 
-[patch_cycles]
+[patch_lists]
 Imported = ["Banked"]
 
 [pages.performance]

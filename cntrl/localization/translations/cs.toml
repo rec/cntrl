@@ -55,7 +55,7 @@ expression = { text = 'Expression' }
 aux_switch = { text = 'Pomocný spínač' }
 jack_mode_prompt = { text = '{jack:s}: zdířka {mode:s}: režim' }
 apply_prompt = { text = '{button:s}: použít' }
-cycles_patches = { text = 'Cykly:{cycles:u} Zvuky:{patches:u}' }
+lists_patches = { text = 'Seznamy:{lists:u} Zvuky:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Disk:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Disk:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'upravit' }
 setup_menu = { text = 'Menu konfigurace' }
 no_midi_sent = { text = 'MIDI neodesláno' }
 setup = { text = 'Konfigurace' }
-patch_cycle = { text = 'Cyklus zvuků' }
+patch_list = { text = 'Seznam zvuků' }
 field = { text = 'Pole' }
 saved = { text = 'Uloženo' }
 song_read_failed = { text = 'Čtení skladby selhalo' }

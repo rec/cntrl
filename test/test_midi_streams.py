@@ -69,7 +69,7 @@ def setup() -> dict[str, object]:
             'clear': {'midi': {}},
             'boost': {'controller': 7, 'value': 127, 'output': 'din', 'channel': 1},
         },
-        'patch_cycles': {'Show': ['base', 'variation', 'alias', 'clear']},
+        'patch_lists': {'Show': ['base', 'variation', 'alias', 'clear']},
     }
 
 
@@ -232,7 +232,7 @@ def wrapped_program() -> bytes:
                 },
                 'louder': {'parent': 'program', 'volume': 101},
             },
-            'patch_cycles': {'Show': ['program', 'louder']},
+            'patch_lists': {'Show': ['program', 'louder']},
         },
         {},
         [],

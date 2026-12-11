@@ -149,7 +149,7 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
                 'cleanup': cc(23, 0),
             },
         },
-        'patch_cycles': {'Live': ['cycle_scene']},
+        'patch_lists': {'Live': ['cycle_scene']},
     }
     cycle_data = compiler.compile_show(cycle_setup, {}, [], target)
     restored = tomlkit.parse(resolved.export(cycle_data)).unwrap()

@@ -52,9 +52,9 @@ foreground_color = '0xD08000'
 font_name = 'CourierPrimeBold'
 
 [patch_views.patch]
-fields = ['patch_cycle.name', 'display_name']
+fields = ['patch_list.name', 'display_name']
 
-[patch_views.patch.line_styles.'patch_cycle.name']
+[patch_views.patch.line_styles.'patch_list.name']
 foreground_color = 'blue'
 
 [displays.next]
@@ -83,7 +83,7 @@ Resolve each property from lowest to highest precedence:
 
 Only consult sources belonging to the displayed field. The `tags` field
 uses tag styles but not program or patch styles. Navigation headings such
-as `patch_cycle.name` use show, display, page and field styles. Global fields do not
+as `patch_list.name` use show, display, page and field styles. Global fields do not
 acquire the current patch's tags or appearance.
 
 The same page resolves against each display's own data item. Background color
@@ -93,7 +93,7 @@ There is no separate transparency model or CSS inheritance behavior.
 ## Tag membership and style precedence
 
 Programs and patches retain independently authored tag lists. Tag
-membership does not change MIDI behavior or navigation patch cycles.
+membership does not change MIDI behavior or navigation patch lists.
 
 Apply the program's tags in listed order, followed by the patch's own
 tags in listed order. Within these tag layers, a later explicit
@@ -150,10 +150,10 @@ top-level `image` into its `style` table.
 ## Patch views and fields
 
 Patch views contain ordered field names, for example
-`fields = ['patch_cycle.name', 'names.vl70m', 'names.patchman']`. Each display supplies
+`fields = ['patch_list.name', 'names.vl70m', 'names.patchman']`. Each display supplies
 its own data item to the view. Missing and empty values are omitted; zero and
 false remain visible. Built-ins and shared parameters use one unique namespace.
 Unknown or duplicate field names are errors. Views are bounded by record capacity
 and target height. See the [application guide](https://github.com/rec/cntrl/blob/main/firmware/README.md) for the
 complete field catalogue and compiled format, and [Patch authoring](patches.md)
-for styles generated automatically for cycles.
+for styles generated automatically for patch lists.

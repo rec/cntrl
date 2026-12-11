@@ -194,8 +194,8 @@ context = 'TRS selection controls'
 en = '{button:s}: Apply'
 context = 'TRS mode control'
 
-[messages.cycles_patches]
-en = 'Cycles:{cycles:u}  Patches:{patches:u}'
+[messages.lists_patches]
+en = 'Lists:{lists:u}  Patches:{patches:u}'
 context = 'Status summary'
 
 [messages.tempo_cpu]
@@ -686,8 +686,8 @@ context = 'Management safety note'
 en = 'Setup'
 context = 'Editor heading'
 
-[messages.patch_cycle]
-en = 'Patch cycle'
+[messages.patch_list]
+en = 'Patch list'
 context = 'Editor heading'
 
 [messages.field]

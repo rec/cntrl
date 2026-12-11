@@ -354,7 +354,7 @@ def test_compilation_inherits_a_rig_and_keeps_explicit_builtin_values(
         'brightness = 160\npickup = true\n'
         '[instruments.synth]\noutput = "din"\nchannel = 1\n'
         '[patches.sound]\ninstrument = "synth"\nprogram = 10\n'
-        '[patch_cycles]\nLive = [{patch = "sound"}]\n'
+        '[patch_lists]\nLive = [{patch = "sound"}]\n'
     )
     path = tmp_path / 'live.toml'
     path.write_text(

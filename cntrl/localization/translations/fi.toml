@@ -55,7 +55,7 @@ expression = { text = 'Ekspressio' }
 aux_switch = { text = 'Lisäkytkin' }
 jack_mode_prompt = { text = '{jack:s}: Liitin {mode:s}: Tila' }
 apply_prompt = { text = '{button:s}: Käytä' }
-cycles_patches = { text = 'Kierrot:{cycles:u} Soundit:{patches:u}' }
+lists_patches = { text = 'Listat:{lists:u} Soundit:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Levy:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Levy:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'säädä' }
 setup_menu = { text = 'Kokoonpanovalikko' }
 no_midi_sent = { text = 'MIDIä ei lähetetty' }
 setup = { text = 'Kokoonpano' }
-patch_cycle = { text = 'Soundikierto' }
+patch_list = { text = 'Soundilista' }
 field = { text = 'Kenttä' }
 saved = { text = 'Tallennettu' }
 song_read_failed = { text = 'Kappaleen luku epäonnistui' }

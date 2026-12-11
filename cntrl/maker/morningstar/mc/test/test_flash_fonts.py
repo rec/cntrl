@@ -86,7 +86,7 @@ def test_long_performance_labels_keep_the_fixed_font_and_use_no_ram_asset(
         show,
         [
             display.DisplayPatch(
-                values={'patch_cycle.name': 'Main', 'display_name': text}
+                values={'patch_list.name': 'Main', 'display_name': text}
             )
         ],
         target,
@@ -118,11 +118,7 @@ def test_authored_unicode_outside_flash_repertoire_keeps_sparse_assets(
     show = models.Setup(style=models.Style(font_name='Arimo'), fill_in_styles=False)
     display.compile_display(
         show,
-        [
-            display.DisplayPatch(
-                values={'patch_cycle.name': 'Main', 'display_name': 'Ж'}
-            )
-        ],
+        [display.DisplayPatch(values={'patch_list.name': 'Main', 'display_name': 'Ж'})],
         target,
         files,
     )

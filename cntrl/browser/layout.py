@@ -255,7 +255,7 @@ def _replace_retired_pages(data: bytes) -> bytes:
 def estimate_ram(
     pages: dict[str, models.Page],
     instruments: int,
-    cycles: int,
+    patch_lists: int,
     *,
     regions: int,
 ) -> int:
@@ -265,7 +265,7 @@ def estimate_ram(
 
     controllers = max(1, sum(p.type == 'browser' for p in pages.values()))
     return (
-        controllers * charge(instruments * 8 + cycles * 4)
+        controllers * charge(instruments * 8 + patch_lists * 4)
         + charge((controllers - 1) * 456)
         + charge(len(pages) * 320)
         + charge(regions * 12)

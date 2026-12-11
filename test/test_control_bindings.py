@@ -217,7 +217,7 @@ def test_imported_maps_preserve_local_control_references(
     data = compiler.compile_show(
         {
             'patches': {'boost': cc(7, 0), 'chorus': cc(7, 0)},
-            'patch_cycles': {'Show': [{'document': 'source', 'patch': 'verse'}]},
+            'patch_lists': {'Show': [{'document': 'source', 'patch': 'verse'}]},
             'trs_ports': {'configurable-1': 'expression'},
         },
         {},
@@ -229,7 +229,7 @@ def test_imported_maps_preserve_local_control_references(
     compiled = compiler.compile_show(exported, {}, [], target)
     # Exported imported maps remain usable without the original config files.
     assert resolved.graph_offset(compiled)
-    bound = exported['patch_cycles']['Show'][0]['patches'][0]['bindings']
+    bound = exported['patch_lists']['Show'][0]['patches'][0]['bindings']
     assert bound['D']['name'] == 'boost'
     fixture = tmp_path / 'imported.bin'
     fixture.write_bytes(compiled)
@@ -261,7 +261,7 @@ def test_midi_shorthand_can_also_install_a_map(patch: dict[str, object]) -> None
             'guitar': {'instrument': 'guitar', 'channel': 1, 'output': 'din'}
         },
         'patches': {'test': patch | {'bindings': {'F': {'operation': 'back'}}}},
-        'patch_cycles': {'Show': ['test']},
+        'patch_lists': {'Show': ['test']},
     }
     data = compiler.compile_show(value, {}, [], binding_target())
     exported = tomlkit.parse(resolved.export(data)).unwrap()
@@ -335,7 +335,7 @@ def setup() -> dict[str, object]:
             },
             'program_louder': {'parent': 'program', 'volume': 100},
         },
-        'patch_cycles': {
+        'patch_lists': {
             'Song': ['verse', 'chorus', 'empty', 'program', 'program_louder']
         },
     }
@@ -378,7 +378,7 @@ def test_long_double_actions_round_trip_in_each_control_layer(
     )
     if local:
         data = compiler.compile_show(
-            {'patch_cycles': {'Show': [{'document': 'source', 'patch': 'test'}]}},
+            {'patch_lists': {'Show': [{'document': 'source', 'patch': 'test'}]}},
             {},
             [],
             target,

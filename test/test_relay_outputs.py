@@ -40,7 +40,7 @@ def setup() -> dict[str, object]:
             },
             'cancelled': {'patches': [pulse, {'duration': 1.0}]},
         },
-        'patch_cycles': {'Relay': ['engage', 'pulse', 'toggle']},
+        'patch_lists': {'Relay': ['engage', 'pulse', 'toggle']},
     }
 
 

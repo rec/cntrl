@@ -224,7 +224,7 @@ def test_full_setup_and_parameter_patches_round_trip(
     show = {
         'midi': {'sweep': {'generate': {'lfo': configuration()}, 'to': 'trs'}},
         'patches': {'sound': {'output': 'din', 'channel': 1, **message}},
-        'patch_cycles': {'Show': ['sound']},
+        'patch_lists': {'Show': ['sound']},
     }
     data = compiler.compile_show(show, {}, [], target)
     restored = tomlkit.parse(resolved.export(data)).unwrap()

@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
+    AliasChoices,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -57,6 +58,72 @@ def parse_page_type(value: object) -> object:
     return 'browser' if value == 'patch-chooser' else value
 
 
+def patch_list_key(key: str, parent: list[str | int]) -> str:
+    if not parent:
+        return {
+            'patch_cycles': 'patch_lists',
+            'patch_cycle_seeds': 'patch_list_seeds',
+            'max_patch_cycles': 'max_patch_lists',
+        }.get(key, key)
+    if parent == ['scrolling'] and key == 'cycles':
+        return 'patch_lists'
+    if len(parent) == 3 and parent[0] == 'patch_views' and parent[2] == 'line_styles':
+        return patch_list_field(key)
+    return key
+
+
+def patch_list_field(name: str) -> str:
+    return 'patch_list.name' if name == 'patch_cycle.name' else name
+
+
+def normalize_patch_list_fields(value: dict[str, object]) -> dict[str, object]:
+    result = normalize_patch_list_keys(value, [])
+    if isinstance(scrolling := result.get('scrolling'), dict):
+        result['scrolling'] = normalize_patch_list_keys(scrolling, ['scrolling'])
+    if isinstance(views := result.get('patch_views'), dict):
+        result['patch_views'] = {
+            n: normalize_patch_view(p) if isinstance(p, dict) else p
+            for n, p in views.items()
+        }
+    if isinstance(inheritance := result.get('inheritance'), dict) and isinstance(
+        removals := inheritance.get('remove'), list
+    ):
+        result['inheritance'] = inheritance | {
+            'remove': [
+                [patch_list_key(k, p[:i]) for i, k in enumerate(p)]
+                if isinstance(p, list) and all(isinstance(k, str) for k in p)
+                else p
+                for p in removals
+            ]
+        }
+    return result
+
+
+def normalize_patch_list_keys(
+    value: dict[str, object], parent: list[str | int]
+) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for k, v in value.items():
+        name = patch_list_key(k, parent)
+        if name in result:
+            raise ValueError(f'{name}: both old and new patch list keys supplied')
+        result[name] = v
+    return result
+
+
+def normalize_patch_view(value: dict[str, object]) -> dict[str, object]:
+    result = dict(value)
+    if isinstance(fields := value.get('fields'), list):
+        result['fields'] = [
+            patch_list_field(f) if isinstance(f, str) else f for f in fields
+        ]
+    if isinstance(styles := value.get('line_styles'), dict):
+        result['line_styles'] = normalize_patch_list_keys(
+            styles, ['patch_views', '', 'line_styles']
+        )
+    return result
+
+
 def parse_movies(value: object) -> object:
     if isinstance(value, str):
         if not value:
@@ -78,6 +145,11 @@ def parse_movies(value: object) -> object:
 def infer_patch_type(value: object) -> object:
     if isinstance(value, str):
         return {'patch': value}
+    if isinstance(value, dict) and value.get('operation') in (
+        'next-patch-cycle',
+        'previous-patch-cycle',
+    ):
+        return value | {'operation': value['operation'].removesuffix('cycle') + 'list'}
     if not isinstance(value, dict) or any(
         k in value
         for k in (
@@ -427,8 +499,8 @@ class Navigation(Presentation, frozen=True):
     operation: Literal[
         'next-patch',
         'previous-patch',
-        'next-patch-cycle',
-        'previous-patch-cycle',
+        'next-patch-list',
+        'previous-patch-list',
         'activate-selection',
         'undo',
         'back',
@@ -727,7 +799,7 @@ class Definitions(BaseModel, frozen=True):
 
 class PatchView(BaseModel, frozen=True):
     fields: list[str] = Field(
-        default_factory=lambda: ['patch_cycle.name', 'display_name']
+        default_factory=lambda: ['patch_list.name', 'display_name']
     )
     style: Style | None = None
     line_styles: dict[str, Style] = Field(default_factory=dict)
@@ -1298,7 +1370,7 @@ class Scrolling(BaseModel, frozen=True):
     ] = 0.2
     send: Literal['right', 'left', 'up', 'down'] = 'right'
     patches: Literal['right', 'left', 'up', 'down'] = 'right'
-    cycles: Literal['right', 'left', 'up', 'down'] = 'right'
+    patch_lists: Literal['right', 'left', 'up', 'down'] = 'right'
 
     model_config = ConfigDict(extra='forbid')
 
@@ -1424,8 +1496,8 @@ class Setup(BindingScope, frozen=True):
     # Validate entries independently so one malformed patch cannot hide others.
     instruments: dict[str, object] = Field(default_factory=dict)
     patches: dict[str, object] = Field(default_factory=dict)
-    patch_cycles: dict[str, object] = Field(default_factory=dict)
-    patch_cycle_seeds: dict[str, Annotated[int, Field(strict=True)]] = Field(
+    patch_lists: dict[str, object] = Field(default_factory=dict)
+    patch_list_seeds: dict[str, Annotated[int, Field(strict=True)]] = Field(
         default_factory=dict
     )
     definitions: Definitions | None = None
@@ -1546,6 +1618,11 @@ class Setup(BindingScope, frozen=True):
     multistates: dict[str, Annotated[list[Patch], Field(min_length=2)]] = Field(
         default_factory=dict
     )
+
+    @model_validator(mode='before')
+    @classmethod
+    def normalize_patch_lists(cls, value: object) -> object:
+        return normalize_patch_list_fields(value) if isinstance(value, dict) else value
 
     model_config = ConfigDict(extra='forbid')
 
@@ -1690,7 +1767,11 @@ class Target(BaseModel, frozen=True):
         return value
 
     max_instruments: int = Field(gt=0, le=65535)
-    max_patch_cycles: int = Field(gt=0, le=65535)
+    max_patch_lists: int = Field(
+        gt=0,
+        le=65535,
+        validation_alias=AliasChoices('max_patch_lists', 'max_patch_cycles'),
+    )
     max_patches: int = Field(gt=0, le=65535)
     history_depth: int = Field(gt=0)
     characters: str

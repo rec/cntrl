@@ -55,7 +55,7 @@ expression = { text = 'Expression' }
 aux_switch = { text = 'Kiegészítő kapcsoló' }
 jack_mode_prompt = { text = '{jack:s}: aljzat {mode:s}: mód' }
 apply_prompt = { text = '{button:s}: alkalmazás' }
-cycles_patches = { text = 'Ciklus:{cycles:u} Hangszín:{patches:u}' }
+lists_patches = { text = 'Listák:{lists:u} Hangszín:{patches:u}' }
 tempo_cpu = { text = 'Tempó:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Lemez:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Lemez:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'állítás' }
 setup_menu = { text = 'Összeállítás menüje' }
 no_midi_sent = { text = 'Nem ment ki MIDI' }
 setup = { text = 'Összeállítás' }
-patch_cycle = { text = 'Hangszínciklus' }
+patch_list = { text = 'Hangszínlista' }
 field = { text = 'Mező' }
 saved = { text = 'Mentve' }
 song_read_failed = { text = 'Dal olvasása sikertelen' }

@@ -62,7 +62,7 @@ instrument = "pman"
 profile = "default"
 program = 1
 
-[[patch_cycles.fonts]]
+[[patch_lists.fonts]]
 instrument = "pman"
 program = 1
 display_name = "Font demo"

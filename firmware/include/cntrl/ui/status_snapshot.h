@@ -13,7 +13,7 @@ struct PerformanceStatus {
     uint64_t starts = 0;
     StartsStatus starts_status = StartsStatus::unavailable;
     char starts_error[32] = {};
-    unsigned cycles = 0, patches = 0;
+    unsigned patch_lists = 0, patches = 0;
     uint16_t cpu_basis_points = cpu_unavailable;
 };
 
@@ -33,7 +33,7 @@ struct StatusSnapshot {
         for (unsigned i = 0; i < 2; ++i) { put(performance.ram_used[i], 4); put(performance.ram_free[i], 4); }
         put(performance.disk_used, 8); put(performance.disk_free, 8);
         put(performance.starts, 8); put(uptime_ms, 8); put(git_commit, 4);
-        put(performance.cycles, 4); put(performance.patches, 4);
+        put(performance.patch_lists, 4); put(performance.patches, 4);
         put(performance.disk_valid, 1); put(unsigned(performance.starts_status), 1);
         std::memcpy(bytes + offset, performance.starts_error, sizeof(performance.starts_error));
         offset += sizeof(performance.starts_error);
@@ -54,7 +54,7 @@ struct StatusSnapshot {
         for (unsigned i = 0; i < 2; ++i) { performance.ram_used[i] = uint32_t(get(4)); performance.ram_free[i] = uint32_t(get(4)); }
         performance.disk_used = get(8); performance.disk_free = get(8);
         performance.starts = get(8); uptime_ms = get(8); git_commit = uint32_t(get(4));
-        performance.cycles = unsigned(get(4)); performance.patches = unsigned(get(4));
+        performance.patch_lists = unsigned(get(4)); performance.patches = unsigned(get(4));
         performance.disk_valid = get(1); performance.starts_status = StartsStatus(get(1));
         std::memcpy(performance.starts_error, bytes + offset, sizeof(performance.starts_error));
         offset += sizeof(performance.starts_error);

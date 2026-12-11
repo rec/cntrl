@@ -1,4 +1,4 @@
-"""Select named programs for automatically populated patch cycles."""
+"""Select named programs for automatically populated patch lists."""
 
 import struct
 from pathlib import Path
@@ -32,8 +32,8 @@ class Selector(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
-class AddCycle(BaseModel, frozen=True):
-    """Create a patch cycle from a configured instrument program list."""
+class AddPatchList(BaseModel, frozen=True):
+    """Create a patch list from a configured instrument program list."""
 
     setup: Annotated[Path, tyro.conf.Positional]
 
@@ -63,23 +63,25 @@ def recipes(data: bytes, aliases: list[str], count: int) -> dict[int, dict[str, 
         return {}
     result: dict[int, dict[str, str]] = {}
     for record in binary_format.unpack(data, binary_format.Kind.setup).records:
-        if record.tag != binary_format.CYCLE_RECIPE:
+        if record.tag != binary_format.PATCH_LIST_RECIPE:
             continue
-        cycle, instrument, tag = RECIPE.unpack(record.data)
-        if cycle >= count or instrument >= len(aliases) or cycle in result:
-            raise binary_format.DocumentFormatError('invalid automatic cycle recipe')
+        list_index, instrument, tag = RECIPE.unpack(record.data)
+        if list_index >= count or instrument >= len(aliases) or list_index in result:
+            raise binary_format.DocumentFormatError(
+                'invalid automatic patch list recipe'
+            )
         value = {'instrument': aliases[instrument]}
         if name := tag.split(b'\0', 1)[0].decode():
             value['tag'] = name
-        result[cycle] = value
+        result[list_index] = value
     return result
 
 
-def cycle_program_nodes(data: bytes) -> set[int] | None:
+def patch_list_program_nodes(data: bytes) -> set[int] | None:
     if not data.startswith(binary_format.MAGIC):
         return None
     for record in binary_format.unpack(data, binary_format.Kind.setup).records:
-        if record.tag != binary_format.CYCLE_PROGRAMS:
+        if record.tag != binary_format.PATCH_LIST_PROGRAMS:
             continue
         count, tags, _, _ = PROGRAM_LIST_HEADER.unpack_from(record.data)
         cursor = PROGRAM_LIST_HEADER.size + tags * 64
@@ -87,20 +89,20 @@ def cycle_program_nodes(data: bytes) -> set[int] | None:
         for _ in range(count):
             if cursor + PROGRAM_RECORD.size > len(record.data):
                 raise binary_format.DocumentFormatError(
-                    'truncated automatic cycle program list'
+                    'truncated automatic patch list program list'
                 )
             node, _, _, tags, labels = PROGRAM_RECORD.unpack_from(record.data, cursor)
             nodes.add(node)
             cursor += PROGRAM_RECORD.size + tags * 2 + labels
         if cursor != len(record.data):
             raise binary_format.DocumentFormatError(
-                'invalid automatic cycle program list length'
+                'invalid automatic patch list program list length'
             )
         return nodes
     return None
 
 
-def pack_cycle_programs(
+def pack_patch_list_programs(
     nodes: list[tuple[int, models.TablePatch]],
     records: list[bytes],
     banks: list[int],
@@ -113,12 +115,12 @@ def pack_cycle_programs(
         {t for _, e in nodes for t in e.tags}, key=lambda t: (t.casefold(), t)
     )
     if len(nodes) > 65535 or len(tags) > 65535:
-        errors.append('automatic cycle program list exceeds format capacity')
+        errors.append('automatic patch list program list exceeds format capacity')
         return b''
     ids = {t: i for i, t in enumerate(tags)}
     data = bytearray(
         PROGRAM_LIST_HEADER.pack(
-            len(nodes), len(tags), target.max_patches, target.max_patch_cycles
+            len(nodes), len(tags), target.max_patches, target.max_patch_lists
         )
     )
     for tag in tags:
@@ -131,7 +133,7 @@ def pack_cycle_programs(
         labels = b''.join(names[i * 3 : i * 3 + 3])
         tag_ids = sorted({ids[t] for t in entry.tags})
         if node > 65535 or len(labels) > 65535:
-            errors.append('automatic cycle programme exceeds format capacity')
+            errors.append('automatic patch list programme exceeds format capacity')
             break
         data.extend(
             PROGRAM_RECORD.pack(node, records[i], banks[i], len(tag_ids), len(labels))
@@ -141,7 +143,7 @@ def pack_cycle_programs(
     return bytes(data)
 
 
-def run(command: AddCycle) -> None:
+def run(command: AddPatchList) -> None:
     path = command.setup.expanduser().resolve()
     initial = setup_sync_store.read_sync_file(path)
     expression = data_files.DataFile(name=path.stem, paths=[path])
@@ -181,7 +183,7 @@ def run(command: AddCycle) -> None:
     tag = [None, *tags][choose('Programs', ['All programs', *tags])] if tags else None
     selector = Selector(instrument=alias, tag=tag)
     base = f'{alias} {tag}' if tag else alias
-    used = {n.casefold() for n in setup.patch_cycles}
+    used = {n.casefold() for n in setup.patch_lists}
     default = base.encode()[:63].decode(errors='ignore')
     suffix = 2
     while default.casefold() in used:
@@ -190,7 +192,7 @@ def run(command: AddCycle) -> None:
         suffix += 1
     count = len(select(program_list, selector))
     while True:
-        name = setup_create.ask(f'Cycle name ({count} programs)', default)
+        name = setup_create.ask(f'Patch list name ({count} programs)', default)
         if (
             name.casefold() not in used
             and len(name.encode()) < 64
@@ -203,10 +205,12 @@ def run(command: AddCycle) -> None:
     ).lower() not in ('y', 'yes'):
         return
     authored = setup_sync_store.parse_record(path, initial)
-    cycles = authored.setdefault('patch_cycles', tomlkit.table())
-    cycle = tomlkit.inline_table()
-    cycle.update(selector.model_dump(exclude_none=True))
-    cycles[name] = cycle
+    patch_lists = authored.setdefault(
+        'patch_lists', authored.pop('patch_cycles', tomlkit.table())
+    )
+    selection = tomlkit.inline_table()
+    selection.update(selector.model_dump(exclude_none=True))
+    patch_lists[name] = selection
     with setup_sync_store.sync_files():
         if path.read_bytes() != initial:
             raise compiler_errors.CompilationError(

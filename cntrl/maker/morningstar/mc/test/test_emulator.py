@@ -120,7 +120,7 @@ def test_short_command_compiles_a_setup_and_preserves_session_data(
 ) -> None:
     source = tmp_path / 'performance.toml'
     source.write_text(
-        '[patch_cycles]\n'
+        '[patch_lists]\n'
         'volume = [{type="control-change", output="din", channel=1, '
         'controller=7, value=100}]\n'
     )
@@ -157,7 +157,7 @@ def test_short_command_compiles_a_setup_and_preserves_session_data(
     assert second.stat().st_mtime_ns == setup_time
     assert font.stat().st_mtime_ns == font_time
     assert saved.read_bytes() == b'keep me'
-    assert source.read_text().startswith('[patch_cycles]')
+    assert source.read_text().startswith('[patch_lists]')
     assert capsys.readouterr().out == ''
     defaults.write_text('brightness = 123\n')
     _, _, changed, _ = cli.prepare(command, compile_to_file)
@@ -291,7 +291,7 @@ def test_exported_profiles_build_without_the_physical_sdk(
                 ],
             },
         },
-        'patch_cycles': {'main': ['control']},
+        'patch_lists': {'main': ['control']},
     }
     raw = compiler.compile_show(show, {}, [], target)
     setup = tmp_path / 'setup.bin'
@@ -476,10 +476,10 @@ def test_starter_status_labels_remain_editable_with_the_real_time_clock(
             )
             assert heading.screen == 0
         regions = session.correction_regions
-        summary = [r for r in regions if r.message == 'cycles_patches']
-        assert [r.editor_text(r.original) for r in summary] == ['Cycles:', 'Patches:']
+        summary = [r for r in regions if r.message == 'lists_patches']
+        assert [r.editor_text(r.original) for r in summary] == ['Lists:', 'Patches:']
         assert summary[0].right < summary[1].left
-        assert [len(r.glyphs) for r in summary] == [7, 8]
+        assert [len(r.glyphs) for r in summary] == [6, 8]
         assert {
             'tempo_cpu',
             'ram_value',
@@ -495,12 +495,12 @@ def test_starter_status_labels_remain_editable_with_the_real_time_clock(
         original = session.frames.copy()
         session.preview_correction(heading, 'Device status')
         assert session.frames['lcd-1'] != original['lcd-1']
-        cycles = summary[0]
+        list_caption = summary[0]
         session.preview_correction(
-            cycles, cycles.replace_literal(cycles.original, 'Loops:')
+            list_caption, list_caption.replace_literal(list_caption.original, 'Loops:')
         )
         updated = [
-            r for r in session.correction_regions if r.message == 'cycles_patches'
+            r for r in session.correction_regions if r.message == 'lists_patches'
         ]
         assert [len(r.glyphs) for r in updated] == [6, 8]
 
@@ -519,7 +519,7 @@ def test_pedal_utility_pages_keep_their_controls_and_simulate_hardware(
         },
         'layout': {'focus': 'tools'},
         'patches': {'stock': {'operation': 'stock-firmware', 'exit_buttons': 'a+f'}},
-        'patch_cycles': {'main': ['stock']},
+        'patch_lists': {'main': ['stock']},
         'page_settings': {
             'clock_outputs': ['din'],
         },
@@ -630,7 +630,7 @@ def test_computer_keyboard_edits_song_and_setlist_names(tmp_path: Path) -> None:
             'songs': {'type': 'songs-and-setlists'},
         },
         'layout': {'focus': 'tools'},
-        'patch_cycles': {
+        'patch_lists': {
             'Sound': [
                 {'type': 'program-change', 'output': 'din', 'channel': 1, 'program': 1}
             ]

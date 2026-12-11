@@ -107,7 +107,7 @@ def test_inlined_counter_actions_keep_shared_values_and_separate_local_counters(
                 'down': {'patch': 'down', 'document': 'other'},
             },
             'switches': {},
-            'patch_cycles': {'counter': ['up', 'down']},
+            'patch_lists': {'counter': ['up', 'down']},
         }
     )
     data = compiler.compile_show(

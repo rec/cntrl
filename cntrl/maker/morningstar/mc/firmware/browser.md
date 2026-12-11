@@ -70,10 +70,10 @@ measurement on the pedal.
 
 ## Browsing transitions
 
-By default, moving to the next cycle slides the candidate pane rightward; moving to the
-previous cycle slides it leftward. Browsing patches within a cycle scrolls
+By default, moving to the next patch list slides the candidate pane rightward; moving to the
+previous patch list slides it leftward. Browsing patches within a list scrolls
 rightward, as does sending a patch. The setup's `[scrolling]` table independently
-selects `send`, `patches`, and `cycles` directions (`left`, `right`, `up`, `down`).
+selects `send`, `patches`, and `patch_lists` directions (`left`, `right`, `up`, `down`).
 Backward browsing and undo reverse those directions. Vertical sends animate the
 candidate and current panes together while the page display stays still.
 Leftward sends slide each performance pane's new content into place; the default
@@ -145,7 +145,7 @@ Pane indices are physical left-to-right throughout: 0 candidate, 1 current,
 same next/sent/undo order. The hardware adapter forwards pane indices directly,
 as it does for module screens. Recompile setups before uploading to format 21.
 A sends a patch: candidate moves right into current, and current into history.
-D undoes along the reverse path. B browses patches and E browses cycles, with
+D undoes along the reverse path. B browses patches and E browses patch lists, with
 hold-to-repeat and D-held reverse as described below. C taps tempo on the Tap Tempo page; F cycles the rightmost page.
 
 The centre pane retains the current patch after Undo. An instrument's first send
@@ -880,7 +880,7 @@ The implementation uses bounded 32-bit fixed-point arithmetic and no sine calls,
 allocation, delays or additional timers.
 
 The pulse stays at 128 for the configured delay (2 seconds by default) before starting, and restarts its delay
-when navigating to a different patch or cycle. Repainting the same patch does
+when navigating to a different patch or list. Repainting the same patch does
 not restart it. Already-sent patches,
 empty panes and other module pages use the configured brightness. Temporary
 hold feedback takes priority, and splash/screensaver playback retains its own
@@ -891,9 +891,9 @@ unchanged. Idle polls refresh at most one 128-pixel column, and content repainti
 and scroll animations take priority. No extra framebuffer is allocated.
 The pulse never changes the saved brightness setting.
 
-## Patch and cycle navigation animation
+## Patch and list navigation animation
 
-Changing patch cycles or browsing patches within a cycle slides the new card
+Changing patch lists or browsing patches within a list slides the new card
 into the physical left target display:
 from the left when navigating forward, and from the right when navigating
 backward. The center and right displays stay fixed. This uses the setup's
@@ -914,7 +914,7 @@ their shared fitting font size. Other module pages retain their existing layout.
 These settings can be changed in the setup TOML, then recompiled and uploaded:
 
 ```toml
-# Ceiling on weighted RGB brightness for generated cycle foregrounds.
+# Ceiling on weighted RGB brightness for generated patch list foregrounds.
 foreground_brightness_limit = '50%'
 # Existing settings: brightness = 192, transition = '500 ms'.
 # Omitted transition uses the renderer's 75 ms fallback.
@@ -961,7 +961,7 @@ and uploading the setup.
 ## Four-button patch-manager navigation (setup format 23)
 
 Physical buttons A/B/D/E keep their primary actions: A sends the target, B browses
-patches forward, D undoes the latest send, and E browses cycles forward. C taps tempo on the Tap Tempo page; F cycles Tap Tempo, Status, Firmware, MIDI Cable Test and Panic, starting on Status. C on Firmware opens a confirmation page; release C, then press F to switch to stock or C to cancel; A+F returns to cntrl. Old C/F browsing and the C+F module-menu shortcut
+patches forward, D undoes the latest send, and E browses patch lists forward. C taps tempo on the Tap Tempo page; F cycles Tap Tempo, Status, Firmware, MIDI Cable Test and Panic, starting on Status. C on Firmware opens a confirmation page; release C, then press F to switch to stock or C to cancel; A+F returns to cntrl. Old C/F browsing and the C+F module-menu shortcut
 are removed. Other modules keep their existing button assignments.
 
 Status includes a persistent **Starts** count in its final row. It increments

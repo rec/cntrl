@@ -127,7 +127,7 @@ instrument = 'synth'
 program = 1
 # bank = 0 # Only if a bank was defined and mapped above.
 
-[patch_cycles]
+[patch_lists]
 Live = ['clean']
 ```
 

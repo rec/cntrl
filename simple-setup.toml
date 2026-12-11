@@ -39,9 +39,9 @@ program_files = [
 ]
 
 [patch_views.patch]
-fields = ['patch_cycle.name', 'names.vl70m', 'names.patchman']
+fields = ['patch_list.name', 'names.vl70m', 'names.patchman']
 
-[patch_cycles]
+[patch_lists]
 # Programs 1-5 are selected directly on the instruments and are omitted here.
 bass = [6, 7, 8, 9, 10]
 sax = [11, 12, 13, 14, 15]

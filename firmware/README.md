@@ -239,8 +239,8 @@ State changes use `operation`, for example `{ operation = 'brightness', value = 
 To switch firmware, use `{ operation = 'stock-firmware', exit_buttons = 'A+F' }`.
 MIDI messages use `type`. Use `'clean'` for a local reference or
 `{ document = 'live', patch = 'clean' }` for a patch in another setup. Named definitions use `patches`;
-ordered browser entries use `patch_cycles`. Strings select named patches in
-every patch position. Program-name lookup in browser cycles uses an explicit
+ordered browser entries use `patch_lists`. Strings select named patches in
+every patch position. Program-name lookup in Browser patch lists uses an explicit
 `{ name = 'Flute' }` table. Delimiter shorthand and bare-list sequences are rejected. See
 [the Patch schema and format 21 authoring changes](../doc/patches.md) for MIDI,
 state, composition, switches and stable references. Independent authoring errors
@@ -255,7 +255,7 @@ that the receiving instrument acknowledged it.
 ## On the controller
 
 The target maps four physical buttons to send, browse patches, undo and browse
-cycles. Browsing wraps within its collection and retains one cursor per cycle.
+patch lists. Browsing wraps within its collection and retains one cursor per list.
 Browsing only changes NEXT. Send executes the candidate and leaves NEXT
 unchanged. A simple program selection records a known program Undo entry.
 Composites and side effects clear unsafe program history rather than invent an
@@ -275,7 +275,7 @@ unknown. Repeated program/bank selections and failed sends do not flash. Leaving
 the performance page or changing the active setup also ends the brightness boost.
 
 UNDO previews the next restoration target. SENT shows the last selected or
-restored patch. Screens contain only patch cycle and patch, not titles or instrument
+restored patch. Screens contain only patch list and patch, not titles or instrument
 labels. Undo without a restoration leaves SENT unchanged
 while history remains; emptying history blanks UNDO and SENT. A new show and
 startup both clear history and select the first candidate without sending MIDI.
@@ -312,7 +312,7 @@ a quick press/release. Startup-animation dismissal still consumes its gesture.
 
 ## Pages, displays and line styles
 
-The default `patch` page reproduces the patch cycle and patch-name display. Undo,
+The default `patch` page reproduces the patch list and patch-name display. Undo,
 sent and next supply their own patch to that page. The same generic text-line
 renderer also draws management, empty-state and error messages.
 
@@ -324,7 +324,7 @@ pad = 4
 font_name = 'Arimo'
 
 [patch_views.patch]
-fields = ['patch_cycle.name', 'display_name']
+fields = ['patch_list.name', 'display_name']
 
 [displays.undo]
 view = 'patch'
@@ -342,7 +342,7 @@ view = 'patch'
 # font_name = 'ComicRelief'
 ```
 
-Field names share one namespace. Built-in patch attributes are `patch_cycle.name`, `tags`,
+Field names share one namespace. Built-in patch attributes are `patch_list.name`, `tags`,
 `display_name`, `name`, `program`, `bank`, `volume`, `pan` and `instrument` (the
 routing alias). Built-in global settings are `brightness`, `splash_movie` (enabled),
 `is_midi_interface`, `screensaver_timeout`, `navigation.hold_delay`,
@@ -390,14 +390,14 @@ program = 1
 name = 'Sax'
 tags = ['sax']
 
-[[patch_cycles.'Song 1']]
+[[patch_lists.'Song 1']]
 type = 'program-change'
 instrument = 'synth'
 program = 1
 tags = ['whole-system']
 
 [patch_views.patch]
-fields = ['patch_cycle.name', 'tags', 'display_name']
+fields = ['patch_list.name', 'tags', 'display_name']
 ```
 
 The default font is `Arimo`, default padding is 4, and default colors are
@@ -476,7 +476,7 @@ transition path. Disabling animations suppresses scrolling and movie playback
 regardless of the buffer count; `target_pulse` remains independent.
 
 Format 30 adds independent horizontal and vertical scroll durations and the
-send, patch-browsing, and cycle-browsing directions.
+send, patch-browsing, and list-browsing directions.
 Format 31 introduced separate apps and pages with configurable display allocation.
 Format 36 unifies them into one ordered collection of named pages.
 Recompile older setups for format 36. See [Pages](../doc/pages.md)
@@ -516,7 +516,7 @@ horizontal_duration = '75 ms'
 vertical_duration = '200 ms'
 send = 'right'
 patches = 'right'
-cycles = 'right'
+patch_lists = 'right'
 ```
 
 These are the defaults. Each direction can be `left`, `right`, `up`, or `down`;
@@ -549,12 +549,12 @@ Records have fixed widths; no C++ memory layouts or host pointers are serialized
 
 | Record | Layout |
 | --- | --- |
-| Header, 28 bytes | `CSW1`, u16 version (34), u16 navigation hold-delay milliseconds, u32 total bytes, u16 instrument/patch cycle/patch counts, u8 brightness (0..255), u8 flags (bit 0 splash, bit 1 USB MIDI interface, bit 2 animation color cycling, bits 3 and 4 enable USB device and host MIDI, bit 5 clock settings, bit 6 gestures, bit 7 expression assignments), u32 body CRC32, u32 screensaver timeout in milliseconds |
+| Header, 28 bytes | `CSW1`, u16 version (34), u16 navigation hold-delay milliseconds, u32 total bytes, u16 instrument/patch list/patch counts, u8 brightness (0..255), u8 flags (bit 0 splash, bit 1 USB MIDI interface, bit 2 animation color cycling, bits 3 and 4 enable USB device and host MIDI, bit 5 clock settings, bit 6 gestures, bit 7 expression assignments), u32 body CRC32, u32 screensaver timeout in milliseconds |
 | Screen, 16 bytes, three records | u8 font ID, size, pad, zero; u16 foreground RGB565, background RGB565, line height, top-bearing adjustment; four zero bytes |
 | Instrument, 68 bytes | alias[32], output[32], u8 channel 0..15, three zero bytes |
-| Navigation patch cycle, 68 bytes | name[64], u16 first patch, u16 count |
-| Patch, 82 bytes | u16 instrument, u16 navigation patch cycle, u8 PC, MSB, LSB, volume, pan, three zero bytes, effective display label[64], three u16 resolved page indices (next/sent/undo) |
-| Metadata header, 80 bytes | `CMTA`, u16 bank mapping count, u16 horizontal scroll milliseconds, u16 target-pulse period milliseconds, u8 pulse minimum and maximum (0..128), u16 navigation repeat-interval milliseconds, u16 target-pulse delay milliseconds, then 23 u16 page settings, four u8 configurable jack roles, u16 vertical scroll milliseconds, and three u8 directions for send/patch/cycle (right=0, left=1, up=2, down=3), u8 flags including fast debounce in bit 0, u32 page RAM2 declaration, u32 sorted-name-table signature |
+| Navigation patch list, 68 bytes | name[64], u16 first patch, u16 count |
+| Patch, 82 bytes | u16 instrument, u16 navigation patch list, u8 PC, MSB, LSB, volume, pan, three zero bytes, effective display label[64], three u16 resolved page indices (next/sent/undo) |
+| Metadata header, 80 bytes | `CMTA`, u16 bank mapping count, u16 horizontal scroll milliseconds, u16 target-pulse period milliseconds, u8 pulse minimum and maximum (0..128), u16 navigation repeat-interval milliseconds, u16 target-pulse delay milliseconds, then 23 u16 page settings, four u8 configurable jack roles, u16 vertical scroll milliseconds, and three u8 directions for send/patch/list (right=0, left=1, up=2, down=3), u8 flags including fast debounce in bit 0, u32 page RAM2 declaration, u32 sorted-name-table signature |
 | Identity, 64 bytes per instrument | instrument identifier[32], instrument profile identifier[32] |
 | Bank mapping, 8 bytes | u16 instrument index, u32 logical bank, u8 MSB, LSB (255 for omission) |
 | Logical bank, 4 bytes per patch | u32 logical bank, `0xffffffff` for no bank |
@@ -567,8 +567,8 @@ Records have fixed widths; no C++ memory layouts or host pointers are serialized
 | Literal text | u16 byte count including the final NUL, followed by ASCII text; at most 64 bytes |
 | Display source metadata | UTF-8 TOML preserving pages, displays, partial styles, shared tag definitions, explicit program/patch tags, global parameter values, show style, padding and icon references within partial styles |
 
-The existing firmware tag counters and target `max_patch_cycles` limit refer
-to navigation patch cycles. Classification tags are resolved by the host and
+The existing firmware tag counters and target `max_patch_lists` limit refer
+to navigation patch lists. Classification tags are resolved by the host and
 stored in authored display metadata; they do not change navigation records.
 
 Records occur in the order header, screens (next/sent/undo), instruments,

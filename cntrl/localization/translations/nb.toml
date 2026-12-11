@@ -55,7 +55,7 @@ expression = { text = 'Ekspresjon' }
 aux_switch = { text = 'Ekstra fotbryter' }
 jack_mode_prompt = { text = '{jack:s}: Kontakt {mode:s}: Modus' }
 apply_prompt = { text = '{button:s}: Bruk' }
-cycles_patches = { text = 'Sykluser:{cycles:u} Lyder:{patches:u}' }
+lists_patches = { text = 'Lister:{lists:u} Lyder:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Disk:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Disk:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'juster' }
 setup_menu = { text = 'Oppsettsmeny' }
 no_midi_sent = { text = 'Ingen MIDI sendt' }
 setup = { text = 'Oppsett' }
-patch_cycle = { text = 'Lydsyklus' }
+patch_list = { text = 'Lydliste' }
 field = { text = 'Felt' }
 saved = { text = 'Lagret' }
 song_read_failed = { text = 'Kunne ikke lese låt' }

@@ -316,11 +316,11 @@ void test_configured_scrolling(const cntrl::Document &source) {
         cntrl::put32(bytes.data() + 20, cntrl::checksum(bytes.data() + 28, unsigned(bytes.size()) - 28));
         cntrl::Document doc; assert(doc.load(bytes.data(), unsigned(bytes.size()), hw));
         TestController app(hw); app.activate(doc);
-        app.action(4); app.action(3); // Cycles, forward and backward.
+        app.action(4); app.action(3); // Patch lists, forward and backward.
         app.action(1); app.action(0); // Patches, forward and backward.
         app.action(2); app.action(1); app.action(2); app.action(5); // Send twice, undo once.
-        const bool send_reverse = direction & 1, patch_reverse = (direction + 1) & 1, cycle_reverse = (direction + 2) & 1;
-        assert((hw.target_transitions == std::vector<bool>{cycle_reverse, !cycle_reverse, patch_reverse, !patch_reverse, patch_reverse}));
+        const bool send_reverse = direction & 1, patch_reverse = (direction + 1) & 1, list_reverse = (direction + 2) & 1;
+        assert((hw.target_transitions == std::vector<bool>{list_reverse, !list_reverse, patch_reverse, !patch_reverse, patch_reverse}));
         assert((hw.transitions == std::vector<bool>{send_reverse, send_reverse, !send_reverse}));
         unsigned call = 0;
         for (unsigned action : {2u, 2u, 1u, 1u, 0u, 1u, 0u, 0u}) {
@@ -343,9 +343,9 @@ void test_greyed_names(const cntrl::Document &doc) {
     assert(hw.panes[0].heading_band);
     assert(hw.panes[0].three_bands && hw.panes[1].three_bands == false);
     assert(hw.panes[0].pending_patch == int(app.selected_patch()));
-    app.action(4); app.action(3); // Browse forward and backward between cycles.
+    app.action(4); app.action(3); // Browse forward and backward between patch lists.
     assert((hw.target_transitions == std::vector<bool>{false, true}));
-    app.action(1); app.action(0); // Browse forward and backward within the cycle.
+    app.action(1); app.action(0); // Browse forward and backward within the patch list.
     assert((hw.target_transitions == std::vector<bool>{false, true, false, true}));
     assert((hw.target_vertical == std::vector<bool>{false, false, false, false}));
     assert(hw.panes[1].pending_patch == -1 && hw.panes[2].pending_patch == -1);

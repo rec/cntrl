@@ -55,7 +55,7 @@ expression = { text = 'Expression' }
 aux_switch = { text = 'Ekstra fodkontakt' }
 jack_mode_prompt = { text = '{jack:s}: Stik {mode:s}: Tilstand' }
 apply_prompt = { text = '{button:s}: Anvend' }
-cycles_patches = { text = 'Cyklusser:{cycles:u} Lyde:{patches:u}' }
+lists_patches = { text = 'Lister:{lists:u} Lyde:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Disk:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Disk:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'juster' }
 setup_menu = { text = 'Opsætningsmenu' }
 no_midi_sent = { text = 'Ingen MIDI sendt' }
 setup = { text = 'Opsætning' }
-patch_cycle = { text = 'Lydcyklus' }
+patch_list = { text = 'Lydliste' }
 field = { text = 'Felt' }
 saved = { text = 'Gemt' }
 song_read_failed = { text = 'Kunne ikke læse sang' }

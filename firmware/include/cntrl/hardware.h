@@ -14,7 +14,7 @@
 namespace cntrl {
 enum class LanguagePreparation { pending, ready, failed };
 constexpr unsigned max_instruments = UINT16_MAX;
-constexpr unsigned max_patch_cycles = UINT16_MAX;
+constexpr unsigned max_patch_lists = UINT16_MAX;
 constexpr unsigned max_lines = 16;
 
 struct ScreenGraphics {

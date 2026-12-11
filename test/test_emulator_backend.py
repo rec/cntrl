@@ -101,7 +101,7 @@ def control_setup(value: int) -> dict[str, object]:
                 'value': value,
             }
         },
-        'patch_cycles': {'main': ['control']},
+        'patch_lists': {'main': ['control']},
         'pages': {'performance': {'type': 'browser'}},
     }
 
@@ -975,7 +975,7 @@ def test_bundle_references_execute_the_other_setup(
     files = backend_files
     local = control_setup(100)
     local['patches'] = {}
-    local['patch_cycles'] = {'main': [{'document': 'other', 'patch': 'control'}]}
+    local['patch_lists'] = {'main': [{'document': 'other', 'patch': 'control'}]}
     bundle = tmp_path / 'references.bin'
     write_bundle({'emulator': local, 'other': control_setup(101)}, files.target, bundle)
     with backend.Session(

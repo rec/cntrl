@@ -12,9 +12,9 @@ from cntrl.emulator.corrections import (
 
 
 def test_status_labels_edit_independently_and_export_with_placeholders() -> None:
-    original = 'Cycles:{cycles:u}  Patches:{patches:u}'
-    cycles = TranslationRegion(
-        message='cycles_patches',
+    original = 'Lists:{lists:u}  Patches:{patches:u}'
+    lists = TranslationRegion(
+        message='lists_patches',
         field='text',
         original=original,
         index=0,
@@ -25,16 +25,16 @@ def test_status_labels_edit_independently_and_export_with_placeholders() -> None
         bottom=1,
         literal=0,
     )
-    patches = cycles.model_copy(update={'literal': 1})
-    assert cycles.editor_text(original) == 'Cycles:'
+    patches = lists.model_copy(update={'literal': 1})
+    assert lists.editor_text(original) == 'Lists:'
     assert patches.editor_text(original) == 'Patches:'
-    replacement = cycles.replace_literal(original, 'Loops:')
+    replacement = lists.replace_literal(original, 'Loops:')
     replacement = patches.replace_literal(replacement, 'Sounds:')
-    assert replacement == 'Loops:{cycles:u}  Sounds:{patches:u}'
-    assert cycles.valid_replacement(replacement)
-    assert not cycles.valid_replacement(replacement.replace('{patches:u}', '0'))
+    assert replacement == 'Loops:{lists:u}  Sounds:{patches:u}'
+    assert lists.valid_replacement(replacement)
+    assert not lists.valid_replacement(replacement.replace('{patches:u}', '0'))
     batch = CorrectionBatch('en', 'English')
-    batch.accept(cycles, replacement)
+    batch.accept(lists, replacement)
     assert tomlkit.loads(batch.report())['corrections'][0]['replacement'] == replacement
 
 

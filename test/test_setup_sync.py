@@ -86,15 +86,15 @@ def test_three_way_choices(
 
 def test_anonymous_reorder_requires_review_but_named_patches_merge() -> None:
     base = {
-        'patch_cycles': {'one': [1, 2]},
+        'patch_lists': {'one': [1, 2]},
         'patches': {'A': {'volume': 80}, 'B': {'volume': 40}},
     }
     host = {
-        'patch_cycles': {'one': [2, 1]},
+        'patch_lists': {'one': [2, 1]},
         'patches': {'A': {'volume': 90}, 'B': {'volume': 40}},
     }
     pedal = {
-        'patch_cycles': {'one': [1, 3]},
+        'patch_lists': {'one': [1, 3]},
         'patches': {'A': {'volume': 80}, 'B': {'volume': 50}},
     }
     changes = setup_sync.merge_changes(
@@ -102,7 +102,7 @@ def test_anonymous_reorder_requires_review_but_named_patches_merge() -> None:
         *[setup_sync_store.Value(present=True, value=v) for v in (base, host, pedal)],
     )
     assert [(c.path, c.choice) for c in changes] == [
-        (['patch_cycles', 'one'], 'unresolved'),
+        (['patch_lists', 'one'], 'unresolved'),
         (['patches', 'B', 'volume'], 'pedal'),
     ]
 
@@ -111,8 +111,8 @@ def test_provenance_retains_nested_composed_list_indices_and_last_scalar(
     tmp_path: Path,
 ) -> None:
     first, second = tmp_path / 'first.toml', tmp_path / 'second.toml'
-    first.write_text('brightness=10\n[patch_cycles]\na=[[1,2]]\n')
-    second.write_text('brightness=20\n[patch_cycles]\na=[[3,4],[5,6]]\n')
+    first.write_text('brightness=10\n[patch_lists]\na=[[1,2]]\n')
+    second.write_text('brightness=20\n[patch_lists]\na=[[3,4],[5,6]]\n')
     trace = data_files.Trace()
     errors: list[str] = []
     result = data_files.load(
@@ -122,10 +122,10 @@ def test_provenance_retains_nested_composed_list_indices_and_last_scalar(
         trace=trace,
     )
     assert not errors
-    assert result['patch_cycles'] == {'a': [[1, 2], [3, 4], [5, 6]]}
-    location = trace.locations['Show'][('patch_cycles', 'a', 2, 1)]
+    assert result['patch_lists'] == {'a': [[1, 2], [3, 4], [5, 6]]}
+    location = trace.locations['Show'][('patch_lists', 'a', 2, 1)]
     assert location.file == second
-    assert location.path == ['patch_cycles', 'a', 1, 1]
+    assert location.path == ['patch_lists', 'a', 1, 1]
     assert trace.locations['Show'][('brightness',)].file == second
     assert trace.files[first] == first.read_bytes()
     staged = data_files.load(
@@ -308,15 +308,15 @@ def test_inherited_page_cycle_edit_writes_a_complete_local_list(
     tmp_path: Path, pedal: list[int]
 ) -> None:
     global_file, local = tmp_path / 'global.toml', tmp_path / 'show.toml'
-    global_file.write_text('[patch_cycles]\nmain=[1,2]\n')
+    global_file.write_text('[patch_lists]\nmain=[1,2]\n')
     local.write_text('# local changes only\n')
     locations = {
-        ('patch_cycles',): data_files.Location(file=global_file, path=['patch_cycles']),
-        ('patch_cycles', 'main'): data_files.Location(
-            file=global_file, path=['patch_cycles', 'main']
+        ('patch_lists',): data_files.Location(file=global_file, path=['patch_lists']),
+        ('patch_lists', 'main'): data_files.Location(
+            file=global_file, path=['patch_lists', 'main']
         ),
-        ('patch_cycles', 'main', 1): data_files.Location(
-            file=global_file, path=['patch_cycles', 'main', 1]
+        ('patch_lists', 'main', 1): data_files.Location(
+            file=global_file, path=['patch_lists', 'main', 1]
         ),
     }
     trace = data_files.Trace(
@@ -326,20 +326,20 @@ def test_inherited_page_cycle_edit_writes_a_complete_local_list(
         roots={'Show': local},
         consumers={global_file: ['Show', 'Other'], local: ['Show']},
     )
-    host = {'patch_cycles': {'main': [1, 2]}}
-    after = {'patch_cycles': {'main': pedal}}
+    host = {'patch_lists': {'main': [1, 2]}}
+    after = {'patch_lists': {'main': pedal}}
     changes = setup_sync.merge_changes(
         'Show',
         *[setup_sync_store.Value(present=True, value=v) for v in (host, host, after)],
     )
     change = setup_sync_sources.destination(changes[0], trace, host, after)
-    assert change.path == ['patch_cycles', 'main']
+    assert change.path == ['patch_lists', 'main']
     assert change.choice == 'pedal' and change.affects == ['Show']
     document = tomlkit.parse(local.read_text())
     setup_sync_sources.apply_change(document, change)
-    assert document.unwrap() == {'patch_cycles': {'main': pedal}}
+    assert document.unwrap() == {'patch_lists': {'main': pedal}}
     assert tomlkit.dumps(document).startswith('# local changes only')
-    assert global_file.read_text() == '[patch_cycles]\nmain=[1,2]\n'
+    assert global_file.read_text() == '[patch_lists]\nmain=[1,2]\n'
 
 
 @pytest.mark.parametrize('local_override', [False, True])

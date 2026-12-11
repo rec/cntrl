@@ -21,7 +21,7 @@ def test_keyboard_actions_round_trip_and_require_capability() -> None:
     )
     setup = {
         'page_settings': {'clock_outputs': ['din']},
-        'patch_cycles': {},
+        'patch_lists': {},
         'switches': {
             'A': {
                 'button': 'A',

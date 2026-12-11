@@ -55,7 +55,7 @@ expression = { text = 'Expression' }
 aux_switch = { text = 'Extra fotknapp' }
 jack_mode_prompt = { text = '{jack:s}: Uttag {mode:s}: Läge' }
 apply_prompt = { text = '{button:s}: Tillämpa' }
-cycles_patches = { text = 'Cykler:{cycles:u} Ljud:{patches:u}' }
+lists_patches = { text = 'Listor:{lists:u} Ljud:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Disk:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Disk:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'justera' }
 setup_menu = { text = 'Konfigurationsmeny' }
 no_midi_sent = { text = 'Ingen MIDI skickad' }
 setup = { text = 'Konfiguration' }
-patch_cycle = { text = 'Ljudcykel' }
+patch_list = { text = 'Ljudlista' }
 field = { text = 'Fält' }
 saved = { text = 'Sparad' }
 song_read_failed = { text = 'Kunde inte läsa låten' }

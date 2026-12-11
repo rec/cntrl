@@ -36,7 +36,7 @@ patches = ['verse', 'chorus', 'verse_louder', 'chorus', 'verse']
 ```
 
 This example is a song library. The same patch definitions work in a setup,
-with `patch_cycles` selecting the patches instead of `songs`.
+with `patch_lists` selecting the patches instead of `songs`.
 
 Selecting `verse` sends its entry MIDI and installs its controls and display
 when the entry operations complete.
@@ -60,9 +60,9 @@ the active view. Incoming MIDI continues to use the active Scene's bindings.
 The [worked song library](../examples/browser/scenes.toml) gives Verse
 and Chorus different sounds and different actions for the same button.
 
-The same Scene can appear in `patch_cycles`. Activating it from Browser
+The same Scene can appear in `patch_lists`. Activating it from Browser
 opens the Scene across all displays. The browser reserves Back, which returns
-to the same cycle and selection. In songs and setlists, navigation controls
+to the same patch list and selection. In songs and setlists, navigation controls
 take priority and the parent supplies the song and setlist display areas.
 
 On a three-display controller the middle bands show the scene, song and

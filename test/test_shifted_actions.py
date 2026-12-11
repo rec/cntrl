@@ -130,7 +130,7 @@ def test_invalid_shifted_actions_are_rejected(
 def test_shift_requires_switch_support_and_a_switch_context(
     target: models.Target,
 ) -> None:
-    source = {'patch_cycles': {'test': [{'operation': 'shift'}]}}
+    source = {'patch_lists': {'test': [{'operation': 'shift'}]}}
     with pytest.raises(compiler_errors.CompilationError, match='switch assignment'):
         compiler.compile_show(source, {}, [], target)
     with pytest.raises(compiler_errors.CompilationError, match='target switch support'):

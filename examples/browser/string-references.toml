@@ -7,7 +7,7 @@ prepare-lead = {output = 'din', channel = 1, controller = 20, value = 127}
 finish-lead = {output = 'din', channel = 1, controller = 20, value = 0}
 intro = {patches = [{operation = 'brightness', value = 192}, 'clean-alias']}
 
-[patch_cycles]
+[patch_lists]
 Live = ['clean', 'lead', 'intro']
 
 [switches.intro]

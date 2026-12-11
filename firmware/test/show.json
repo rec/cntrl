@@ -14,7 +14,7 @@
       "output": "trs"
     }
   },
-  "patch_cycles": {
+  "patch_lists": {
     "wind": [
       {
         "instrument": "a",

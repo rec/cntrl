@@ -3,7 +3,7 @@ screensaver_timeout = 0
 
 [instruments]
 
-[patch_cycles]
+[patch_lists]
 Functions = [
     {operation = 'stock-firmware', exit_buttons = 'A+F', display_name = 'Stock A+F'},
     {operation = 'stock-firmware', exit_buttons = 'B+E', display_name = 'Stock B+E'},

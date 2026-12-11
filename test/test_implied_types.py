@@ -52,7 +52,7 @@ def test_implied_type_compiles_and_round_trips_like_explicit_type(
     def setup(patch: dict[str, object]) -> dict[str, object]:
         return {
             'patches': {'named': patch},
-            'patch_cycles': {'Live': [patch]},
+            'patch_lists': {'Live': [patch]},
             'switches': {'play': {'button': 'A', 'on': {'patches': [patch]}}},
         }
 
@@ -139,7 +139,7 @@ def test_sole_instrument_is_inferred_everywhere_programs_are_used() -> None:
         return {
             'instruments': instruments,
             'patches': {'A': patch, 'quiet': {'parent': 'A', 'volume': 60}},
-            'patch_cycles': {'Live': [patch, {'patch': 'quiet'}]},
+            'patch_lists': {'Live': [patch, {'patch': 'quiet'}]},
             'switches': {'play': {'button': 'A', 'on': {'patches': [patch]}}},
         }
 

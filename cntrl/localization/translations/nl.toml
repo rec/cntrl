@@ -55,7 +55,7 @@ expression = { text = 'Expressie' }
 aux_switch = { text = 'Hulpschakelaar' }
 jack_mode_prompt = { text = '{jack:s}: Aansluiting {mode:s}: Modus' }
 apply_prompt = { text = '{button:s}: Toepassen' }
-cycles_patches = { text = 'Cycli:{cycles:u} Patches:{patches:u}' }
+lists_patches = { text = 'Lijsten:{lists:u} Patches:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Schijf:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Schijf:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'aanpassen' }
 setup_menu = { text = 'Configuratiemenu' }
 no_midi_sent = { text = 'Geen MIDI verzonden' }
 setup = { text = 'Configuratie' }
-patch_cycle = { text = 'Patchcyclus' }
+patch_list = { text = 'Patchlijst' }
 field = { text = 'Veld' }
 saved = { text = 'Opgeslagen' }
 song_read_failed = { text = 'Nummer lezen mislukt' }

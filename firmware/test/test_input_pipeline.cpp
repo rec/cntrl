@@ -189,12 +189,12 @@ static void navigation_snapshots_are_counted_and_failure_preserves_state(const s
     cntrl::Controller controller(hardware, hardware, hardware); hardware.controller = &controller;
     assert(controller.activate(document, false));
     const auto saved = controller.navigation();
-    assert(saved.valid && saved.cycles == document.patch_cycles() && saved.instruments == document.instruments());
+    assert(saved.valid && saved.patch_lists == document.patch_lists() && saved.instruments == document.instruments());
     cntrl::MemoryBuffer encoded;
     assert(encoded.resize(saved.encoded_size()) && saved.encode(encoded.data, encoded.size));
     cntrl::Controller::NavigationState restored;
     assert(restored.decode(encoded.data, encoded.size));
-    assert(restored.cycles == saved.cycles && restored.instruments == saved.instruments && restored.depth == saved.depth);
+    assert(restored.patch_lists == saved.patch_lists && restored.instruments == saved.instruments && restored.depth == saved.depth);
     const unsigned budget = cntrl::memory_budget, used = cntrl::memory_used;
     cntrl::memory_budget = used;
     const auto shared = saved;

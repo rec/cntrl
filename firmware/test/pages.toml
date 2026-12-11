@@ -40,5 +40,5 @@ output = 'din'
 channel = 1
 program = 2
 
-[patch_cycles]
+[patch_lists]
 main = ['lead', 'rhythm']

@@ -6,7 +6,7 @@
 #include "memon_settings.h"
 #include "numeric.h"
 #include "binary_format.h"
-#include "cycle_programs.h"
+#include "patch_list_programs.h"
 #include "global_settings.h"
 #include "banked_pages.h"
 #include <cstring>
@@ -101,7 +101,7 @@ public:
             || checksum(bytes + 28, length - 28) != u32(bytes + 20)) return false;
         unsigned ni = u16(bytes + 12), nc = u16(bytes + 14), np = u16(bytes + 16);
         unsigned meta = 76 + ni * 68 + nc * 68 + np * 82;
-        if (ni > max_instruments || nc > max_patch_cycles || bool(nc) != bool(np)
+        if (ni > max_instruments || nc > max_patch_lists || bool(nc) != bool(np)
             || meta + metadata_header_size + ni * 64 + np * 4 > length
             || std::memcmp(bytes + meta, "CMTA", 4)) return false;
         uint8_t effective_ports[4];
@@ -596,11 +596,11 @@ public:
             next += count;
         }
         if (next != np) return false;
-        auto cycle_programs = CyclePrograms::from_setup(serialized, serialized_length, persistent.offset + length);
-        if (!cycle_programs.valid(ni, u16(bytes + graph + 8), pages)) return false;
+        auto patch_list_programs = PatchListPrograms::from_setup(serialized, serialized_length, persistent.offset + length);
+        if (!patch_list_programs.valid(ni, u16(bytes + graph + 8), pages)) return false;
         data_ = serialized; length_ = serialized_length; core_ = persistent.offset;
         core_length_ = length; opaque_ = persistent.opaque;
-        instruments_ = ni; patch_cycles_ = nc; patches_ = np;
+        instruments_ = ni; patch_lists_ = nc; patches_ = np;
         styles_ = styles + core_; pages_ = page_start + core_; texts_ = texts + core_;
         artwork_ = artwork ? artwork + core_ : 0;
         contact_style_ = contact_style;
@@ -680,10 +680,10 @@ public:
     }
     unsigned graph_metadata() const { return graph_; }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(document_cycle_programs)
+    CNTRL_FLASH_ROUTINE(document_patch_list_programs)
 #endif
-    CyclePrograms cycle_programs() const {
-        return CyclePrograms::from_setup(data_, length_, core_ + core_length_);
+    PatchListPrograms patch_list_programs() const {
+        return PatchListPrograms::from_setup(data_, length_, core_ + core_length_);
     }
     const uint8_t *pickup_record() const { return pickup_ ? data_ + pickup_ : nullptr; }
     const uint8_t *node(unsigned i) const { return data_ + graph_ + u32(data_ + graph_ + 16 + i * 4); }
@@ -716,7 +716,7 @@ public:
         return {source, artwork_generation(), artwork_ + u32(entry + 4), u16(entry), u16(entry + 2)};
     }
     bool has_opaque_metadata() const { return opaque_; }
-    unsigned patch_cycles() const { return patch_cycles_; }
+    unsigned patch_lists() const { return patch_lists_; }
     unsigned instruments() const { return instruments_; }
     unsigned patches() const { return patches_; }
     unsigned navigation_hold_ms() const { return setting(17, u16(data_ + core_ + 6)); }
@@ -962,9 +962,9 @@ public:
         }
     }
     const uint8_t *instrument(unsigned i) const { return data_ + core_ + 76 + i * 68; }
-    const uint8_t *patch_cycle(unsigned i) const { return data_ + core_ + 76 + instruments_ * 68 + i * 68; }
-    const uint8_t *patch(unsigned i) const { return data_ + core_ + 76 + instruments_ * 68 + patch_cycles_ * 68 + i * 82; }
-    unsigned metadata() const { return core_ + 76 + instruments_ * 68 + patch_cycles_ * 68 + patches_ * 82; }
+    const uint8_t *patch_list(unsigned i) const { return data_ + core_ + 76 + instruments_ * 68 + i * 68; }
+    const uint8_t *patch(unsigned i) const { return data_ + core_ + 76 + instruments_ * 68 + patch_lists_ * 68 + i * 82; }
+    unsigned metadata() const { return core_ + 76 + instruments_ * 68 + patch_lists_ * 68 + patches_ * 82; }
     unsigned mappings() const { return u16(data_ + metadata() + 4); }
     const uint8_t *mapping(unsigned i) const { return data_ + metadata() + metadata_header_size + instruments_ * 64 + i * 8; }
     const uint8_t *bank(unsigned i) const { return mapping(mappings()) + i * 4; }
@@ -1318,7 +1318,7 @@ private:
         }
         if (u16(p) == 65535 && code >= 2 && code <= 6) return;
         switch (code) {
-        case 0: case 25: source = patch_cycle(u16(p + 2)); break;
+        case 0: case 25: source = patch_list(u16(p + 2)); break;
         case 1: source = p + 12; break;
         case 6: if (u16(p) == 65535) return; source = instrument(u16(p)); break;
         case 2: std::snprintf(text, size, "%u", unsigned(p[4]) + 1); return;
@@ -1341,7 +1341,7 @@ private:
         std::snprintf(text, size, "%s", reinterpret_cast<const char *>(source));
     }
     const uint8_t *data_ = nullptr;
-    unsigned length_ = 0, instruments_ = 0, patch_cycles_ = 0, patches_ = 0;
+    unsigned length_ = 0, instruments_ = 0, patch_lists_ = 0, patches_ = 0;
     unsigned core_ = 0, core_length_ = 0;
     bool opaque_ = false;
     uint16_t contact_style_ = 0;

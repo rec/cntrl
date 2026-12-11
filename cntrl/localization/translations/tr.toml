@@ -55,7 +55,7 @@ expression = { text = 'Ekspresyon' }
 aux_switch = { text = 'Yardımcı düğme' }
 jack_mode_prompt = { text = '{jack:s}: Jak {mode:s}: Kip' }
 apply_prompt = { text = '{button:s}: Uygula' }
-cycles_patches = { text = 'Çevrim:{cycles:u} Ses:{patches:u}' }
+lists_patches = { text = 'Listeler:{lists:u} Ses:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Disk:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Disk:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'ayarla' }
 setup_menu = { text = 'Kurulum menüsü' }
 no_midi_sent = { text = 'MIDI gönderilmedi' }
 setup = { text = 'Kurulum' }
-patch_cycle = { text = 'Ses çevrimi' }
+patch_list = { text = 'Ses listesi' }
 field = { text = 'Alan' }
 saved = { text = 'Kaydedildi' }
 song_read_failed = { text = 'Şarkı okunamadı' }

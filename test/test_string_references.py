@@ -27,7 +27,7 @@ def test_strings_in_every_patch_position_compile_and_round_trip(
     assert compiler.compile_show(exported, {}, [], target) == data
     assert exported['patches']['clean-alias']['patch'] == 'clean'
     assert exported['patches']['intro']['patches'][1]['patch'] == 'clean-alias'
-    assert [p['patch'] for p in exported['patch_cycles']['Live']] == [
+    assert [p['patch'] for p in exported['patch_lists']['Live']] == [
         'clean',
         'lead',
         'intro',
@@ -60,12 +60,12 @@ def test_browser_strings_select_patch_keys_and_program_names_are_explicit(
     show = {
         'instruments': {'synth': {'output': 'din', 'channel': 1, 'programs': ['lead']}},
         'patches': {'lead': {'controller': 7, 'value': 127}},
-        'patch_cycles': {'Live': ['lead', {'name': 'lead'}]},
+        'patch_lists': {'Live': ['lead', {'name': 'lead'}]},
     }
     exported = tomlkit.parse(
         resolved.export(compiler.compile_show(show, {}, [], target))
     ).unwrap()
-    reference, program = exported['patch_cycles']['Live']
+    reference, program = exported['patch_lists']['Live']
     assert reference['patch'] == 'lead'
     assert program['program'] == 1 and program['instrument'] == 'synth'
     show['patches'] = {}
@@ -77,7 +77,7 @@ def test_string_aliases_in_companion_setups_match_table_references(
     target: models.Target,
 ) -> None:
     show = {
-        'patch_cycles': {'Live': [{'document': 'other', 'patch': 'alias'}]},
+        'patch_lists': {'Live': [{'document': 'other', 'patch': 'alias'}]},
     }
     document = {
         'patches': {

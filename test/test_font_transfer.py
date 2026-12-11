@@ -97,7 +97,7 @@ def test_autoformatting_prepares_the_selected_outline_families() -> None:
     source = compiler_inputs.read_document(ROOT / 'firmware/test/show.json')
     assert isinstance(source, dict)
     source['fill_in_styles'] = True
-    cycles = {
+    patch_lists = {
         f'CYCLE {i}': [
             {
                 'type': 'program-change',
@@ -108,7 +108,7 @@ def test_autoformatting_prepares_the_selected_outline_families() -> None:
         ]
         for i in range(len(target.fonts))
     }
-    source['patch_cycles'] = cycles
+    source['patch_lists'] = patch_lists
     font_data: dict[int, bytes] = {}
     data = compiler.compile_show(
         source,
@@ -119,7 +119,10 @@ def test_autoformatting_prepares_the_selected_outline_families() -> None:
     )
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     styles = formatting.styles(
-        models.Setup(), ((n, None) for n in cycles), target, 'cycle'
+        models.Setup(),
+        ((n, None) for n in patch_lists),
+        target,
+        formatting.PATCH_LIST_SEED_SALT,
     )
     selected = {s.font_name for s in styles.values()}
     assert exported['fonts']
@@ -288,7 +291,7 @@ def test_unicode_labels_compile_transfer_and_export(
 ) -> None:
     source = compiler_inputs.read_document(ROOT / 'firmware/test/display.toml')
     assert isinstance(source, dict)
-    source['patch_cycles'] = {
+    source['patch_lists'] = {
         'Été': [
             {
                 'type': 'program-change',
@@ -306,7 +309,7 @@ def test_unicode_labels_compile_transfer_and_export(
         compiler_inputs.read_document(ROOT / 'firmware/test/target.json')
     )
     if function:
-        source['patch_cycles']['Été'].append(
+        source['patch_lists']['Été'].append(
             {
                 'exit_buttons': 'A+F',
                 'display_name': 'Été original',
@@ -353,7 +356,7 @@ def test_bundled_outline_fonts_use_sparse_unicode_assets() -> None:
         show,
         [
             display.DisplayPatch(
-                values={'patch_cycle.name': 'Été', 'display_name': 'Café'}
+                values={'patch_list.name': 'Été', 'display_name': 'Café'}
             )
         ],
         target,
@@ -387,8 +390,8 @@ def test_scaled_styles_fit_and_survive_export(family: str, tmp_path: Path) -> No
     source['style'] = {'font_name': family, 'horizontal_scale': 1.25}
     source['patch_views'] = {
         'patch': {
-            'fields': ['patch_cycle.name', 'display_name'],
-            'line_styles': {'patch_cycle.name': {'horizontal_scale': 1.0}},
+            'fields': ['patch_list.name', 'display_name'],
+            'line_styles': {'patch_list.name': {'horizontal_scale': 1.0}},
         }
     }
     target = models.Target.model_validate(
@@ -401,7 +404,7 @@ def test_scaled_styles_fit_and_survive_export(family: str, tmp_path: Path) -> No
     definitions = compiler_inputs.read_document(ROOT / 'firmware/test/definitions.json')
     font_data: dict[int, bytes] = {}
     data = compiler.compile_show(
-        source, definitions, [], target, font_data, include_cycle_programs=True
+        source, definitions, [], target, font_data, include_patch_list_programs=True
     )
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert f'{family}@1.25x' in exported['fonts']
@@ -433,7 +436,7 @@ def test_still_time_default_scale_can_be_overridden() -> None:
         fill_in_styles=False, style=models.Style(font_name='StillTime')
     )
     patch = display.DisplayPatch(
-        values={'patch_cycle.name': 'world', 'display_name': 'BowedSaw'}
+        values={'patch_list.name': 'world', 'display_name': 'BowedSaw'}
     )
     font_data: dict[int, bytes] = {}
     _, _, default = display.compile_display(source, [patch], target, font_data)

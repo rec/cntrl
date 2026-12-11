@@ -19,9 +19,9 @@ class RegenerateFixtures(BaseModel, frozen=True):
 def compile_switches(assignments: dict[str, object], capacity: int = 5) -> bytes:
     show = compiler_inputs.read_document(ROOT / 'show.json')
     assert isinstance(show, dict)
-    patch_cycles = show['patch_cycles']
-    assert isinstance(patch_cycles, dict)
-    show['patches'] = {p['name']: p for v in patch_cycles.values() for p in v}
+    patch_lists = show['patch_lists']
+    assert isinstance(patch_lists, dict)
+    show['patches'] = {p['name']: p for v in patch_lists.values() for p in v}
     show['switches'] = assignments
     target = models.Target.model_validate(
         compiler_inputs.read_document(ROOT / 'target.json')

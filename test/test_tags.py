@@ -41,7 +41,7 @@ def show() -> dict[str, object]:
                 ),
             ],
         ),
-        patch_cycles={
+        patch_lists={
             'Song 1': [
                 {
                     'type': 'program-change',
@@ -55,13 +55,13 @@ def show() -> dict[str, object]:
         tag_styles={'sax': models.Style(), 'whole-system': models.Style()},
         patch_views={
             'patch': models.PatchView(
-                fields=['patch_cycle.name', 'tags', 'display_name']
+                fields=['patch_list.name', 'tags', 'display_name']
             )
         },
     ).model_dump(exclude_none=True)
 
 
-def test_patch_inherits_program_tags_without_changing_patch_cycles(
+def test_patch_inherits_program_tags_without_changing_patch_lists(
     show: dict[str, object], target: models.Target
 ) -> None:
     data = compiler.compile_show(show, {}, [], target)
@@ -70,10 +70,10 @@ def test_patch_inherits_program_tags_without_changing_patch_cycles(
     exported = models.Setup.model_validate(
         tomlkit.parse(resolved.export(data)).unwrap()
     )
-    assert list(exported.patch_cycles) == ['Song 1']
+    assert list(exported.patch_lists) == ['Song 1']
     assert exported.definitions is not None
     assert exported.definitions.programs[0].tags == ['sax']
-    raw = exported.patch_cycles['Song 1']
+    raw = exported.patch_lists['Song 1']
     assert isinstance(raw, list)
     patches = [models.ProgramChange.model_validate(p) for p in raw]
     assert [p.tags for p in patches] == [['whole-system'], []]
@@ -99,7 +99,7 @@ def test_setup_tags_round_trip_without_changing_patch_tags(
     assert exported['tags'] == ([] if tags == [] else ['live', 'studio'])
     assert exported['tag_styles']['live'] == {'foreground_color': 'red'}
     assert exported['definitions']['programs'][0]['tags'] == ['sax']
-    assert exported['patch_cycles']['Song 1'][0]['tags'] == ['whole-system']
+    assert exported['patch_lists']['Song 1'][0]['tags'] == ['whole-system']
     assert b'sax, whole-system\0' in data
     assert b'live, studio\0' not in data
     assert compiler.compile_show(exported, {}, [], target) == data
@@ -136,7 +136,7 @@ def test_unstyled_tags_survive_without_declarations(
     entry = (
         document['definitions']['programs'][0]
         if owner == 'program'
-        else document['patch_cycles']['Song 1'][0]
+        else document['patch_lists']['Song 1'][0]
     )
     entry['tags'] = ['absent']
     data = compiler.compile_show(document, {}, [], target)
@@ -144,7 +144,7 @@ def test_unstyled_tags_survive_without_declarations(
     membership = (
         exported['definitions']['programs'][0]['tags']
         if owner == 'program'
-        else exported['patch_cycles']['Song 1'][0]['tags']
+        else exported['patch_lists']['Song 1'][0]['tags']
     )
     assert membership == ['absent']
     assert compiler.compile_show(exported, {}, [], target) == data
@@ -183,15 +183,15 @@ def test_images_preserve_explicit_owners_through_recompilation(
     show['definitions']['programs'][0]['style'] = {
         'image': str(tmp_path / 'program.png')
     }
-    show['patch_cycles']['Song 1'][0]['style'] = {'image': image}
+    show['patch_lists']['Song 1'][0]['style'] = {'image': image}
     data = compiler.compile_show(show, {}, [], target)
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert exported['tag_styles']['sax'] == {'image': str(tmp_path / 'sax.png')}
     assert exported['definitions']['programs'][0]['style'] == {
         'image': str(tmp_path / 'program.png')
     }
-    assert exported['patch_cycles']['Song 1'][0]['style'] == {'image': image}
-    assert 'style' not in exported['patch_cycles']['Song 1'][1]
+    assert exported['patch_lists']['Song 1'][0]['style'] == {'image': image}
+    assert 'style' not in exported['patch_lists']['Song 1'][1]
     assert compiler.compile_show(exported, {}, [], target) == data
 
 

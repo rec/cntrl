@@ -116,7 +116,7 @@ def merge_changes(
         if (
             (
                 len(path) == 3
-                and path[0] == 'patch_cycles'
+                and path[0] == 'patch_lists'
                 and isinstance(path[2], int)
                 and 'patch' in b
                 and p.get('type') == 'program-change'

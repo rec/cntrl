@@ -1,6 +1,7 @@
 # Patches, switches and songs
 
-`patch_cycles` maps names to ordered lists of patches or instrument selectors.
+`patch_lists` maps names to ordered lists of patches or instrument selectors.
+Existing setups using `patch_cycles` still load. Setup exports use `patch_lists`.
 A tag classifies a program or patch independently of those lists. Items use a
 `tags` list; the setup's
 optional `[tag_styles.NAME]` tables define styles for selected tags. Tags do not
@@ -10,34 +11,33 @@ itself and is not inherited by its patches.
 A Patch can be a string naming a local patch or a table. Tables use `patch`
 for references with additional fields, `patches` for a sequence, `operation`
 for controller actions, and `type` for MIDI messages.
-Each form works in a named definition, browser patch cycle, switch assignment,
+Each form works in a named definition, Browser patch list, switch assignment,
 song position or sequence.
 A sequence executes all its children in order on one activation. A song
 advances one position at a time.
 
-## Create a cycle from an instrument
+## Create a patch list from an instrument
 
-Run `cntrl setup add-cycle SETUP.toml` to pick a configured instrument, review
-the program count, and save a cycle. Enter accepts each suggested selection.
-You can select a program tag to narrow the cycle, or enter a custom cycle name.
+Run `cntrl setup add-patch-list SETUP.toml` to pick a configured instrument, review
+the program count, and save a patch list. Enter accepts each suggested selection.
+Select a program tag to narrow the list, or enter a custom name.
 Compile and copy the updated setup to use it on the pedal.
 
-The wizard writes a selector under `[patch_cycles]`. You can also write one
-directly. `instrument` is the alias under `[instruments]`, so the cycle uses
+The wizard writes a selector under `[patch_lists]`. You can also write one
+directly. `instrument` is the alias under `[instruments]`, so the patch list uses
 that alias's MIDI route, channel, and profile.
 
 ```toml
-[patch_cycles]
+[patch_lists]
 Synth = { instrument = 'synth' }
 'Synth Brass' = { instrument = 'synth', tag = 'brass' }
 ```
 
-The cycle contains named programs in bank and program-number order. Recompile
+The patch list contains named programs in bank and program-number order. Recompile
 to pick up changes to the program list or tag membership.
 
-Export and sync retain the instrument and tag selection. If a previously
-saved pedal edit customized a cycle entry, the cycle exports as an explicit
-patch list.
+Export and sync retain the instrument and tag selection. If a saved pedal
+edit customized an entry, the list exports with its entries spelled out.
 
 ## Patch display presentation
 
@@ -52,10 +52,10 @@ Styles may set `horizontal_scale` to a positive width multiplier. It participate
 in the usual style cascade and overrides the selected font's default. StillTime
 defaults to 1.5; other fonts default to 1.0. Fitting includes the scaled width.
 
-## Automatic cycle styles
+## Automatic patch list styles
 
 Setup-level `fill_in_styles = true` (the default) fills missing formatting for
-each cycle and its program lines. Explicit show, display, page, tag, program,
+each patch list and its program lines. Explicit show, display, page, tag, program,
 patch and field styles still override these generated defaults per property.
 Global parameter and switch fields keep their existing formatting.
 
@@ -65,10 +65,10 @@ fill_in_styles = true
 background_color = '0xFFF8D8'
 ```
 
-Every cycle uses the same pale yellow background by default. Its name and
+Every patch list uses the same pale yellow background by default. Its name and
 effective seed determine its font and foreground color. Available font families
 include target fonts and configured `[fonts]` entries. Reordering, adding or
-removing cycles leaves existing choices stable. Fonts and colors can repeat.
+removing patch lists leaves existing choices stable. Fonts and colors can repeat.
 
 Foreground colors come from an RGB grid with channel values
 0, 32, 64, 96, 128, 160, 192, 224 and 255, restricted to weighted RGB brightness
@@ -77,17 +77,17 @@ perceived-brightness measure. The configured contrast threshold further
 restricts eligible colors.
 
 The top-level integer `seed` defaults to 23. Set it in `global.toml` for
-shared defaults or in the setup to override it. To change one cycle, put its
-seed under `[patch_cycle_seeds]`. Browser patch lines share their cycle's
+shared defaults or in the setup to override it. To change one patch list, put its
+seed under `[patch_list_seeds]`. Browser patch lines share their patch list's
 style by default. Give a patch its own `seed` to generate a style for those
-lines from the patch's name and seed. The cycle heading keeps its cycle style.
+lines from the patch's name and seed. The heading keeps the list's style.
 Changing an object's name can change its generated style.
 
 ```toml
-[patch_cycle_seeds]
+[patch_list_seeds]
 wind = 9
 
-[[patch_cycles.wind]]
+[[patch_lists.wind]]
 type = 'program-change'
 instrument = 'synth'
 program = 1
@@ -149,7 +149,7 @@ channel = 1
 output = 'din'
 programs = ['Piano', 'Flute', {}, 'Strings']
 
-[patch_cycles]
+[patch_lists]
 Live = [{name = 'Piano'}, {name = 'Flute'}, {name = 'Strings'}]
 ```
 
@@ -163,7 +163,7 @@ An entry can also be a metadata table, for example
 string separated by commas or colons. Program numbers and instrument identities
 come from the containing structure and cannot be repeated inside these entries.
 
-In a patch cycle, `{name = 'Flute'}` looks up an exact program name.
+In a patch list, `{name = 'Flute'}` looks up an exact program name.
 If a name occurs more than once, qualify it with
 `{name = 'Flute', instrument = 'synth', bank = 3}`,
 using whichever qualifiers are needed to select one program. These shorthand
@@ -184,7 +184,7 @@ banks = [
     ['Lead', {}, 'Strings'],
 ]
 
-[patch_cycles]
+[patch_lists]
 Live = [{name = 'Piano'}, {name = 'Strings'}]
 ```
 
@@ -216,7 +216,7 @@ lsb = 0
 [definitions.profiles.banks.3]
 lsb = 3
 
-[patch_cycles]
+[patch_lists]
 Live = [{name = 'Piano'}, {name = 'Lead'}]
 ```
 
@@ -267,9 +267,9 @@ channel = 1
 program_files = ['vl70-internal.toml', 'patchman-internal.toml']
 
 [patch_views.patch]
-fields = ['patch_cycle.name', 'names.vl70m', 'names.patchman']
+fields = ['patch_list.name', 'names.vl70m', 'names.patchman']
 
-[patch_cycles]
+[patch_lists]
 Live = [1, 2, 3, 4, 5]
 ```
 
@@ -280,7 +280,7 @@ Set the hardware to the bank described by the source file before using this
 configuration.
 
 Each activation sends one Program Change to the configured destination, regardless
-of the number of attached program lists. Numeric cycle entries require exactly one
+of the number of attached program lists. Numeric patch list entries require exactly one
 configured destination. With several destinations, use explicit typed patches.
 Use either `programs` or `program_files` on an instrument declaration.
 
@@ -324,7 +324,7 @@ patches = [
     {type = 'control-change', output = 'trs', channel = 2, controller = 11, value = 100},
 ]
 
-[patch_cycles]
+[patch_lists]
 Live = ['intro']
 
 [switches.intro]
@@ -333,16 +333,16 @@ on = 'intro'
 ```
 
 Instrument declarations and their bank mappings retain their existing meaning.
-Switch-only setups can omit instruments, definitions, named patches and patch cycles
+Switch-only setups can omit instruments, definitions, named patches and patch lists
 when their patches do not use them. Named definitions have stable keys; their
-dictionary order does not define the browser order. `patch_cycles` supplies that order.
+dictionary order does not define the browser order. `patch_lists` supplies that order.
 
 A string is a named patch reference wherever a Patch is accepted, including
-named definitions, browser cycles, sequence children, switch On/Off actions,
+named definitions, Browser patch lists, sequence children, switch On/Off actions,
 gesture actions, enter/exit hooks and song positions. For example,
 `on = 'lead'` selects the local patch named `lead`. A missing name is an error,
 even if a program has that name. Program-name lookup uses an explicit
-`{name = 'lead'}` table in a browser cycle.
+`{name = 'lead'}` table in a Browser patch list.
 
 Use a reference table when adding fields, such as
 `{patch = 'lead', display_name = 'Solo'}` or
@@ -431,7 +431,7 @@ Timing Clock require their explicit types. Conflicting message selectors are
 rejected rather than resolved by field order. Presentation fields such as
 `name`, `display_name`, `tags` and `style` work with implied types.
 
-Inference applies in named patches, patch cycles, sequences, switch assignments
+Inference applies in named patches, patch lists, sequences, switch assignments
 and song positions. Tables with `parent`, `patch`, `patches`, `operation`,
 `duration` or `scene` select their respective patch forms. Downloads use the named MIDI types.
 
@@ -503,8 +503,8 @@ must support the named output; this format adds no output drivers.
 | `stock-firmware` | `exit_buttons`, such as `'A+F'` | Restart into stock firmware for one boot with the specified return buttons |
 | `brightness` | `value`, integer 0..255 | Set active screen brightness |
 | `usb-midi-interface` | `value`, Boolean | Set the active USB MIDI bridge preference |
-| `next-patch`, `previous-patch` | None | Move the preview within its current patch cycle |
-| `next-patch-cycle`, `previous-patch-cycle` | None | Move the browser to another patch cycle |
+| `next-patch`, `previous-patch` | None | Move the preview within its current patch list |
+| `next-patch-list`, `previous-patch-list` | None | Move the browser to another patch list |
 | `activate-selection` | None | Execute the selected Patch through the same executor |
 | `undo` | None | Restore a known previous program selection, when available |
 | `back` | None | Return to performance after the invocation and required cleanup |

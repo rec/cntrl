@@ -54,7 +54,7 @@ def test_scene_opens_from_browser_and_plays_in_songs(
         {
             'instruments': instruments,
             'patches': patches,
-            'patch_cycles': {'Live': ['accent', 'verse']},
+            'patch_lists': {'Live': ['accent', 'verse']},
             'pages': {'Live': {'type': 'browser'}},
         },
         {},

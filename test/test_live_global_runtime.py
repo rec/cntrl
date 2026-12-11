@@ -30,7 +30,7 @@ channel = 1
 [patches.sound]
 instrument = 'synth'
 program = 10
-[patch_cycles]
+[patch_lists]
 Live = ['sound']
 """)
     target = models.Target.model_validate(

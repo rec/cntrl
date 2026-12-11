@@ -37,7 +37,7 @@ Each browser page keeps its own navigation, sent-state and undo history.
 Existing setups using `type = 'patch-chooser'` load as `type = 'browser'`.
 The page name used in region lists stays the same.
 All configured browsers continue executing queued patches and delays while
-hidden. They share the setup's patch library, cycles and display templates.
+hidden. They share the setup's patch library, patch lists and display templates.
 Shared hardware services, including the MIDI clock, remain shared across pages.
 
 ## Settings

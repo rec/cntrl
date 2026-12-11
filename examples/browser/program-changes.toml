@@ -9,5 +9,5 @@ programs = [
     'Strings',
 ]
 
-[patch_cycles]
+[patch_lists]
 Live = [{name = 'Piano'}, {name = 'Flute'}, {name = 'Strings'}]

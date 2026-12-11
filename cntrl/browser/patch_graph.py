@@ -226,7 +226,7 @@ class PatchCompiler:
         return self.add(binding.on, path + '.on')
 
     def parse(self, raw: object, path: str, name: str | None = None) -> int | None:
-        if path.startswith('patch_cycles.') and type(raw) is int:
+        if path.startswith('patch_lists.') and type(raw) is int:
             if len(self.instruments) != 1:
                 self.errors.append(
                     f'{path}: a numeric program requires exactly one instrument'
@@ -243,7 +243,7 @@ class PatchCompiler:
             self.errors.append(f'{path}: {error}')
             return None
         if (
-            path.startswith('patch_cycles.')
+            path.startswith('patch_lists.')
             and isinstance(raw, dict)
             and 'type' not in raw
             and 'parent' not in raw
@@ -1353,7 +1353,7 @@ class PatchCompiler:
         view = display.DisplayPatch(
             context=path,
             values={
-                'patch_cycle.name': '',
+                'patch_list.name': '',
                 'display_name': label,
                 'name': name,
                 'program': program,

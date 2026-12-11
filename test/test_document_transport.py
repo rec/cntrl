@@ -546,7 +546,7 @@ def test_source_sync_round_trip_preserves_independent_pedal_setups(
         '[instruments.piano]\noutput="din"\nchannel=1\n'
         '[patches.A]\ninstrument="piano"\nprogram=7\nvolume=80\n'
         '[patches.loud]\nparent="A"\nvolume=100\n'
-        '[patch_cycles]\nmain=["A","loud"]\n'
+        '[patch_lists]\nmain=["A","loud"]\n'
     )
     other = tmp_path / 'other.toml'
     other.write_text('brightness=50\n')
@@ -648,7 +648,7 @@ def test_source_sync_keeps_inherited_edits_local_and_checks_shared_defaults(
         'brightness=100\n'
         '[instruments.piano]\noutput="din"\nchannel=1\n'
         '[patches.A]\ninstrument="piano"\nprogram=7\nvolume=80\n'
-        '[patch_cycles]\nmain=["A"]\n'
+        '[patch_lists]\nmain=["A"]\n'
     )
     defaults.write_text(original_defaults)
     monkeypatch.setattr(global_config, 'user_path', lambda: defaults)
@@ -733,7 +733,7 @@ def test_song_authoring_recovers_its_global_rig_and_original_sources(
     defaults = tmp_path / 'global.toml'
     original_defaults = (
         '[instruments.piano]\noutput="din"\nchannel=3\n'
-        '[patch_cycles]\nEarlier=[{instrument="piano",program=12}]\n'
+        '[patch_lists]\nEarlier=[{instrument="piano",program=12}]\n'
     )
     defaults.write_text(original_defaults)
     monkeypatch.setattr(global_config, 'user_path', lambda: defaults)
@@ -811,7 +811,7 @@ def test_source_sync_retains_pedal_editable_fields(
         '[instruments.piano]\noutput="din"\nchannel=1\n'
         '[patches.A]\ninstrument="piano"\nprogram=7\nvolume=80\npan=0\n'
         '[patches.derived]\nparent="A"\nvolume=100\n'
-        '[patch_cycles]\nmain=["derived"]\n'
+        '[patch_lists]\nmain=["derived"]\n'
         '[[definitions.profiles]]\ninstrument="piano"\nname="default"\n'
         '[definitions.profiles.banks.1]\nmsb=2\n'
     )
@@ -1002,7 +1002,7 @@ def test_sync_materializes_an_integer_patch_without_rewriting_other_fields(
     source = tmp_path / 'show.toml'
     source.write_text(
         '# shorthand\n[instruments.piano]\noutput="din"\nchannel=1\n'
-        '[patch_cycles]\nmain=[7]\n'
+        '[patch_lists]\nmain=[7]\n'
     )
     inputs = data_files.Sources(
         document=[str(source)], target=[str(ROOT / 'firmware/test/target.json')]
@@ -1086,7 +1086,7 @@ def test_setup_copy_transfers_playback_and_looper_dependencies(
         '[page_settings.looper]\n'
         '[patches.play]\noperation="play-midi-file"\nfilename="intro.mid"\n'
         '[patches.load]\noperation="midi-looper"\naction="load"\nfilename="loop.mid"\n'
-        '[patch_cycles]\nmain=["play","load"]\n'
+        '[patch_lists]\nmain=["play","load"]\n'
     )
     # An SMF with a long SysEx crosses USB blocks and exercises exact byte transfer.
     track = b'\0\xf0\xc0\0' + b'\x01' * 8191 + b'\xf7\0\xff\x2f\0'
@@ -1204,7 +1204,7 @@ def test_download_collects_setups_companions_and_midi_before_writing(
     )
     source = host / 'Show.toml'
     source.write_text(
-        'inline_patches=false\n[patch_cycles]\nmain=[{document="Other",patch="play"}]\n'
+        'inline_patches=false\n[patch_lists]\nmain=[{document="Other",patch="play"}]\n'
     )
     midi = bytes.fromhex('4d546864000000060000000103e84d54726b0000000400ff2f00')
     (host / 'song.mid').write_bytes(midi)
@@ -1617,7 +1617,7 @@ def test_midi_file_operations_survive_cpp_storage(peer: Path) -> None:
     )
     data = compiler.compile_show(
         {
-            'patch_cycles': {
+            'patch_lists': {
                 'Files': [
                     {
                         'operation': 'play-midi-file',

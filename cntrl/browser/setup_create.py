@@ -131,12 +131,12 @@ def run(command: Create) -> None:
         '# Read doc/instrument-definitions.md before adding instrument programs.\n'
         '\n'
         + tomlkit.dumps({'instrument_files': [p.as_posix() for p in generated]})
-        + '\n# Add patches and cycles when your instrument definitions are ready.\n'
+        + '\n# Once the instruments are defined, add patches and patch lists.\n'
         '# [patches.first]\n'
         '# instrument = "your instrument name"\n'
         '# program = 1\n'
         '#\n'
-        '# [patch_cycles]\n'
+        '# [patch_lists]\n'
         '# Live = ["first"]\n'
     ).encode()
     guide = Path(__file__).resolve().parents[2] / 'doc/instrument-definitions.md'

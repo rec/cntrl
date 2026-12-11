@@ -44,7 +44,7 @@ def test_midi_file_operations_round_trip(target: models.Target) -> None:
             },
             'finish': {'operation': 'finish-midi-file'},
         },
-        'patch_cycles': {'Files': ['play', 'record', 'finish']},
+        'patch_lists': {'Files': ['play', 'record', 'finish']},
     }
     data = compiler.compile_show(setup, {}, [], target)
     exported = tomlkit.parse(resolved.export(data)).unwrap()

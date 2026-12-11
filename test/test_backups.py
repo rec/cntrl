@@ -165,7 +165,7 @@ def test_restore_replaces_retired_fonts_in_compiled_display_styles(
 ) -> None:
     current = compiler.compile_show(
         {
-            'patch_cycles': {'Show': [{'type': 'delay', 'duration': '1 ms'}]},
+            'patch_lists': {'Show': [{'type': 'delay', 'duration': '1 ms'}]},
             'fill_in_styles': False,
         },
         {},

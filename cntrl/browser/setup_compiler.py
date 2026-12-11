@@ -202,7 +202,7 @@ def compile_loaded(
                 movies,
                 source_snapshots=trace.files,
                 setting_overrides=trace.setting_overrides.get(name),
-                include_cycle_programs=True,
+                include_patch_list_programs=True,
             )
             if assets is not None:
                 assets[name] = fonts

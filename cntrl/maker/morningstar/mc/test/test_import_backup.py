@@ -33,7 +33,7 @@ def test_saved_vl70_bank_converts_to_editable_toml(
     assert imported.bank_count == 128 and imported.page_count == 4
     assert imported.banks == {0: {0: 'VL70-1'}, 1: {0: 'VL70-2'}, 2: {0: 'VL70-1'}}
     assert list(imported.patches) == ['VL70-1', 'VL70-2']
-    assert setup.patch_cycles == {'Imported': ['Banked']}
+    assert setup.patch_lists == {'Imported': ['Banked']}
     run(ImportBackup(backup=BACKUP, output=tmp_path))
     text = (tmp_path / 'setup.toml').read_text()
     assert models.Setup.model_validate(tomlkit.parse(text).unwrap()).model_dump(
@@ -345,7 +345,7 @@ def test_banked_page_keeps_selection_and_runs_actions_while_hidden(
         'channel': 1,
         'program': 100,
     }
-    show['patch_cycles']['Imported'].append('Plain')
+    show['patch_lists']['Imported'].append('Plain')
     actions = show['patches']['Banked']['patches']['VL70-2']['bindings']['a']['on'][
         'patches'
     ]

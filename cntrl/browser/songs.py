@@ -214,7 +214,7 @@ def encode(
             position = len(values_for_source)
             values_for_source.append(value)
             paths.append(f'songs[{song_index}].patches[{patch_index}]')
-            song_scenes[f'patch_cycles.Songs[{position}]'] = (
+            song_scenes[f'patch_lists.Songs[{position}]'] = (
                 paths[-1],
                 song.name,
                 song.fast_switches,
@@ -261,14 +261,14 @@ def encode(
                 exclude_unset=True,
                 exclude_none=True,
             ),
-            # This is an execution container, not an authored browser cycle.
+            # This is an execution container, not an authored Browser patch list.
             'fill_in_styles': False,
             'inline_patches': False,
             # Song sources validate possible destinations. The selected setup
             # owns the physical jack modes when the song plays.
             'trs_ports': port_modes,
             'auxiliary_switches': {},
-            'patch_cycles': {'Songs': values_for_source} if values_for_source else {},
+            'patch_lists': {'Songs': values_for_source} if values_for_source else {},
         }
         if authoring is not None:
             from .source_archive import session_context
@@ -341,7 +341,7 @@ def encode(
             messages = error.errors
             for index, path in enumerate(paths):
                 messages = [
-                    m.replace(f'patch_cycles.Songs[{index}]', path) for m in messages
+                    m.replace(f'patch_lists.Songs[{index}]', path) for m in messages
                 ]
             raise compiler_errors.CompilationError(messages) from error
         graph = resolved.graph_offset(source)
@@ -349,8 +349,8 @@ def encode(
         offset = graph + compiler_wire.GRAPH.size + count * 4
         first = 0
         if values_for_source:
-            instruments, cycles = compiler_wire.HEADER.unpack_from(source)[4:6]
-            for index in range(cycles):
+            instruments, patch_lists = compiler_wire.HEADER.unpack_from(source)[4:6]
+            for index in range(patch_lists):
                 at = 76 + instruments * 68 + index * 68
                 if source[at : at + 64].split(b'\0')[0] == b'Songs':
                     first = struct.unpack_from('<H', source, at + 64)[0]

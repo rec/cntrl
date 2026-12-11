@@ -259,7 +259,7 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
             'patches': {'type': 'browser'},
         },
         'regions': {'main': {'pages': ['songs', 'empty', 'patches']}},
-        'patch_cycles': {
+        'patch_lists': {
             'Sounds': [
                 {
                     'output': 'din',

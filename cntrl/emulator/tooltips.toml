@@ -30,8 +30,8 @@ button-a = 'Activate selection'
 button-b = 'Next patch'
 button-c = 'Previous patch'
 button-d = 'Undo'
-button-e = 'Next group'
-button-f = 'Previous group on MC8 Pro. Next page on MC6 Pro.'
+button-e = 'Next patch list'
+button-f = 'Previous patch list on MC8 Pro. Next page on MC6 Pro.'
 
 [midi-monitor.en]
 display-1 = 'MIDI Monitor'

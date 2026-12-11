@@ -27,7 +27,7 @@ def patch() -> display.DisplayPatch:
     return display.DisplayPatch(
         values={
             'type': 'program-change',
-            'patch_cycle.name': 'wind',
+            'patch_list.name': 'wind',
             'display_name': 'Flute',
             'name': 'Flute',
             'program': 1,
@@ -64,12 +64,12 @@ def test_patch_program_lines_share_smaller_fitting_size(target: models.Target) -
     show = models.Setup(
         fill_in_styles=False,
         patch_views={
-            'patch': models.PatchView(fields=['patch_cycle.name', 'names.a', 'names.b'])
+            'patch': models.PatchView(fields=['patch_list.name', 'names.a', 'names.b'])
         },
     )
     item = display.DisplayPatch(
         values={
-            'patch_cycle.name': 'wind',
+            'patch_list.name': 'wind',
             'names.a': 'Short',
             'names.b': 'A longer name',
         }
@@ -111,10 +111,10 @@ def test_a_display_can_select_a_different_page(target: models.Target) -> None:
     show = models.Setup.model_validate(
         {
             'instruments': {},
-            'patch_cycles': {},
+            'patch_lists': {},
             'patch_views': {
                 'patch': {'fields': ['display_name']},
-                'tag': {'fields': ['patch_cycle.name']},
+                'tag': {'fields': ['patch_list.name']},
             },
             'displays': {'sent': {'view': 'tag', 'pad': 12}},
         }
@@ -129,7 +129,7 @@ def test_each_line_autoscales_independently(target: models.Target) -> None:
     value = patch().model_copy(
         update={
             'values': patch().values
-            | {'patch_cycle.name': 'A', 'display_name': 'W' * 11}
+            | {'patch_list.name': 'A', 'display_name': 'W' * 11}
         }
     )
     _, refs, block = display.compile_display(
@@ -151,7 +151,7 @@ def test_display_records_and_pages_follow_physical_left_to_right_order(
             'patch_views': {
                 'candidate': {'fields': ['display_name']},
                 'current': {'fields': ['brightness']},
-                'history': {'fields': ['patch_cycle.name']},
+                'history': {'fields': ['patch_list.name']},
             },
             'displays': {
                 'next': {'view': 'candidate', 'style': {'background_color': 'red'}},
@@ -167,7 +167,7 @@ def test_display_records_and_pages_follow_physical_left_to_right_order(
     assert [r[3] for r in lines(block, refs[0][2])] == ['wind']
 
 
-def test_styles_merge_per_property_and_patch_cycle_heading_excludes_content(
+def test_styles_merge_per_property_and_patch_list_heading_excludes_content(
     target: models.Target,
 ) -> None:
     value = patch().model_copy(
@@ -180,7 +180,7 @@ def test_styles_merge_per_property_and_patch_cycle_heading_excludes_content(
     show = models.Setup.model_validate(
         {
             'instruments': {},
-            'patch_cycles': {'wind': []},
+            'patch_lists': {'wind': []},
             'displays': {'next': {'style': {'background_color': 'blue'}}},
             'patch_views': {
                 'patch': {
@@ -203,7 +203,7 @@ def test_page_fields_use_display_data_and_global_parameters(
     show = models.Setup.model_validate(
         {
             'instruments': {},
-            'patch_cycles': {},
+            'patch_lists': {},
             'parameters': {
                 'tempo': {'value': 120},
                 'off': {'value': False},
@@ -241,7 +241,7 @@ def test_ambiguous_or_unknown_references_are_rejected(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         show = models.Setup.model_validate(
-            {'instruments': {}, 'patch_cycles': {}} | config
+            {'instruments': {}, 'patch_lists': {}} | config
         )
         display.compile_display(show, [patch()], target)
 
@@ -250,7 +250,7 @@ def test_display_errors_are_reported_together(target: models.Target) -> None:
     show = models.Setup.model_validate(
         {
             'instruments': {},
-            'patch_cycles': {},
+            'patch_lists': {},
             'displays': {
                 n: {'style': {'foreground_color': 'unknown'}}
                 for n in display.DISPLAY_NAMES
@@ -268,13 +268,13 @@ def test_export_preserves_styles_and_unset_properties(target: models.Target) -> 
     show['contrast'] = 0.5
     show['patch_views'] = {
         'patch': {
-            'fields': ['patch_cycle.name', 'display_name', 'brightness'],
+            'fields': ['patch_list.name', 'display_name', 'brightness'],
             'line_styles': {'brightness': {'foreground_color': 'blue'}},
         }
     }
     show['tag_styles'] = {'wind': {'foreground_color': 'red'}}
     show['displays'] = {'next': {'pad': '8 px', 'style': {'background_color': 'black'}}}
-    show['patch_cycles']['wind'][0]['style'] = {'background_color': 'white'}
+    show['patch_lists']['wind'][0]['style'] = {'background_color': 'white'}
     definitions = compiler_inputs.read_document(FIXTURES / 'definitions.json')
     assert isinstance(definitions, dict)
     definitions['programs'] = [
@@ -290,7 +290,7 @@ def test_export_preserves_styles_and_unset_properties(target: models.Target) -> 
     data = compiler.compile_show(show, definitions, [], target)
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert 'font_size' not in exported and 'font_name' not in exported
-    assert exported['patch_cycles']['wind'][0]['style'] == {'background_color': 'white'}
+    assert exported['patch_lists']['wind'][0]['style'] == {'background_color': 'white'}
     assert (
         exported['definitions']['programs'][0]['style']
         == definitions['programs'][0]['style']

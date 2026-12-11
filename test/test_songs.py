@@ -177,7 +177,7 @@ def test_names_are_unique(target: models.Target) -> None:
             songs.encode(value.model_copy(update={field: [items[0], items[0]]}), target)
 
 
-def test_songs_fill_missing_styles_with_the_cycle_formatter(
+def test_songs_fill_missing_styles_with_patch_list_formatting(
     target: models.Target,
 ) -> None:
     device = target.model_copy(
@@ -267,7 +267,7 @@ def test_song_authoring_inherits_the_rig_without_selecting_an_inherited_cycle(
     defaults = tmp_path / 'global.toml'
     defaults.write_text(
         'seed=912\n[instruments.piano]\noutput="din"\nchannel=3\n'
-        '[patch_cycles]\nEarlier=[{instrument="piano",program=12}]\n'
+        '[patch_lists]\nEarlier=[{instrument="piano",program=12}]\n'
     )
     monkeypatch.setattr(global_config, 'user_path', lambda: defaults)
     source = tmp_path / 'songs.toml'
@@ -605,7 +605,7 @@ def test_song_can_start_with_a_derived_patch_and_reuse_its_parent(
         data = songs.encode(restored, target)
         # The browser records in the embedded setup are the executable selections.
         source = data[data.index(b'CSW1') :]
-        start = 76 + 68 + 68  # One instrument and one patch cycle.
+        start = 76 + 68 + 68  # One instrument and one patch list.
         assert [
             (source[start + i * 82 + 4] + 1, source[start + i * 82 + 7])
             for i in range(3)

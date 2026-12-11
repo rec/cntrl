@@ -114,7 +114,7 @@ def test_global_setting_actions_export_and_recompile(
     action = {'operation': 'global-setting', 'setting': setting}
     if value is not None:
         action['value'] = value
-    data = compiler.compile_show({'patch_cycles': {'Live': [action]}}, {}, [], target)
+    data = compiler.compile_show({'patch_lists': {'Live': [action]}}, {}, [], target)
     decoded = resolved.patch(data, 0)
     assert decoded['operation'] == 'global-setting' and decoded['setting'] == setting
     if expected is None:
@@ -161,7 +161,7 @@ def test_global_setting_actions_reject_invalid_values(
     with pytest.raises(compiler_errors.CompilationError):
         compiler.compile_show(
             {
-                'patch_cycles': {
+                'patch_lists': {
                     'Live': [
                         {
                             'operation': 'global-setting',

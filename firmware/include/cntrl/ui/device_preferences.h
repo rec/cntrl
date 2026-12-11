@@ -35,7 +35,7 @@ inline constexpr Preference preferences[] = {
     {13, PreferenceKind::milliseconds, 1, 65535, "Navigation", "Vertical scroll (ms)", {}},
     {14, PreferenceKind::choice, 0, 3, "Navigation", "Send scroll direction", {"right", "left", "up", "down"}},
     {15, PreferenceKind::choice, 0, 3, "Navigation", "Patch scroll direction", {"right", "left", "up", "down"}},
-    {16, PreferenceKind::choice, 0, 3, "Navigation", "Cycle scroll direction", {"right", "left", "up", "down"}},
+    {16, PreferenceKind::choice, 0, 3, "Navigation", "Patch list scroll direction", {"right", "left", "up", "down"}},
     {17, PreferenceKind::milliseconds, 1, 65535, "Navigation", "Navigation hold (ms)", {}},
     {18, PreferenceKind::milliseconds, 1, 65535, "Navigation", "Navigation repeat (ms)", {}},
     {19, PreferenceKind::choice, 0, 4, "Ports", "TRS 1 mode", {"off", "midi-a", "midi-b", "expression", "aux"}},

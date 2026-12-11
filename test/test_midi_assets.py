@@ -20,7 +20,7 @@ def test_referenced_files_use_the_declaring_document_not_the_working_directory(
     )
     (definitions / 'intro.mid').write_bytes(b'MThd from the library')
     root = tmp_path / 'show.toml'
-    root.write_text('[patch_cycles]\nmain=["play"]\n')
+    root.write_text('[patch_lists]\nmain=["play"]\n')
     inputs = data_files.Sources(
         document=[str(root), '+', str(source)],
         target=[str(ROOT / 'firmware/test/target.json')],
@@ -45,7 +45,7 @@ def test_companion_and_nested_references_are_included_without_unused_files(
     (tmp_path / 'song.mid').write_bytes(b'song bytes')
     (tmp_path / 'unused.mid').write_bytes(b'not referenced')
     source = tmp_path / 'show.toml'
-    source.write_text('[patch_cycles]\nmain=[{document="Other",patch="play"}]\n')
+    source.write_text('[patch_lists]\nmain=[{document="Other",patch="play"}]\n')
     trace = data_files.Trace()
     bundle = compile_inputs(
         data_files.Sources(

@@ -910,7 +910,7 @@ int main() {
         captured_status.disk_used = 3ull << 30; captured_status.disk_free = 27ull << 30;
         captured_status.ram_used[0] = 400 * 1024; captured_status.ram_free[0] = 112 * 1024;
         captured_status.ram_used[1] = 250 * 1024; captured_status.ram_free[1] = 262 * 1024;
-        captured_status.cycles = 4; captured_status.patches = 32; captured_status.starts = 118;
+        captured_status.patch_lists = 4; captured_status.patches = 32; captured_status.starts = 118;
         captured_status.cpu_basis_points = 1234;
         pages.time(123456789, 0, false);
         const auto original = pages.view(123456789, captured_status);

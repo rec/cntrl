@@ -6,7 +6,7 @@ namespace i18n = cntrl::ui::i18n;
 
 const char *translated(i18n::Message message, bool short_form) {
     if (short_form) return nullptr;
-    if (message == i18n::Message::cycles_patches) return "{patches:u} patches, {cycles:u} cycles";
+    if (message == i18n::Message::lists_patches) return "{patches:u} patches, {lists:u} lists";
     return nullptr;
 }
 
@@ -37,16 +37,16 @@ int main() {
         assert(i18n::render(text, sizeof(text), definition, definition.text, arguments, 1));
         assert(!std::strcmp(text, value.expected));
     }
-    assert(i18n::format(text, sizeof(text), i18n::Message::cycles_patches, 2u, 120u));
-    assert(!std::strcmp(text, "Cycles:2  Patches:120"));
+    assert(i18n::format(text, sizeof(text), i18n::Message::lists_patches, 2u, 120u));
+    assert(!std::strcmp(text, "Lists:2  Patches:120"));
     i18n::lookup = translated;
-    assert(i18n::format(text, sizeof(text), i18n::Message::cycles_patches, 2u, 120u));
-    assert(!std::strcmp(text, "120 patches, 2 cycles"));
-    assert(i18n::valid_template(i18n::Message::cycles_patches, "{patches:u} / {cycles:u}"));
-    assert(!i18n::valid_template(i18n::Message::cycles_patches, "{patches:s} / {cycles:u}"));
-    assert(!i18n::valid_template(i18n::Message::cycles_patches, "{patches:u}"));
-    assert(!i18n::valid_template(i18n::Message::cycles_patches, "{patches:u} {cycles:u} {cycles:u}"));
-    assert(!i18n::format(text, sizeof(text), i18n::Message::cycles_patches, 2u));
+    assert(i18n::format(text, sizeof(text), i18n::Message::lists_patches, 2u, 120u));
+    assert(!std::strcmp(text, "120 patches, 2 lists"));
+    assert(i18n::valid_template(i18n::Message::lists_patches, "{patches:u} / {lists:u}"));
+    assert(!i18n::valid_template(i18n::Message::lists_patches, "{patches:s} / {lists:u}"));
+    assert(!i18n::valid_template(i18n::Message::lists_patches, "{patches:u}"));
+    assert(!i18n::valid_template(i18n::Message::lists_patches, "{patches:u} {lists:u} {lists:u}"));
+    assert(!i18n::format(text, sizeof(text), i18n::Message::lists_patches, 2u));
     assert(!text[0]);
     assert(i18n::format(text, 8, i18n::Message::song_added, "été très long"));
     const char *cursor = text; uint32_t code;

@@ -55,7 +55,7 @@ expression = { text = 'Expressão' }
 aux_switch = { text = 'Interruptor auxiliar' }
 jack_mode_prompt = { text = '{jack:s}: Tomada {mode:s}: Modo' }
 apply_prompt = { text = '{button:s}: Aplicar' }
-cycles_patches = { text = 'Ciclos:{cycles:u} Sons:{patches:u}' }
+lists_patches = { text = 'Listas:{lists:u} Sons:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Disco:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Disco:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'ajustar' }
 setup_menu = { text = 'Menu de configuração' }
 no_midi_sent = { text = 'Nenhum MIDI enviado' }
 setup = { text = 'Configuração' }
-patch_cycle = { text = 'Ciclo de sons' }
+patch_list = { text = 'Lista de sons' }
 field = { text = 'Campo' }
 saved = { text = 'Guardado' }
 song_read_failed = { text = 'Falha ao ler música' }

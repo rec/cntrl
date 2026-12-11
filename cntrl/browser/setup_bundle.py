@@ -142,8 +142,8 @@ def build(
         if not data.startswith(b'CSW1'):
             page_ram2.append(sum(p.ram2_bytes for p in settings.pages.values()))
             continue
-        instruments, cycles, patches = struct.unpack_from('<HHH', data, 12)
-        metadata_offset = 76 + instruments * 68 + cycles * 68 + patches * 82
+        instruments, patch_lists, patches = struct.unpack_from('<HHH', data, 12)
+        metadata_offset = 76 + instruments * 68 + patch_lists * 68 + patches * 82
         page_ram2.append(
             struct.unpack_from(
                 '<I', data, metadata_offset + compiler_wire.METADATA.size - 8

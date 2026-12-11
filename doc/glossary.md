@@ -49,7 +49,7 @@
 | **Patch key / display name** | The key is the name used in a file to look up a named patch, for example `clean` in `[patches.clean]`. The display name is the label you see on the pedal. |
 | **Derived patch**, **parent patch** | A patch that starts with another patch's settings and overrides fields you specify. The patch named in `parent` supplies those starting settings. |
 | **Patch sequence** | An ordered list of actions run by a single patch. A delay can leave time between actions, for example while an instrument loads a sound. |
-| **Patch cycle** | A named list of patches you can browse in Browser. Browsing within a cycle selects another candidate. Changing cycles selects a different list. |
+| **Patch list** | A named list of patches you can browse in Browser. Browsing within a list selects another candidate. Changing patch lists selects a different list. |
 | **Browser**, **patch mode** | The page for browsing and sending patches directly. It shows the next candidate, the last sent patch, and an Undo preview as space permits. Each Browser page keeps its own browsing and recall history. |
 | **Selected patch**, **candidate** | The highlighted patch ready to send. **Activate selection** runs it. **Save as song** and **Use selected patch** use this highlight even if you have sent a different patch. |
 | **Sent patch**, **current patch** | In Browser, the last patch that completed successfully. MIDI delivery here means CNTRL handed the messages to its output, with no confirmation expected from the receiving instrument. |

@@ -85,7 +85,7 @@ def test_selected_fonts_can_exceed_the_former_separate_budget(
 def test_all_missing_glyphs_report_their_fonts_and_fields() -> None:
     source = compiler_inputs.read_document(ROOT / 'firmware/test/display.toml')
     assert isinstance(source, dict)
-    source['patch_cycles'] = {
+    source['patch_lists'] = {
         'Group': [
             {'type': 'program-change', 'instrument': 'a', 'program': 1, 'name': '☃☂'},
             {'type': 'program-change', 'instrument': 'a', 'program': 2, 'name': '♠'},
@@ -122,8 +122,8 @@ def test_all_missing_glyphs_report_their_fonts_and_fields() -> None:
         'U+2602',
         'U+2660',
         'U+2663',
-        'patch_cycles.Group[1]',
-        'patch_cycles.Group[0]',
+        'patch_lists.Group[1]',
+        'patch_lists.Group[0]',
         'field other',
         'field display_name',
     ]:
@@ -149,7 +149,7 @@ def test_adding_text_requires_the_original_outline(
     path = tmp_path / 'subset.cfont'
     path.write_bytes(bitmap)
     show = models.Setup.model_validate(
-        {'instruments': {}, 'patch_cycles': {}, 'fonts': {'Custom': str(path)}}
+        {'instruments': {}, 'patch_lists': {}, 'fonts': {'Custom': str(path)}}
     )
     with pytest.raises(ValueError, match='original font file'):
         assets.Preparation(
@@ -169,13 +169,13 @@ def test_backgrounds_do_not_request_unused_label_glyphs() -> None:
     show = models.Setup.model_validate(
         {
             'instruments': {},
-            'patch_cycles': {},
+            'patch_lists': {},
             'patch_views': {'patch': {'fields': []}},
         }
     )
     displays, _, _ = display.compile_display(
         show,
-        [display.DisplayPatch(values={'patch_cycle.name': '☃', 'display_name': '雪'})],
+        [display.DisplayPatch(values={'patch_list.name': '☃', 'display_name': '雪'})],
         target,
     )
     assert all(w[0:2] == bytes([17, 8]) for w in displays)

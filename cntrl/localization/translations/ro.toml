@@ -55,7 +55,7 @@ expression = { text = 'Expresie' }
 aux_switch = { text = 'Comutator auxiliar' }
 jack_mode_prompt = { text = '{jack:s}: mufă {mode:s}: mod' }
 apply_prompt = { text = '{button:s}: aplică' }
-cycles_patches = { text = 'Cicluri:{cycles:u} Sunete:{patches:u}' }
+lists_patches = { text = 'Liste:{lists:u} Sunete:{patches:u}' }
 tempo_cpu = { text = 'Tempo:{tempo:s}  CPU:{cpu:s}' }
 disk_value = { text = 'Disc:{whole:lu}.{fraction:lu}/{total:lu}G' }
 disk_unknown = { text = 'Disc:--/--G' }
@@ -178,7 +178,7 @@ adjust = { text = 'ajustează' }
 setup_menu = { text = 'Meniu configurație' }
 no_midi_sent = { text = 'Niciun MIDI trimis' }
 setup = { text = 'Configurație' }
-patch_cycle = { text = 'Ciclu de sunete' }
+patch_list = { text = 'Listă de sunete' }
 field = { text = 'Câmp' }
 saved = { text = 'Salvat' }
 song_read_failed = { text = 'Citire piesă eșuată' }

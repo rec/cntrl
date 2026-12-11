@@ -132,8 +132,8 @@ def test_looper_settings_round_trip_without_a_page(target: models.Target) -> Non
     assert resolved.arm_memory(data)['looper'] == looper.estimate_arm_ram(
         config, capture_contexts=2
     )
-    instruments, cycles, patches = struct.unpack_from('<HHH', data, 12)
-    metadata = 76 + instruments * 68 + cycles * 68 + patches * 82
+    instruments, patch_lists, patches = struct.unpack_from('<HHH', data, 12)
+    metadata = 76 + instruments * 68 + patch_lists * 68 + patches * 82
     assert (
         struct.unpack_from('<I', data, metadata + compiler_wire.METADATA.size - 8)[0]
         == expected

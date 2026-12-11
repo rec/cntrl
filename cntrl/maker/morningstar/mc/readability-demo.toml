@@ -24,7 +24,7 @@ name = {font_name = 'BarlowCondensedSemiBold'}
 [parameters.comparison]
 value = 'Atkinson / Barlow'
 
-[patch_cycles]
+[patch_lists]
 samples = [
     {name = 'Breathy Sax', patches = []},
     {name = 'BowedSaw', patches = []},

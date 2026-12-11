@@ -253,11 +253,11 @@ def test_memory_refresh_matches_compiler_and_changes_only_estimate_and_crc(
         compiler_inputs.read_document(ROOT / 'target.json')
     )
     compiled = compiler.compile_show(source, {}, [], target)
-    instruments, cycles, patches = compiler_wire.HEADER.unpack_from(compiled)[4:7]
+    instruments, patch_lists, patches = compiler_wire.HEADER.unpack_from(compiled)[4:7]
     address = (
         76
         + instruments * 68
-        + cycles * 68
+        + patch_lists * 68
         + patches * 82
         + compiler_wire.METADATA.size
         - 8
@@ -279,6 +279,8 @@ def test_historical_memory_estimate_uses_migrated_layout(
     old = legacy_setups[36]
     upgraded = resolved.upgrade(old)
     current_source = tomlkit.parse(resolved.export(upgraded)).unwrap()
+    assert 'patch_lists' in current_source
+    assert 'patch_cycle.name' not in current_source['patch_views']['patch']['fields']
     rebuilt = compiler.compile_show(current_source, {}, [], target)
     ni, nc, np = compiler_wire.HEADER.unpack_from(upgraded)[4:7]
     address = 76 + ni * 68 + nc * 68 + np * 82 + compiler_wire.METADATA.size - 8

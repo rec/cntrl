@@ -166,8 +166,8 @@ text = '{jack:s} : prise {mode:s} : mode'
 [messages.apply_prompt]
 text = '{button:s} : appliquer'
 
-[messages.cycles_patches]
-text = 'Cycles : {cycles:u} Sons : {patches:u}'
+[messages.lists_patches]
+text = 'Listes : {lists:u} Sons : {patches:u}'
 
 [messages.tempo_cpu]
 text = 'Tempo:{tempo:s}  CPU:{cpu:s}'
@@ -540,8 +540,8 @@ text = 'Aucun MIDI envoyé'
 text = 'Configuration'
 short = 'Config'
 
-[messages.patch_cycle]
-text = 'Cycle de sons'
+[messages.patch_list]
+text = 'Liste de sons'
 
 [messages.field]
 text = 'Champ'

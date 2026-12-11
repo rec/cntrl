@@ -43,7 +43,7 @@ instrument = 'synth'
 program = 10
 volume = 90
 
-[patch_cycles]
+[patch_lists]
 Live = ['sound']
 ```
 

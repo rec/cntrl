@@ -45,7 +45,7 @@ def test_page_lines_select_different_native_font_families() -> None:
     show = models.Setup.model_validate(
         {
             'instruments': {},
-            'patch_cycles': {},
+            'patch_lists': {},
             'style': {'font_name': 'Arimo'},
             'patch_views': {
                 'patch': {'line_styles': {'display_name': {'font_name': 'ComicRelief'}}}
@@ -53,7 +53,7 @@ def test_page_lines_select_different_native_font_families() -> None:
         }
     )
     value = display.DisplayPatch(
-        values={'patch_cycle.name': 'Brass', 'display_name': 'Trumpet'}
+        values={'patch_list.name': 'Brass', 'display_name': 'Trumpet'}
     )
     font_data: dict[int, bytes] = {}
     _, _, block = display.compile_display(show, [value], target, font_data)

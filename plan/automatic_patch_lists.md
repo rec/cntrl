@@ -1,13 +1,13 @@
-# Automatic patch cycles
+# Automatic patch lists
 
 Let a user turn an instrument already configured in a setup into a patch
-cycle by choosing it and confirming. Treat the instrument alias as a filter
-in the cycle picker, like a tag. Selecting just the instrument includes its
-whole named program list. Selecting a program tag as well narrows the cycle to
+list by choosing it and confirming. Treat the instrument alias as a filter
+in the list picker, like a tag. Selecting just the instrument includes its
+whole named program list. Selecting a program tag as well narrows the list to
 that instrument's programs with the tag. The instrument membership comes from
 the program list and MIDI route, so the user enters it once in the picker.
 
-## What goes in the cycle
+## What goes in the list
 
 Use the selected alias and its configured profile and MIDI route. Include
 named programs in ascending bank and program-number order. Skip unnamed slots
@@ -20,47 +20,47 @@ Represent the selection once in setup source. Both creation paths produce
 this form:
 
 ```toml
-[patch_cycles]
+[patch_lists]
 Synth = { instrument = 'synth' }
 'Synth Brass' = { instrument = 'synth', tag = 'brass' }
 ```
 
 Expand a selector into ordinary browseable patch entries. Recompiling the
 setup uses the current program list and tags. Existing authored lists remain
-available for cycles with a hand-picked order or mixed actions.
+available for lists with a hand-picked order or mixed actions.
 
-The desktop wizard and selector format are available in [Patches](../doc/patches.md#create-a-cycle-from-an-instrument).
+The desktop wizard and selector format are available in [Patches](../doc/patches.md#create-a-patch-list-from-an-instrument).
 
 ## Create on the pedal
 
-Add **Add patch cycle** to the setup editor. Browse instrument aliases,
+Add **Add patch list** to the setup editor. Browse instrument aliases,
 select **All programs** or a tag, then review the proposed name and program
-count. Confirm and use the existing save flow. The resulting cycle appears
+count. Confirm and use the existing save flow. The resulting list appears
 in browser mode. The same selections can be made with the pedal switches,
 with typing needed only for a custom name.
 
 Carry the configured program list on the pedal as a compact index of selectable
-programs, including programs outside the setup's existing cycles. Prepare
+programs, including programs outside the setup's existing lists. Prepare
 their display data and resolve bank mappings and routes during compilation.
 The pedal filters those existing records and saves the ordered references
-for the new cycle. Share program records across cycles. Include the
-program list and the new cycle in the normal target storage, patch count, and
-memory checks. If the selection is empty or the cycle will not fit, report
+for the new list. Share program records across lists. Include the
+program list and the new list in the normal target storage, patch count, and
+memory checks. If the selection is empty or the list will not fit, report
 the reason before saving and keep the current setup usable.
 
 Store enough information about the selector to export or sync a pedal-created
-cycle back to the setup source. The exported cycle uses the same instrument
+list back to the setup source. The exported list uses the same instrument
 and optional tag selector as the desktop wizard.
 
 ## Verification
 
-- Create an entire-instrument cycle and a tagged cycle through each workflow.
+- Create an entire-instrument list and a tagged list through each workflow.
   Verify the same program order, display names, and MIDI routing.
 - Cover sparse and banked program lists, shared program names, and two aliases
   for the same instrument model on different outputs or channels.
-- Verify that the pedal can add a cycle containing programs the current setup
+- Verify that the pedal can add a list containing programs the current setup
   has never used. Exercise empty selections, name collisions, capacity
   limits, cancellation, and a failed save.
-- Export and sync a pedal-created cycle, then recompile it after changing its
-  source program list or tags. Verify that manually authored cycles keep their
+- Export and sync a pedal-created list, then recompile it after changing its
+  source program list or tags. Verify that manually authored lists keep their
   entries and order.

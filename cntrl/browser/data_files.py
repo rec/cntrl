@@ -11,6 +11,7 @@ from reccy.configuration import units
 
 from .compiler_errors import CompilationError
 from .compiler_inputs import read_document, source_reference
+from .models import normalize_patch_list_fields, patch_list_key
 
 
 class InvalidSetupName(ValueError):
@@ -174,7 +175,15 @@ def load(
                 defer_references=defer_references,
                 relocations=relocations,
             ):
-                _merge(result, value, origins, str(source), '', avoid_confict, errors)
+                _merge(
+                    result,
+                    normalize_patch_list_fields(value),
+                    origins,
+                    str(source),
+                    '',
+                    avoid_confict,
+                    errors,
+                )
                 if trace is not None:
                     trace.files.update(reads)
                     for f in reads:
@@ -246,9 +255,16 @@ def record_locations(
     locations.setdefault(tuple(path), Location(file=file, path=source))
     if isinstance(value, dict) and isinstance(merged, dict):
         for k, v in value.items():
-            if k in merged:
+            name = patch_list_key(k, path)
+            if name in merged:
                 record_locations(
-                    v, merged[k], file, [*path, k], [*source, k], locations, append
+                    v,
+                    merged[name],
+                    file,
+                    [*path, name],
+                    [*source, k],
+                    locations,
+                    append,
                 )
     elif isinstance(value, list) and isinstance(merged, list):
         start = len(merged) - len(value) if append else 0

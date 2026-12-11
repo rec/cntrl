@@ -56,6 +56,8 @@ def firmware_preferences_header() -> str:
 
 
 def field_id(name: str, target: models.Target | None = None) -> int:
+    if name == 'scrolling.cycles':
+        name = 'scrolling.patch_lists'
     for i, s in enumerate(SETTINGS):
         if s is not None and name == s.name:
             field_path(i, target)
@@ -257,7 +259,7 @@ SETTINGS = [
             maximum=3,
             choices=['right', 'left', 'up', 'down'],
         )
-        for n in ('send', 'patches', 'cycles')
+        for n in ('send', 'patches', 'patch_lists')
     ],
     Setting(
         name='navigation.hold_delay', kind='milliseconds', minimum=1, maximum=65535
@@ -316,7 +318,7 @@ PREFERENCE_LABELS = [
     'Vertical scroll (ms)',
     'Send scroll direction',
     'Patch scroll direction',
-    'Cycle scroll direction',
+    'Patch list scroll direction',
     'Navigation hold (ms)',
     'Navigation repeat (ms)',
     'TRS 1 mode',

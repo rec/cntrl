@@ -22,7 +22,7 @@ class DisplayPatch(BaseModel, frozen=True):
     program_style: models.Style | None = None
     tags: list[str] = Field(default_factory=list)
     program_tags: list[str] = Field(default_factory=list)
-    live_cycle_name: bool = False
+    live_list_name: bool = False
 
     @cached_property
     def effective_tags(self) -> list[str]:
@@ -43,15 +43,15 @@ def compile_display(
         # Persist the one-time choice so downloaded configurations recompile to
         # the same appearance, even when the original input requested randomness.
         show = show.model_copy(update={'seed': Random().getrandbits(63)})
-    cycles = formatting.styles(
+    list_styles = formatting.styles(
         show,
         (
-            (n, show.patch_cycle_seeds.get(n))
+            (n, show.patch_list_seeds.get(n))
             for p in patches
-            if isinstance(n := p.values.get('patch_cycle.name'), str) and n
+            if isinstance(n := p.values.get('patch_list.name'), str) and n
         ),
         target,
-        'cycle',
+        formatting.PATCH_LIST_SEED_SALT,
     )
     patch_styles = formatting.styles(
         show, (p.autostyle for p in patches if p.autostyle is not None), target, 'patch'
@@ -97,12 +97,12 @@ def compile_display(
     contexts: list[str] = []
     paired_lines: list[list[int]] = []
     for patch in patches:
-        cycle = str(patch.values.get('patch_cycle.name') or '')
-        cycle_style = cycles.get((cycle, show.patch_cycle_seeds.get(cycle)))
+        list_name = str(patch.values.get('patch_list.name') or '')
+        list_style = list_styles.get((list_name, show.patch_list_seeds.get(list_name)))
         patch_style = (
-            patch_styles.get(patch.autostyle, cycle_style)
+            patch_styles.get(patch.autostyle, list_style)
             if patch.autostyle is not None
-            else cycle_style
+            else list_style
         )
         tag = tag_style(patch.program_tags + patch.tags, show.tag_styles)
         for display in displays:
@@ -140,7 +140,7 @@ def compile_display(
             for name in page.fields:
                 parameter = show.parameters.get(name)
                 code = 24 if name in counter_fields else FIELDS.get(name, CONSTANT)
-                if code == 0 and patch.live_cycle_name:
+                if code == 0 and patch.live_list_name:
                     code = 25
                 value = (
                     show.counters[name[9:]].initial
@@ -173,8 +173,8 @@ def compile_display(
                 style = merge_style(
                     patch_style
                     if content or name == 'tags'
-                    else cycle_style
-                    if name == 'patch_cycle.name'
+                    else list_style
+                    if name == 'patch_list.name'
                     else None,
                     base,
                     display.style,
@@ -346,7 +346,7 @@ def compile_display(
     source = {
         k: v
         for k, v in show.model_dump(exclude_none=True).items()
-        if k in SOURCE_FIELDS and (k not in ('bindings', 'patch_cycle_seeds') or v)
+        if k in SOURCE_FIELDS and (k not in ('bindings', 'patch_list_seeds') or v)
     }
     if show.pickup_pairing_ms == 2:
         source.pop('pickup_pairing_ms', None)
@@ -697,7 +697,7 @@ FIELDS = {
     'switch.mode': 255,
     'switch.button': 255,
     'switch.state': 22,
-    'patch_cycle.name': 0,
+    'patch_list.name': 0,
     'tags': CONSTANT,
     'display_name': 1,
     'program': 2,
@@ -723,7 +723,7 @@ SOURCE_FIELDS = (
     'idle_movie',
     'pages',
     'seed',
-    'patch_cycle_seeds',
+    'patch_list_seeds',
     'fill_in_styles',
     'background_color',
     'foreground_brightness_limit',

@@ -8,6 +8,8 @@ from random import Random
 
 from . import graphics, models
 
+PATCH_LIST_SEED_SALT = 'cycle'  # Preserve the styles generated for existing setups.
+
 
 def styles(
     show: models.Setup,

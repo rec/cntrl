@@ -6,7 +6,7 @@ profile = 'stock'
 channel = 1
 output = 'din'
 
-[[patch_cycles.wind]]
+[[patch_lists.wind]]
 type = 'program-change'
 instrument = 'a'
 program = 1

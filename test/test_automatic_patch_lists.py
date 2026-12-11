@@ -5,7 +5,7 @@ import pytest
 import tomlkit
 
 from cntrl.browser import (
-    autocycles,
+    automatic_patch_lists,
     binary_format,
     compiler,
     compiler_errors,
@@ -16,7 +16,9 @@ from cntrl.browser import (
 )
 
 
-def test_automatic_cycles_preserve_program_addresses_and_export_selectors() -> None:
+def test_automatic_patch_lists_preserve_program_addresses_and_export_selectors() -> (
+    None
+):
     target = models.Target.model_validate(
         compiler_inputs.read_document(Path('firmware/test/target.json'))
     )
@@ -40,14 +42,14 @@ def test_automatic_cycles_preserve_program_addresses_and_export_selectors() -> N
                 }
             ]
         },
-        'patch_cycles': {
+        'patch_lists': {
             'All': {'instrument': 'a'},
             'Brass': {'instrument': 'b', 'tag': 'brass'},
         },
     }
     image = compiler.compile_show(source, {}, [], target)
     restored = tomlkit.parse(resolved.export(image)).unwrap()
-    assert restored['patch_cycles'] == source['patch_cycles']
+    assert restored['patch_lists'] == source['patch_lists']
     raw = binary_format.core(image)
     graph = resolved.graph_offset(raw)
     _, _, nodes, _, roots, _ = resolved.GRAPH.unpack_from(raw, graph)
@@ -58,12 +60,12 @@ def test_automatic_cycles_preserve_program_addresses_and_export_selectors() -> N
         for i in indexes
         if (p := resolved.patch(raw, i))
     ] == [('a', 1, 2), ('a', 1, 3), ('a', 3, 1), ('b', 1, 3), ('b', 3, 1)]
-    source['patch_cycles']['Brass']['tag'] = 'missing'
-    with pytest.raises(compiler_errors.CompilationError, match='patch cycle is empty'):
+    source['patch_lists']['Brass']['tag'] = 'missing'
+    with pytest.raises(compiler_errors.CompilationError, match='patch list is empty'):
         compiler.compile_show(source, {}, [], target)
 
 
-def test_add_cycle_accepts_default_selection_without_typing(
+def test_add_patch_list_accepts_default_selection_without_typing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     setup = tmp_path / 'show.toml'
@@ -75,7 +77,7 @@ def test_add_cycle_accepts_default_selection_without_typing(
     monkeypatch.setattr(global_config, 'user_path', lambda: tmp_path / 'global.toml')
     replies = iter(['', '', ''])
     monkeypatch.setattr('builtins.input', lambda _: next(replies))
-    autocycles.run(autocycles.AddCycle(setup=setup))
+    automatic_patch_lists.run(automatic_patch_lists.AddPatchList(setup=setup))
     result = setup.read_text()
     assert '# Keep this comment' in result
-    assert tomlkit.parse(result)['patch_cycles'] == {'synth': {'instrument': 'synth'}}
+    assert tomlkit.parse(result)['patch_lists'] == {'synth': {'instrument': 'synth'}}

@@ -131,7 +131,7 @@ channel = 4
 [patches.sound]
 instrument = 'synth'
 program = 10
-[patch_cycles]
+[patch_lists]
 Live = ['sound']
 """
     defaults.write_text(text)

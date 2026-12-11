@@ -1096,7 +1096,7 @@ FLASHMEM PerformanceStatus performance_status() {
     result.ram_used[0] = 512 * 1024 - result.ram_free[0];
     result.ram_free[1] = heap.ram2_unallocated;
     result.ram_used[1] = 512 * 1024 - result.ram_free[1];
-    result.cycles = documents.document().patch_cycles(); result.patches = documents.document().patches();
+    result.patch_lists = documents.document().patch_lists(); result.patches = documents.document().patches();
     return result;
 }
 

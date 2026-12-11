@@ -56,9 +56,9 @@ focus = "tools"
 
 [patches]
 
-[patch_cycles]
+[patch_lists]
 
-[patch_cycle_seeds]
+[patch_list_seeds]
 
 [definitions]
 
@@ -311,7 +311,7 @@ horizontal_duration = 0.075
 vertical_duration = 0.2
 send = "right"
 patches = "right"
-cycles = "right"
+patch_lists = "right"
 
 [trs_ports]
 
@@ -369,7 +369,7 @@ horizontal_scale = 1.0
 
 [patch_views.patch]
 
-fields = ["patch_cycle.name", "display_name"]
+fields = ["patch_list.name", "display_name"]
 
 [patch_views.patch.style]
 

@@ -24,7 +24,7 @@ from ..fonts.assets import FontDecodeError
 from ..localization import catalogue
 from ..maker.morningstar.mc import factory, font_coverage
 from . import (
-    autocycles,
+    automatic_patch_lists,
     backups,
     binary_format,
     compiler_errors,
@@ -132,7 +132,10 @@ class SetupDownload(BaseModel, frozen=True):
 class SetupCLI(BaseModel, frozen=True):
     command: (
         Annotated[setup_create.Create, tyro.conf.subcommand(name='create')]
-        | Annotated[autocycles.AddCycle, tyro.conf.subcommand(name='add-cycle')]
+        | Annotated[
+            automatic_patch_lists.AddPatchList,
+            tyro.conf.subcommand(name='add-patch-list'),
+        ]
         | Annotated[setup_sync.Sync, tyro.conf.subcommand(name='sync')]
         | Annotated[history.History, tyro.conf.subcommand(name='history')]
         | Annotated[SetupCopy, tyro.conf.subcommand(name='copy')]
@@ -218,7 +221,7 @@ def run_setup(
     | backups.Convert
     | backups.Recover
     | setup_sync.Sync
-    | autocycles.AddCycle
+    | automatic_patch_lists.AddPatchList
     | setup_create.Create,
     *,
     connection: transport.SerialConnection | None = None,
@@ -228,8 +231,8 @@ def run_setup(
     if isinstance(command, setup_create.Create):
         setup_create.run(command)
         return
-    if isinstance(command, autocycles.AddCycle):
-        autocycles.run(command)
+    if isinstance(command, automatic_patch_lists.AddPatchList):
+        automatic_patch_lists.run(command)
         return
     if isinstance(command, SetupAddDoom):
         if 'doom' not in backups.read_target(command.target).functions:
@@ -663,7 +666,7 @@ def report_bundle(bundle: setup_bundle.SetupBundle) -> None:
         ni, nc, np = compiler_wire.HEADER.unpack_from(data)[4:7]
         print(
             f'{i}: {name}: {size} RAM bytes; {ni} instruments, '
-            f'{nc} patch cycles, {np} patches'
+            f'{nc} patch lists, {np} patches'
         )
         for category, needed in resolved.arm_memory(data).items():
             if needed:

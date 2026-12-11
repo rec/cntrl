@@ -73,7 +73,7 @@ direction = 'backward'
 operation = 'scroll-counter'
 counter = 'fixed'
 
-[patch_cycles]
+[patch_lists]
 counters = ['up', 'program']
 
 [switches.up]

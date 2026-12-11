@@ -52,7 +52,7 @@ enum class Message : uint16_t {
     aux_switch,
     jack_mode_prompt,
     apply_prompt,
-    cycles_patches,
+    lists_patches,
     tempo_cpu,
     disk_value,
     disk_unknown,
@@ -175,7 +175,7 @@ enum class Message : uint16_t {
     setup_menu,
     no_midi_sent,
     setup,
-    patch_cycle,
+    patch_list,
     field,
     saved,
     song_read_failed,
@@ -382,7 +382,7 @@ enum class Message : uint16_t {
     line_break,
 };
 inline constexpr unsigned message_count = 377;
-inline constexpr uint32_t catalogue_schema = 0x776e2f85u;
+inline constexpr uint32_t catalogue_schema = 0x687c6ffdu;
 inline const char *(*lookup)(Message, bool) = nullptr;
 inline bool translated_ui = false;
 inline const char browser_text[] CNTRL_I18N_STORAGE = "Browser";
@@ -522,15 +522,15 @@ inline const char apply_prompt_button_spec[] CNTRL_I18N_STORAGE = "s";
 inline const Field apply_prompt_fields[] CNTRL_I18N_STORAGE = {
     {apply_prompt_button_name, apply_prompt_button_spec},
 };
-inline const char cycles_patches_text[] CNTRL_I18N_STORAGE = "Cycles:{cycles:u}  Patches:{patches:u}";
-inline const char cycles_patches_short[] CNTRL_I18N_STORAGE = "";
-inline const char cycles_patches_cycles_name[] CNTRL_I18N_STORAGE = "cycles";
-inline const char cycles_patches_cycles_spec[] CNTRL_I18N_STORAGE = "u";
-inline const char cycles_patches_patches_name[] CNTRL_I18N_STORAGE = "patches";
-inline const char cycles_patches_patches_spec[] CNTRL_I18N_STORAGE = "u";
-inline const Field cycles_patches_fields[] CNTRL_I18N_STORAGE = {
-    {cycles_patches_cycles_name, cycles_patches_cycles_spec},
-    {cycles_patches_patches_name, cycles_patches_patches_spec},
+inline const char lists_patches_text[] CNTRL_I18N_STORAGE = "Lists:{lists:u}  Patches:{patches:u}";
+inline const char lists_patches_short[] CNTRL_I18N_STORAGE = "";
+inline const char lists_patches_lists_name[] CNTRL_I18N_STORAGE = "lists";
+inline const char lists_patches_lists_spec[] CNTRL_I18N_STORAGE = "u";
+inline const char lists_patches_patches_name[] CNTRL_I18N_STORAGE = "patches";
+inline const char lists_patches_patches_spec[] CNTRL_I18N_STORAGE = "u";
+inline const Field lists_patches_fields[] CNTRL_I18N_STORAGE = {
+    {lists_patches_lists_name, lists_patches_lists_spec},
+    {lists_patches_patches_name, lists_patches_patches_spec},
 };
 inline const char tempo_cpu_text[] CNTRL_I18N_STORAGE = "Tempo:{tempo:s}  CPU:{cpu:s}";
 inline const char tempo_cpu_short[] CNTRL_I18N_STORAGE = "";
@@ -973,8 +973,8 @@ inline const char no_midi_sent_text[] CNTRL_I18N_STORAGE = "No MIDI sent";
 inline const char no_midi_sent_short[] CNTRL_I18N_STORAGE = "";
 inline const char setup_text[] CNTRL_I18N_STORAGE = "Setup";
 inline const char setup_short[] CNTRL_I18N_STORAGE = "";
-inline const char patch_cycle_text[] CNTRL_I18N_STORAGE = "Patch cycle";
-inline const char patch_cycle_short[] CNTRL_I18N_STORAGE = "";
+inline const char patch_list_text[] CNTRL_I18N_STORAGE = "Patch list";
+inline const char patch_list_short[] CNTRL_I18N_STORAGE = "";
 inline const char field_text[] CNTRL_I18N_STORAGE = "Field";
 inline const char field_short[] CNTRL_I18N_STORAGE = "";
 inline const char saved_text[] CNTRL_I18N_STORAGE = "Saved";
@@ -1619,7 +1619,7 @@ inline const Definition definitions[] CNTRL_I18N_STORAGE = {
     {aux_switch_text, aux_switch_short, nullptr, 0},
     {jack_mode_prompt_text, jack_mode_prompt_short, jack_mode_prompt_fields, 2},
     {apply_prompt_text, apply_prompt_short, apply_prompt_fields, 1},
-    {cycles_patches_text, cycles_patches_short, cycles_patches_fields, 2},
+    {lists_patches_text, lists_patches_short, lists_patches_fields, 2},
     {tempo_cpu_text, tempo_cpu_short, tempo_cpu_fields, 2},
     {disk_value_text, disk_value_short, disk_value_fields, 3},
     {disk_unknown_text, disk_unknown_short, nullptr, 0},
@@ -1742,7 +1742,7 @@ inline const Definition definitions[] CNTRL_I18N_STORAGE = {
     {setup_menu_text, setup_menu_short, nullptr, 0},
     {no_midi_sent_text, no_midi_sent_short, nullptr, 0},
     {setup_text, setup_short, nullptr, 0},
-    {patch_cycle_text, patch_cycle_short, nullptr, 0},
+    {patch_list_text, patch_list_short, nullptr, 0},
     {field_text, field_short, nullptr, 0},
     {saved_text, saved_short, nullptr, 0},
     {song_read_failed_text, song_read_failed_short, nullptr, 0},

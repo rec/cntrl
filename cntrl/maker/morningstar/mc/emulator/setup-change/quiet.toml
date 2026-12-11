@@ -10,5 +10,5 @@ channel = 1
 controller = 7
 value = 99
 
-[patch_cycles]
+[patch_lists]
 main = ['proof']

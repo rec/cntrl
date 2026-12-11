@@ -47,7 +47,7 @@ def destination(
     locations = trace.locations.get(change.setup, {})
     if (
         len(path) == 2
-        and path[0] == 'patch_cycles'
+        and path[0] == 'patch_lists'
         and not change.base.present
         and not change.host.present
         and change.pedal.present
@@ -59,7 +59,7 @@ def destination(
             change,
             data_files.Location(file=root, path=path),
             trace,
-            'Add this instrument cycle to the setup.',
+            'Add this instrument patch list to the setup.',
         )
     if change.setting_override == 'inherit':
         location = locations.get(tuple(path))
@@ -139,7 +139,7 @@ def destination(
             )
         )
         or (
-            path[0] in ('patches', 'patch_cycles', 'switches')
+            path[0] in ('patches', 'patch_lists', 'switches')
             and (
                 path[-1]
                 in ('program', 'bank', 'msb', 'lsb', 'volume', 'pan', 'display_name')
@@ -166,7 +166,7 @@ def destination(
         if suffix and not isinstance(current.value, dict):
             # An integer program or a derived parent that cannot express clearing
             # becomes the complete, authoritative program selection.
-            if not path or path[0] not in ('patches', 'patch_cycles', 'switches'):
+            if not path or path[0] not in ('patches', 'patch_lists', 'switches'):
                 break
             parent_path = path[:length]
             return placed(
@@ -301,7 +301,10 @@ def apply_change(document: MutableMapping[str, object], change: Change) -> None:
                 if list(removals[index])[: len(path)] == path:
                     del removals[index]
             removals.append(path)
-    assign(document, change.destination.path, change.pedal)
+    destination_path = change.destination.path
+    if destination_path[:1] == ['patch_lists'] and 'patch_cycles' in document:
+        destination_path = ['patch_cycles', *destination_path[1:]]
+    assign(document, destination_path, change.pedal)
 
 
 def placed(

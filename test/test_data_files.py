@@ -81,6 +81,27 @@ def test_merges_lists_scalars_and_nested_dictionaries(tmp_path: Path) -> None:
     assert all(str(first) in e and str(second) in e for e in errors)
 
 
+def test_combining_old_and_new_patch_list_sources_keeps_edit_locations(
+    tmp_path: Path,
+) -> None:
+    old, new = tmp_path / 'old.toml', tmp_path / 'new.toml'
+    old.write_text('[patch_cycles]\nSounds = ["Old"]\n')
+    new.write_text('[patch_lists]\nSounds = ["New"]\n')
+    expression = data_files.DataFile(name='Show', paths=[old, new])
+    trace = data_files.Trace()
+    errors: list[str] = []
+    assert data_files.load(expression, True, errors, trace=trace) == {
+        'patch_lists': {'Sounds': ['Old', 'New']},
+    }
+    assert not errors
+    assert trace.locations['Show']['patch_lists', 'Sounds', 0] == data_files.Location(
+        file=old.resolve(), path=['patch_cycles', 'Sounds', 0]
+    )
+    assert trace.locations['Show']['patch_lists', 'Sounds', 1] == data_files.Location(
+        file=new.resolve(), path=['patch_lists', 'Sounds', 0]
+    )
+
+
 def test_strict_merge_retains_equal_values_and_finds_all_conflicts(
     tmp_path: Path,
 ) -> None:

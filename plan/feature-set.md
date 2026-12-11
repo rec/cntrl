@@ -24,7 +24,7 @@ known program selections without reversing arbitrary effects.
 #### Favorites and recent selections
 
 Keep a small favorites list and a list of recently used patches across setups.
-Allow quick access without traversing the full collection of patch cycles. Store
+Allow quick access without traversing the full collection of patch lists. Store
 the patch's instrument identity alongside its name so similarly named sounds
 remain distinct.
 

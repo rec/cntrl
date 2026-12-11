@@ -250,7 +250,7 @@ def convert(document: dict, bank: int) -> models.Setup:
                 'performance': {'type': 'browser', 'min_displays': 3},
                 'banked': {'type': 'banked', 'patch': 'Banked'},
             },
-            'patch_cycles': {'Imported': ['Banked']},
+            'patch_lists': {'Imported': ['Banked']},
             'patches': {
                 'Banked': {
                     'type': 'banked',

@@ -188,7 +188,7 @@ filename = 'intro.mid'
     root.write_text("""instrument_files = ['instruments/live.toml']
 [patches.sound]
 program = 12
-[patch_cycles]
+[patch_lists]
 main = ['sound', 'play']
 """)
     geometry = asset.Geometry(width=8, height=8)

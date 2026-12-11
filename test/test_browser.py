@@ -29,6 +29,31 @@ def target() -> models.Target:
     )
 
 
+def test_legacy_patch_list_setup_compiles_and_exports_current_names(
+    target: models.Target,
+) -> None:
+    legacy = {
+        'patch_cycles': {'Sounds': [{'operation': 'next-patch-cycle'}]},
+        'patch_cycle_seeds': {'Sounds': 42},
+        'scrolling': {'cycles': 'left'},
+        'patch_views': {
+            'patch': {
+                'fields': ['patch_cycle.name', 'display_name'],
+                'line_styles': {'patch_cycle.name': {'font_name': 'Arimo'}},
+            }
+        },
+    }
+    data = compiler.compile_show(legacy, {}, [], target)
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    assert exported['patch_lists']['Sounds'][0]['operation'] == 'next-patch-list'
+    assert exported['patch_list_seeds'] == {'Sounds': 42}
+    assert exported['scrolling']['patch_lists'] == 'left'
+    assert exported['patch_views']['patch']['fields'][0] == 'patch_list.name'
+    assert set(exported['patch_views']['patch']['line_styles']) == {'patch_list.name'}
+    assert 'patch_cycles' not in exported
+    assert compiler.compile_show(exported, {}, [], target) == data
+
+
 @pytest.mark.parametrize('period', [5, '5 seconds', '5000 ms'])
 def test_custom_pulse_round_trip(
     show: dict[str, object],
@@ -190,7 +215,7 @@ def test_scroll_durations_and_directions_survive_resolved_export(
         'vertical_duration': 0.375,
         'send': 'up',
         'patches': 'down',
-        'cycles': 'left',
+        'patch_lists': 'left',
     }
     data = compiler.compile_show(show, definitions, [], target)
     _, _, _, _, ni, nc, np, _, _, _ = compiler_wire.HEADER.unpack_from(data)
@@ -210,7 +235,7 @@ def test_scroll_defaults_use_horizontal_motion(show: dict[str, object]) -> None:
         'vertical_duration': 0.2,
         'send': 'right',
         'patches': 'right',
-        'cycles': 'right',
+        'patch_lists': 'right',
     }
 
 
@@ -221,7 +246,7 @@ def test_invalid_scroll_duration_is_rejected(field: str, value: object) -> None:
         models.Setup(scrolling={field: value})
 
 
-@pytest.mark.parametrize('field', ['send', 'patches', 'cycles'])
+@pytest.mark.parametrize('field', ['send', 'patches', 'patch_lists'])
 def test_invalid_scroll_direction_is_rejected(field: str) -> None:
     with pytest.raises(ValueError, match=field):
         models.Setup(scrolling={field: 'diagonal'})
@@ -319,7 +344,7 @@ def test_usb_ports_round_trip_independently(
 
 def test_trs_roles_control_routing_and_round_trip(target: models.Target) -> None:
     jack = 'configurable-1'
-    setup = {'patch_cycles': {'Live': [{'type': 'start', 'output': jack}]}}
+    setup = {'patch_lists': {'Live': [{'type': 'start', 'output': jack}]}}
     capable = target.model_copy(
         update={
             'midi_endpoints': [
@@ -550,7 +575,7 @@ def test_reference_uses_literal_patch_key(key: str, target: models.Target) -> No
 def test_reports_errors_across_all_patch_entries(
     show: dict[str, object], definitions: object, target: models.Target
 ) -> None:
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [
             {
                 'type': 'program-change',
@@ -583,7 +608,7 @@ def test_zero_matches_always_fail(
     take_first: bool,
 ) -> None:
     show['take_first_match'] = take_first
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [{'type': 'program-change', 'instrument': 'a', 'program': 'absent'}]
     }
     with pytest.raises(compiler_errors.CompilationError, match='no patch matches'):
@@ -610,7 +635,7 @@ def test_regex_search_uses_first_seen_order_and_explicit_bank_filter(
             },
         ]
     }
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [{'type': 'program-change', 'instrument': 'a', 'program': 'Flute'}]
     }
     with pytest.raises(compiler_errors.CompilationError, match='multiple matches'):
@@ -620,13 +645,13 @@ def test_regex_search_uses_first_seen_order_and_explicit_bank_filter(
     patch_offset = 76 + 2 * 68 + 68
     assert data[patch_offset + 4 : patch_offset + 7] == bytes([8, 1, 2])
     show['take_first_match'] = False
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [
             {'bank': 0, 'type': 'program-change', 'instrument': 'a', 'program': 'Flute'}
         ]
     }
     assert compiler.compile_show(show, definitions, [table], target) == data
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [{'type': 'program-change', 'instrument': 'a', 'program': '^Flute$'}]
     }
     with pytest.raises(compiler_errors.CompilationError, match='no patch matches'):
@@ -663,7 +688,7 @@ def test_display_name_precedence_preserves_original_and_round_trips(
             }
         ]
     }
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [
             {
                 'type': 'program-change',
@@ -681,7 +706,7 @@ def test_display_name_precedence_preserves_original_and_round_trips(
     program = exported['definitions']['programs'][0]
     assert program['name'] == 'Trumpet 2'
     assert program.get('display_name') == program_label
-    assert exported['patch_cycles']['wind'][0].get('display_name') == patch_label
+    assert exported['patch_lists']['wind'][0].get('display_name') == patch_label
     assert compiler.compile_show(exported, {'profiles': []}, [], target) == data
 
 
@@ -701,7 +726,7 @@ def test_two_show_labels_share_one_program_description(
             }
         ],
     )
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [
             {
                 'display_name': 'Opening solo',
@@ -720,12 +745,12 @@ def test_two_show_labels_share_one_program_description(
     data = compiler.compile_show(show, {}, [], target)
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert len(exported['definitions']['programs']) == 1
-    assert [p['display_name'] for p in exported['patch_cycles']['wind']] == [
+    assert [p['display_name'] for p in exported['patch_lists']['wind']] == [
         'Opening solo',
         'Encore',
     ]
     assert compiler.compile_show(exported, {}, [], target) == data
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [
             {'type': 'program-change', 'instrument': 'a', 'program': 'Muted Trumpet'}
         ]
@@ -749,7 +774,7 @@ def test_display_override_does_not_require_rendering_original_name(
             }
         ]
     }
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [{'type': 'program-change', 'instrument': 'a', 'program': 1}]
     }
     data = compiler.compile_show(show, definitions, [table], target)
@@ -771,7 +796,7 @@ def test_name_cannot_override_known_synthesizer_name(
             }
         ]
     }
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [
             {
                 'name': 'Opening solo',
@@ -789,7 +814,7 @@ def test_table_conflicts_are_collected_and_missing_metadata_is_filled(
     show: dict[str, object], definitions: object, target: models.Target
 ) -> None:
     base = {'instrument': 'synth', 'profile': 'stock', 'program': 1}
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [{'type': 'program-change', 'instrument': 'a', 'program': 'Flute'}]
     }
     first = {'patches': [dict(base, tags=['wind'])]}
@@ -806,14 +831,14 @@ def test_table_conflicts_are_collected_and_missing_metadata_is_filled(
 def test_bankless_pc_is_not_bank_zero_and_omission_sends_no_bank(
     show: dict[str, object], definitions: object, target: models.Target
 ) -> None:
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [{'type': 'program-change', 'instrument': 'a', 'program': 12}]
     }
     data = compiler.compile_show(show, definitions, [], target)
     offset = 76 + 2 * 68 + 68
     assert data[offset + 4 : offset + 9] == bytes([11, 255, 255, 255, 255])
     assert data[offset + 12 : offset + 17] == b'PC 12'
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'wind': [
             {'type': 'program-change', 'instrument': 'a', 'program': 12, 'bank': 0}
         ]
@@ -826,7 +851,7 @@ def test_bankless_pc_is_not_bank_zero_and_omission_sends_no_bank(
 def test_all_display_fields_are_checked(
     show: dict[str, object], definitions: object, target: models.Target
 ) -> None:
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'bad\ntag': [
             {
                 'type': 'program-change',
@@ -855,14 +880,14 @@ def test_profile_sysex_files_are_not_read_or_encoded(
 def test_bad_tag_does_not_hide_errors_in_other_tags(
     show: dict[str, object], definitions: object, target: models.Target
 ) -> None:
-    show['patch_cycles'] = {
+    show['patch_lists'] = {
         'bad': 1,
         'wind': [{'type': 'program-change', 'instrument': 'missing', 'program': 12}],
     }
     with pytest.raises(compiler_errors.CompilationError) as failure:
         compiler.compile_show(show, definitions, [], target)
-    assert 'patch_cycles.bad' in str(failure.value)
-    assert 'patch_cycles.wind[0]' in str(failure.value)
+    assert 'patch_lists.bad' in str(failure.value)
+    assert 'patch_lists.wind[0]' in str(failure.value)
 
 
 def test_cli_compiles_and_reports_counts_and_routes(
@@ -891,7 +916,7 @@ def test_cli_compiles_and_reports_counts_and_routes(
         == setup_bundle.reindex({'show': expected})['show'].hex()
     )
     report = capsys.readouterr().out
-    assert '2 instruments, 2 patch cycles, 4 patches' in report
+    assert '2 instruments, 2 patch lists, 4 patches' in report
     assert 'a: channel 1 to din' in report and 'b: channel 2 to trs' in report
 
 
@@ -901,8 +926,8 @@ def test_cli_does_not_write_binary_when_patches_have_errors(
     document = tmp_path / 'invalid.toml'
     document.write_text(
         '[instruments.a]\ninstrument="synth"\nprofile="stock"\nchannel=1\noutput="din"\n'
-        '[[patch_cycles.wind]]\ntype="program-change"\ninstrument="a"\nprogram=0\n'
-        '[[patch_cycles.wind]]\ntype="program-change"\ninstrument="a"\nprogram=129\n'
+        '[[patch_lists.wind]]\ntype="program-change"\ninstrument="a"\nprogram=0\n'
+        '[[patch_lists.wind]]\ntype="program-change"\ninstrument="a"\nprogram=129\n'
     )
     output = tmp_path / 'show.bin'
     monkeypatch.setattr(

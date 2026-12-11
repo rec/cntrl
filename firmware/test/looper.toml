@@ -42,7 +42,7 @@ operation = 'midi-looper'
 action = 'load'
 filename = '42-1.mid'
 
-[patch_cycles]
+[patch_lists]
 loop = ['record', 'play', 'undo', 'clear', 'save', 'load', 'direction']
 
 [patches.direction]

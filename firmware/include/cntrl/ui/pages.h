@@ -467,7 +467,7 @@ public:
                 i18n::format(out, sizeof(out), id, args...);
 #endif
             };
-            format_status(rows[0], 1, i18n::Message::cycles_patches, status.cycles, status.patches);
+            format_status(rows[0], 1, i18n::Message::lists_patches, status.patch_lists, status.patches);
             char tempo[24], cpu[8] = "--.-%", uptime[32], git[16] = {};
             number_text(tempo, sizeof(tempo),
                 status_snapshot ? status_snapshot->tempo_period_us : source_period(clock_selection()), 3, 2);

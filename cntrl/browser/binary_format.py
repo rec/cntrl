@@ -97,12 +97,12 @@ def unpack(data: bytes, kind: Kind) -> Document:
         elif tag == PATCH_EDIT_ORIGINS and kind == Kind.setup:
             if flags or size < 8 or size % 4:
                 raise DocumentFormatError('invalid local patch origins')
-        elif tag == CYCLE_RECIPE and kind == Kind.setup:
+        elif tag == PATCH_LIST_RECIPE and kind == Kind.setup:
             if flags or size != 68 or data[cursor + size - 1]:
-                raise DocumentFormatError('invalid automatic cycle recipe')
-        elif tag == CYCLE_PROGRAMS and kind == Kind.setup:
-            if flags or size < 8 or any(r.tag == CYCLE_PROGRAMS for r in records):
-                raise DocumentFormatError('invalid automatic cycle program list')
+                raise DocumentFormatError('invalid automatic patch list recipe')
+        elif tag == PATCH_LIST_PROGRAMS and kind == Kind.setup:
+            if flags or size < 8 or any(r.tag == PATCH_LIST_PROGRAMS for r in records):
+                raise DocumentFormatError('invalid automatic patch list program list')
         elif (
             tag
             in (
@@ -187,8 +187,8 @@ def has_opaque(data: bytes, kind: Kind = Kind.setup) -> bool:
                 SOURCE,
                 SETTING_OVERRIDES,
                 PATCH_EDIT_ORIGINS,
-                CYCLE_RECIPE,
-                CYCLE_PROGRAMS,
+                PATCH_LIST_RECIPE,
+                PATCH_LIST_PROGRAMS,
             )
             or kind == Kind.songs
             and r.tag
@@ -241,8 +241,8 @@ SETLIST_ARTWORK = 8
 SETLIST_TITLE_CONTRAST = 9
 SCENE_ARTWORK = 10
 SCENE_TITLE_STYLE = 11
-CYCLE_RECIPE = 12
-CYCLE_PROGRAMS = 13
+PATCH_LIST_RECIPE = 12
+PATCH_LIST_PROGRAMS = 13
 SONG_APPEARANCE = 14
 SETLIST_APPEARANCE = 15
 REQUIRED = 1
