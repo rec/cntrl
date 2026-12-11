@@ -35,7 +35,7 @@ public:
     unsigned trim_prepared_storage(unsigned budget = 1) {
         if (active() || cleaning()) return 0;
         unsigned retired = deliveries_.trim(budget);
-        if (retired < budget) retired += notes_.trim(budget - retired);
+        if (retired < budget) retired += reverse_index_.release_storage();
         if (retired < budget && tracks_.capacity()) { tracks_.release(); ++retired; }
         return retired;
     }
@@ -185,20 +185,18 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_file_cancel)
 #endif
-    void cancel() { terminate_outputs_ |= sysex_outputs(); tracks_.clear(); notes_.clear(); std::memset(controls_, 0, sizeof(controls_)); parser_.reset(); status_ = Status::idle; }
+    void cancel() { terminate_outputs_ |= sysex_outputs(); tracks_.clear(); reverse_index_.clear(); parser_.reset(); status_ = Status::idle; }
     void discard_cleanup() {
         cancel(); if (sink_) sink_->forget_source(uint16_t(0xe000 + owner_)); terminate_outputs_ = 0;
     }
 private:
     struct Track { uint32_t cursor = 0, end = 0; uint64_t tick = 0; uint8_t running = 0; Event head; bool ready = false, ended = false; };
-    struct Held { uint8_t channel, note, velocity; };
     Sink *sink_ = nullptr;
     MidiFile *source_, *index_;
     MidiPhrase phrase_;
     PlayMidiFilePatch settings_;
     CheckedArray<Track> tracks_;
-    CheckedList<Held> notes_;
-    uint8_t controls_[16][6] = {};
+    PhraseReverseIndex reverse_index_;
     Status status_ = Status::idle;
     unsigned owner_ = 0;
     struct OwnerDelivery { unsigned owner; Bridge::Delivery delivery; };
@@ -310,26 +308,12 @@ private:
         }
         if (!chosen) {
             if (group_last_) { fail(); return; }
-            if (!notes_.empty()) {
-                const auto last = notes_.back();
-                auto oldest = std::find_if(notes_.begin(), notes_.end(), [&](const Held &held) {
-                    return held.channel == last.channel && held.note == last.note;
-                });
-                const auto note = *oldest;
-                notes_.erase(oldest);
-                Event release; release.time = time_; release.status = uint8_t(0x80 | note.channel);
-                release.first = note.note; release.reverse_value = note.velocity;
+            Event release;
+            if (reverse_index_.finish_note(time_,release) || (settings_.reverse && reverse_index_.finish_pedal(time_,release))) {
                 append_event(release); return;
             }
-            if (settings_.reverse) for (unsigned channel = 0; channel < 16; ++channel)
-                for (unsigned controller = 0; controller < 6; ++controller) if (controls_[channel][controller]) {
-                    Event release; release.time = time_; release.status = uint8_t(0xb0 | channel);
-                    release.first = uint8_t(64 + controller); release.reverse_value = controls_[channel][controller];
-                    controls_[channel][controller] = 0;
-                    append_event(release); return;
-                }
             if (!phrase_.finish(time_)) { fail(); return; }
-            notes_.clear(); tracks_.release(); status_ = Status::playing; return;
+            reverse_index_.release_storage(); tracks_.release(); status_ = Status::playing; return;
         }
         uint64_t delta = chosen->tick - tick_;
         if (delta > (UINT64_MAX - remainder_) / numerator_) { fail(); return; }
@@ -347,20 +331,7 @@ private:
         }
         event.time = time_;
         if (event.status == 0xf8) has_clock_ = true;
-        unsigned kind = event.status >> 4;
-        if (kind == 9 && event.second) {
-            if (!notes_.append({uint8_t(event.status & 15), event.first, event.second})) { fail(); return; }
-        }
-        if (kind == 8 || (kind == 9 && !event.second)) {
-            auto note = std::find_if(notes_.begin(), notes_.end(), [&](const Held &held) {
-                return held.channel == (event.status & 15) && held.note == event.first;
-            });
-            if (note != notes_.end()) { event.reverse_value = note->velocity; notes_.erase(note); }
-        }
-        if (kind == 11 && event.first >= 64 && event.first <= 69) {
-            auto &value = controls_[event.status & 15][event.first - 64];
-            event.reverse_value = value; value = event.second;
-        }
+        if (!reverse_index_.add(event)) { fail(); return; }
         if (event.status == 0xf0) {
             if (group_last_) { fail(); return; }
             if (!event.complete_sysex) group_last_ = phrase_.count() + 1;

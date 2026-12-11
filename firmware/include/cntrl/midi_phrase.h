@@ -103,6 +103,71 @@ bool read_phrase_event(ReadEvent read, unsigned count, uint64_t duration,
 
 enum class PhraseTimeBase { beats, microseconds };
 
+class PhraseReverseIndex {
+public:
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(phrase_index_reverse_value)
+#endif
+    bool add(PhraseEvent &event, bool require_attack = false) {
+        const unsigned kind = event.status >> 4, channel = event.status & 15;
+        if (kind == 9 && event.second) {
+            if (held_.size() == held_.capacity() && !held_.reserve(held_.size() + 8)) return false;
+            return held_.append({uint8_t(channel),event.first,event.second}) != nullptr;
+        }
+        if (kind == 8 || kind == 9) {
+            if (held_.empty()) return !require_attack;
+            auto *attack = std::find_if(held_.begin(),held_.end(),[&](const Attack &a) {
+                return a.channel == channel && a.pitch == event.first;
+            });
+            if (attack == held_.end()) return !require_attack;
+            event.reverse_value = attack->velocity;
+            std::move(attack + 1,held_.end(),attack);
+            held_.resize(held_.size() - 1);
+        } else if (kind == 11 && event.first >= 64 && event.first <= 69) {
+            auto &previous = pedals_[channel][event.first - 64];
+            event.reverse_value = previous;
+            previous = event.second;
+        }
+        return true;
+    }
+
+    bool finish_note(uint64_t time,PhraseEvent &event) {
+        if (held_.empty()) return false;
+        const auto last = held_.back();
+        event = {};
+        event.time = time; event.status = uint8_t(0x80 | last.channel); event.first = last.pitch;
+        return add(event);
+    }
+
+    bool finish_pedal(uint64_t time,PhraseEvent &event) {
+        for (unsigned channel = 0; channel < 16; ++channel) {
+            for (unsigned controller = 0; controller < 6; ++controller) {
+                if (!pedals_[channel][controller]) continue;
+                event = {};
+                event.time = time; event.status = uint8_t(0xb0 | channel); event.first = uint8_t(64 + controller);
+                return add(event);
+            }
+        }
+        return false;
+    }
+
+    void clear() {
+        held_.clear();
+        std::memset(pedals_,0,sizeof(pedals_));
+    }
+
+    unsigned release_storage() {
+        const bool allocated = held_.capacity() != 0;
+        held_.release();
+        return allocated;
+    }
+
+private:
+    struct Attack { uint8_t channel, pitch, velocity; };
+    CheckedArray<Attack> held_;
+    uint8_t pedals_[16][6] = {};
+};
+
 class MidiPhrase {
 public:
     void begin_file(MidiFile &index, PhraseTimeBase time_base) {
@@ -257,26 +322,11 @@ public:
         if (reverse_.size == count_) return true;
         MemoryBuffer values;
         if (!values.resize(count_)) return false;
-        std::memset(values.data,0,count_);
-        struct Onset { uint8_t channel, note, velocity, padding; };
-        CheckedArray<Onset> onsets;
-        uint8_t holds[16][6] = {};
+        PhraseReverseIndex index;
         for (unsigned i = 0; i < count_; ++i) {
-            PhraseEvent e; if (!event(i,e)) return false;
-            unsigned kind = e.status >> 4, channel = e.status & 15;
-            if (kind == 9 && e.second) {
-                if (onsets.size() == onsets.capacity() && !onsets.reserve(onsets.size() + 8)) return false;
-                if (!onsets.append({uint8_t(channel),e.first,e.second,0})) return false;
-            } else if (kind == 8 || (kind == 9 && !e.second)) {
-                unsigned j = 0;
-                while (j < onsets.size() && (onsets[j].channel != channel || onsets[j].note != e.first)) ++j;
-                if (j == onsets.size()) return false;
-                values.data[i] = onsets[j].velocity;
-                for (unsigned k = j + 1; k < onsets.size(); ++k) onsets[k - 1] = onsets[k];
-                onsets.resize(onsets.size() - 1);
-            } else if (kind == 11 && e.first >= 64 && e.first <= 69) {
-                values.data[i] = holds[channel][e.first - 64]; holds[channel][e.first - 64] = e.second;
-            }
+            PhraseEvent event;
+            if (!this->event(i,event) || !index.add(event,true)) return false;
+            values.data[i] = event.reverse_value;
         }
         reverse_.swap(values); return true;
     }

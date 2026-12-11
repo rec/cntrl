@@ -57,11 +57,11 @@ Reverse walks logical events from the far boundary. Preserve packet order inside
 - Exercise stop, direction change, looping, output stalls and cancellation with sounding notes. Check for duplicate attacks, lost releases and stuck controllers. Keep a stopped loop while working with a file, then play the original loop again.
 - Extend the existing [file](../firmware/test/test_midi_file.cpp), [loop](../firmware/test/test_midi_looper.cpp), [arp](../firmware/test/test_arpeggiator.cpp) and [reverse stream](../firmware/test/test_midi_stream_reverse.cpp) tests at their normal entry points. Use the [looper measurement](../firmware/test/measure_midi_looper.cpp) and the target firmware build to check the resource budget. Each cutover should pass its consumer's tests before the next one begins.
 
-## Host resource comparison
+## Resource comparison
 
-The host looper measurement uses the same optimized test program against the headers from `3c213baa` and the shared phrase implementation. For a 512-event note loop on one output, both versions retain 3,584 bytes of MIDI records. Phrase allocations fall from 3,672 to 3,664 bytes at rest. Peak checked allocation rises from 5,560 to 7,088 bytes while the packed event buffer grows. Preparing reverse playback peaks at 4,520 bytes on the baseline and 4,512 bytes with shared phrases.
+The host looper measurement uses the same optimized test program against the headers from `3c213baa` and the shared phrase implementation. For a 512-event note loop on one output, both versions retain 3,584 bytes of MIDI records. Phrase allocations fall from 3,672 to 3,664 bytes at rest. Peak checked allocation rises from 5,560 to 7,088 bytes while the packed event buffer grows. Preparing reverse playback peaks at 4,520 bytes on the baseline and 4,504 bytes with shared phrases.
 
-Across seven alternating runs, the median of the per-run maximum receive time was 2.0 µs for both versions. The median of the maximum poll time went from 20.7 to 24.0 µs and the median reverse preparation time went from 13.7 to 15.6 µs. These are host observations. The firmware build measures linked resource use. Physical pedal service latency still needs measurement.
+Across seven alternating runs, the median of the per-run maximum receive time went from 2.5 to 2.1 µs. The median of the maximum poll time went from 24.8 to 26.1 µs and the median reverse preparation time went from 16.6 to 18.6 µs. These are host observations. The firmware build measures linked resource use. Physical pedal service latency has not been measured.
 
 ## Additional work beyond the prompt
 

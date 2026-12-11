@@ -408,6 +408,24 @@ void capture_growth_failure_preserves_the_committed_take() {
     s.loop.stop(); s.loop.poll(s.clock(),true,3,s.sink);
     assert(!s.sink.loop_cleaning());
 }
+void reverse_index_allocation_failure_keeps_the_stopped_take_playable() {
+    Session s;
+    s.take();
+    s.loop.stop(); s.poll(s.position);
+    const unsigned retained = cntrl::memory_used;
+    cntrl::memory_fail_after = 1;
+    assert(!s.loop.direction({0,1,false}));
+    cntrl::memory_fail_after = -1;
+    assert(!s.loop.backward() && !s.loop.direction_pending() && s.loop.error() == MidiLooper::Error::memory);
+    assert(s.loop.state() == MidiLooper::State::stopped && s.loop.events() == 2);
+    assert(cntrl::memory_used == retained);
+    s.sink.sent[0].clear();
+    assert(s.loop.play_stop(s.clock())); s.poll(MidiLooper::beat * 3);
+    s.poll(MidiLooper::beat * 3 + MidiLooper::beat / 2);
+    assert(s.sink.sent[0].size() == 2);
+    assert(s.sink.sent[0][0].bytes[0] == 0x90 && s.sink.sent[0][0].bytes[1] == 60);
+    assert(s.sink.sent[0][1].bytes[0] == 0x80 && s.sink.sent[0][1].bytes[1] == 60);
+}
 void event_and_decoder_growth_failures_report_memory_without_replacing_the_take() {
     for (bool decoder : {false,true}) {
         Session s; s.take();
@@ -611,6 +629,7 @@ int main() {
     status_preserves_long_duration_and_following_fields();
     idle_configuration_and_failed_arm_preserve_available_memory();
     capture_growth_failure_preserves_the_committed_take();
+    reverse_index_allocation_failure_keeps_the_stopped_take_playable();
     event_and_decoder_growth_failures_report_memory_without_replacing_the_take();
     first_wrap_and_thousands_of_irregular_cycles_keep_absolute_phase();
     a_silent_take_has_a_positive_length_and_can_be_stopped();
