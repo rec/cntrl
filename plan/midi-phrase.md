@@ -59,18 +59,18 @@ Reverse walks logical events from the far boundary. Preserve packet order inside
 
 ## Resource comparison
 
-The host looper measurement uses the same optimized test program against the headers from `3c213baa` and the shared phrase implementation. For a 512-event note loop on one output, both versions retain 3,584 bytes of MIDI records. Phrase allocations fall from 3,672 to 3,664 bytes at rest. Peak checked allocation rises from 5,560 to 7,088 bytes while the packed event buffer grows. Preparing reverse playback peaks at 4,520 bytes on the baseline and 4,504 bytes with shared phrases.
+The host looper measurement uses the same optimized test program against the headers from `3c213baa` and the shared phrase implementation. For a 512-event note loop on one output, both versions retain 3,584 bytes of MIDI records. The initial packed layout reduced phrase allocations at rest from 3,672 to 3,664 bytes and raised peak checked allocation from 5,560 to 7,088 bytes. With separate timestamp and MIDI-byte buffers restored, the retained allocation is back to 3,672 bytes and the peak is back to 5,560 bytes. Reverse preparation peaks at 4,512 bytes with separate buffers and the shared reverse index, compared with 4,504 bytes in the packed layout and 4,520 bytes at baseline.
 
-Across seven alternating runs, the median of the per-run maximum receive time went from 2.5 to 2.1 µs. The median of the maximum poll time went from 24.8 to 26.1 µs and the median reverse preparation time went from 16.6 to 18.6 µs. These are host observations. The firmware build measures linked resource use. Physical pedal service latency has not been measured.
+In seven alternating runs comparing packed and separate buffers, the median of the per-run maximum receive time went from 4.1 to 2.0 µs. The median of the maximum poll time went from 19.8 to 18.5 µs and the median reverse preparation time went from 14.2 to 12.9 µs. Individual timings varied with host scheduling. Physical pedal service latency has not been measured.
 
 The MC6 Pro baseline link uses the archived `3c213baa` headers with the same target sources and toolchain. The firmware linked successfully. The baseline package export stopped at a catalogue mismatch between the archived headers and the current language packs. The application link reports the following sizes in bytes.
 
 | Region | Baseline | Shared phrases | Change |
 | --- | ---: | ---: | ---: |
-| Flash code | 485,600 | 487,936 | +2,336 |
-| ITCM use | 192,492 | 191,436 | −1,056 |
-| ITCM headroom | 4,116 | 5,172 | +1,056 |
-| DTCM use | 315,648 | 315,936 | +288 |
+| Flash code | 485,600 | 487,920 | +2,320 |
+| ITCM use | 192,492 | 191,292 | −1,200 |
+| ITCM headroom | 4,116 | 5,316 | +1,200 |
+| DTCM use | 315,648 | 316,000 | +352 |
 | RAM2 static use | 91,392 | 91,392 | 0 |
 
 ## Implementation checks
