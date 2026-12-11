@@ -390,6 +390,42 @@ void mono_capture_keeps_note_order_across_the_compact_time_limit() {
     assert(sink.sent[1].bytes[1] == 60 && sink.sent[1].bytes[2] == 11);
     assert(sink.sent[2].bytes[1] == 65 && sink.sent[2].bytes[2] == 90);
 }
+void imported_overlapping_notes_share_expression_and_keep_group_order() {
+    using cntrl::midi::MidiPhrase;
+    using cntrl::midi::Packet;
+    MidiPhrase phrase;
+    const Packet first{9,{0x90,60,30}}, second{9,{0x90,65,90}},
+        bend{14,{0xe0,0,72}}, off_first{8,{0x80,60,0}}, off_second{8,{0x80,65,0}};
+    const Packet volume[] = {{11,{0xb0,7,90}}, {11,{0xb0,39,6}}};
+    assert(phrase.append(&first,1,0) && phrase.append(&second,1,0));
+    assert(phrase.append(&bend,1,beat / 4) && phrase.append(volume,2,beat / 2));
+    assert(phrase.append(&off_first,1,beat) && phrase.append(&off_second,1,beat));
+    assert(phrase.finish(beat));
+    Sink sink;
+    cntrl::midi::MidiArpeggiator arp;
+    auto p = settings(true);
+    arp.configure(p.data()); arp.poll({0,1,true},1,0,sink);
+    assert(arp.begin_import({0,5}));
+    for (unsigned row = 0; row < phrase.count(); ++row) assert(arp.import_event(phrase,row));
+    assert(arp.finish_import({0,1,true}));
+    const uint64_t gate = beat / 5;
+    for (unsigned step = 1; step <= 2; ++step) {
+        const uint64_t at = step * beat / 4;
+        arp.poll({at,1,true},1,0,sink);
+        arp.poll({at + gate / 4,1,true},1,0,sink);
+        arp.poll({at + gate / 2,1,true},1,0,sink);
+        arp.poll({at + gate,1,true},1,0,sink);
+    }
+    assert(sink.sent.size() == 10);
+    for (unsigned step = 0; step < 2; ++step) {
+        const unsigned row = step * 5;
+        assert(sink.sent[row].bytes[0] == 0x94 && sink.sent[row].bytes[1] == (step ? 65 : 60));
+        assert(sink.sent[row + 1].bytes[0] == 0xe4 && sink.sent[row + 1].bytes[2] == 72);
+        assert(sink.sent[row + 2].bytes[0] == 0xb4 && sink.sent[row + 2].bytes[1] == 7);
+        assert(sink.sent[row + 3].bytes[0] == 0xb4 && sink.sent[row + 3].bytes[1] == 39);
+        assert(sink.sent[row + 4].bytes[0] == 0x84);
+    }
+}
 int main() {
     cntrl::memory_budget = 524288;
     random_choice_repeats_a_seed_across_a_nontrivial_bank();
@@ -410,6 +446,7 @@ int main() {
     mono_reorders_complete_gestures_and_pairs_repeated_pitches();
     imported_phrase_pairs_repeated_attacks_with_the_oldest_release();
     mono_capture_keeps_note_order_across_the_compact_time_limit();
+    imported_overlapping_notes_share_expression_and_keep_group_order();
     tempo_changes_preserve_the_grid_and_external_start_can_be_armed();
     one_blocked_output_does_not_stall_the_other_output();
 }

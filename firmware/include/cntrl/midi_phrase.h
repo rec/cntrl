@@ -137,11 +137,12 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_phrase_reserve)
 #endif
-    bool reserve(unsigned events, unsigned bytes) {
+    bool reserve(unsigned events, unsigned bytes, unsigned groups = 0) {
         const unsigned event_capacity = (events + 31) / 32 * 32;
         const unsigned byte_capacity = (bytes + 95) / 96 * 96;
         return grow(times_,event_capacity * time_width()) && grow(bytes_,byte_capacity)
-            && grow(checkpoints_,((events + 31) / 32) * 4);
+            && grow(checkpoints_,((events + 31) / 32) * 4)
+            && (!groups || grow(groups_,((groups + 7) / 8) * 8 * sizeof(Group)));
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_phrase_capture)

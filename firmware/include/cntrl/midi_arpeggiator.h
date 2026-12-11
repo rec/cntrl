@@ -35,7 +35,7 @@ public:
         if (!order_.reserve(capacity_ / 2)
             || !sink_->reserve_playback_state(capacity_ * outputs,outputs_,imported_transform_.channels(channels_),1)
             || !sink_->reserve_arpeggiator_ownership(outputs)) return false;
-        file_bank_.clear(); file_groups_.clear(); file_snapshot_.clear();
+        file_bank_.clear(); file_groups_.clear(); file_snapshot_.clear(); file_expression_.clear();
         file_capture_.reset(2000); candidate_events_ = 0;
         importing_ = true; error_ = Error::none; return true;
     }
@@ -60,9 +60,9 @@ public:
             if (candidate_events_ + 2 > capacity_) return false;
             Segment segment; segment.attack = row; segment.key = note_key(packet); segment.begin = time;
             candidate_events_ += 2;
-            for (const auto &group : file_snapshot_) {
-                if (!matches_expression(segment,group)) continue;
-                if (!add_file_expression(segment,group,0)) return false;
+            for (auto &group : file_snapshot_) {
+                if (!matches_expression(segment,group.key)) continue;
+                if (!add_import_expression(segment,group,0)) return false;
             }
             return file_bank_.append(std::move(segment)) != nullptr;
         }
@@ -73,6 +73,16 @@ public:
                 break;
             }
         } else if (kind == 10 || kind == 11 || kind == 13 || kind == 14) {
+            if (event.previous) {
+                if (row != event.previous - 1) return true;
+                const unsigned count = event.next - event.previous;
+                Packet packets[6];
+                if (!count || count > std::size(packets)) return false;
+                for (unsigned i = 0; i < count; ++i)
+                    if (!phrase_packet(phrase,row + i,packets[i])) return false;
+                return import_expression(packets,count,time,row);
+            }
+            context.row = row; context.packet = &packet; context.time = time;
             return file_capture_.receive(0,packet,time,emit);
         }
         return true;
@@ -147,8 +157,9 @@ public:
         for (unsigned mask = outputs_; mask; mask &= mask - 1) ++outputs;
         const unsigned segments = candidate_.capacity(), groups = candidate_groups_.capacity();
         const unsigned retired = retired_.capacity(), snapshots = snapshot_.capacity();
-        MidiPhrase capture_phrase;
+        MidiPhrase capture_phrase, capture_expression;
         if (!capture_phrase.reserve(capacity_,capacity_ * 3)
+            || !capture_expression.reserve(capacity_,capacity_ * 3,capacity_ / 2)
             || !candidate_.reserve(capacity_ / 2) || !candidate_groups_.reserve(capacity_)
             || !retired_.reserve(retired_.size() + capacity_ / 2)
             || !snapshot_.reserve(snapshot_.size() + capacity_)
@@ -160,13 +171,14 @@ public:
             retired_.trim(retired_.capacity() - retired); snapshot_.trim(snapshot_.capacity() - snapshots);
             error_ = Error::capacity; return false;
         }
-        stop(); candidate_phrase_.swap(capture_phrase); candidate_events_ = 0;
+        stop(); candidate_phrase_.swap(capture_phrase); candidate_expression_.swap(capture_expression); candidate_events_ = 0;
+        for (auto &entry : snapshot_) entry.row = absent;
         begin_ = boundary(clock.value,beat); restart_ = clock.restart;
         state_ = State::armed; error_ = Error::none; return true;
     }
     void stop() {
         state_ = State::stopped; waiting_clock_ = false; selected_ = absent;
-        candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); finish_ = 0;
+        candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); candidate_expression_.clear(); finish_ = 0;
         importing_ = imported_ = false; file_capture_.release(); file_snapshot_.release();
         imported_phrase_ = nullptr;
     }
@@ -240,16 +252,11 @@ public:
             Segment segment; segment.source = source; segment.begin = clock.value;
             segment.key = note_key(p); segment.attack = candidate_phrase_.count();
             if (!candidate_phrase_.append(&p,1,clock.value - begin_)) { abort(); return; }
-            for (const auto &s : snapshot_) if (s.source == source && (s.packets[0].bytes[0] & 15) == (p.bytes[0] & 15)) {
-                if (s.packets[0].bytes[0] >> 4 == 10 && s.packets[0].bytes[1] != p.bytes[1]) continue;
-                Group copy = s; copy.time = 0;
-                if (candidate_events_ + copy.count + 2 > capacity_) { abort(); return; }
-                auto *group = candidate_groups_.append(copy);
-                if (!group) { abort(); return; }
-                append_expression(segment,group); candidate_events_ += copy.count;
+            candidate_events_ += 2;
+            for (auto &s : snapshot_) if (s.source == source && matches_expression(segment,s.key)) {
+                if (!add_capture_expression(segment,s,0)) { abort(); return; }
             }
             if (!candidate_.append(std::move(segment))) { abort(); return; }
-            candidate_events_ += 2;
         } else if (capturing && off && !candidate_.empty()) {
             auto &s = candidate_.back();
             if (!s.end && s.source == source && s.key == note_key(p) && !close_note(clock.value,p.bytes[2])) return;
@@ -377,7 +384,8 @@ public:
             if (!capture_.flush(finish_,true,{&context,emit_capture}) || !close_note(finish_,0,true)) return;
             candidate_phrase_.finish(finish_ - begin_);
             bank_.swap(candidate_); bank_groups_.swap(candidate_groups_); bank_phrase_.swap(candidate_phrase_);
-            candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); finish_ = 0;
+            bank_expression_.swap(candidate_expression_);
+            candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); candidate_expression_.clear(); finish_ = 0;
             order_.reset(selection_); next_ = boundary(clock.value,step_); state_ = State::waiting;
         }
         expression_playback(clock,available,busy,sink);
@@ -391,9 +399,9 @@ public:
         if (mono_) {
             segment = &playback_bank()[rank];
             const auto &phrase = imported_ ? *imported_phrase_ : bank_phrase_;
-            if (!note_packet(phrase,segment->attack,attack)) { error_ = Error::output; stop(); return; }
+            if (!phrase_packet(phrase,segment->attack,attack)) { error_ = Error::output; stop(); return; }
             if (segment->release != absent) {
-                if (!note_packet(phrase,segment->release,release)) { error_ = Error::output; stop(); return; }
+                if (!phrase_packet(phrase,segment->release,release)) { error_ = Error::output; stop(); return; }
                 release.cin = 8; release.bytes[0] = uint8_t(0x80 | (release.bytes[0] & 15));
             } else release = {8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],0}};
         }
@@ -432,13 +440,19 @@ public:
                 uint64_t duration = std::max(uint64_t(1),segment.end - segment.begin);
                 uint64_t due = voice.begin + multiply_divide(group.time,gate_,duration);
                 if (clock.value < due || clock.value >= voice.end) break;
-                Packet packet = group.packets[voice.packet]; packet.source = 65535;
+                const auto &phrase = group.borrowed ? *imported_phrase_ : imported_ ? file_expression_ : bank_expression_;
+                Packet packet;
+                if (!phrase_packet(phrase,group.row + voice.packet,packet)) { error_ = Error::output; stop(); return; }
                 const auto &transform = imported_ ? imported_transform_ : transform_;
                 if (!transform.apply(packet)) { voice.group = group.next; voice.packet = 0; continue; }
                 bool accepted;
                 if (group.count > 1) {
                     uint8_t bytes[18] = {};
-                    for (unsigned i = 0; i < group.count; ++i) std::copy(group.packets[i].bytes,group.packets[i].bytes + 3,bytes + i * 3);
+                    for (unsigned i = 0; i < group.count; ++i) {
+                        Packet member;
+                        if (!phrase_packet(phrase,group.row + i,member)) { error_ = Error::output; stop(); return; }
+                        std::copy(member.bytes,member.bytes + 3,bytes + i * 3);
+                    }
                     Parameter parameter;
                     if (!parameter.decode_messages(bytes,group.count * 3)) { voice.group = voice.group->next; voice.packet = 0; continue; }
                     parameter.channel = packet.bytes[0] & 15;
@@ -452,26 +466,39 @@ public:
         }
     }
 private:
-    struct CaptureContext { MidiArpeggiator &arp; bool capturing; };
+    struct CaptureContext {
+        MidiArpeggiator &arp;
+        bool capturing;
+        unsigned row = absent;
+        const Packet *packet = nullptr;
+        uint64_t time = 0;
+    };
     static bool emit_capture(void *context,const Packet *packets,unsigned count,uint64_t time) {
         auto &capture = *static_cast<CaptureContext *>(context);
+        if (capture.arp.importing_) {
+            const bool source_message = count == 1 && capture.packet && time == capture.time
+                && packets[0].packed() == capture.packet->packed();
+            return capture.arp.import_expression(packets,count,time,source_message ? capture.row : absent);
+        }
         return capture.arp.expression(packets[0].source,packets,count,time,capture.capturing);
     }
     static constexpr uint64_t beat = uint64_t(1) << 32;
     static constexpr unsigned absent = ~0u;
     struct Held { unsigned source, identity; Packet packet; };
-    struct Group { unsigned source = 0, key = 0, count = 0; uint64_t time = 0; std::array<Packet,6> packets{}; Group *next = nullptr; };
+    struct Snapshot { unsigned source = 0, key = 0, count = 0, row = absent; std::array<Packet,6> packets{}; };
+    struct Expression { uint64_t time = 0; unsigned row = absent, count = 0; bool borrowed = false; Expression *next = nullptr; };
+    struct ImportedExpression { unsigned key; Expression reference; std::array<Packet,6> normalized{}; };
     struct Segment {
         unsigned source = 0, attack = absent, release = absent, key = 0;
         uint64_t begin = 0, end = 0;
-        Group *expression = nullptr, *last_expression = nullptr;
+        Expression *expression = nullptr, *last_expression = nullptr;
     };
-    struct Voice { bool active = false, attacked = false; unsigned output = 0; uint64_t begin = 0, end = 0, token = 0; Packet off{}, attack{}; const Segment *segment = nullptr; const Group *group = nullptr; unsigned packet = 0; };
+    struct Voice { bool active = false, attacked = false; unsigned output = 0; uint64_t begin = 0, end = 0, token = 0; Packet off{}, attack{}; const Segment *segment = nullptr; const Expression *group = nullptr; unsigned packet = 0; };
     struct Routed { unsigned output; Packet packet; bool sounding; };
     struct Batch { unsigned owner, remaining; };
 #if UINTPTR_MAX == UINT32_MAX
     static_assert(CheckedList<Held>::node_size() == 40 && CheckedList<Routed>::node_size() == 36);
-    static_assert(CheckedList<Group>::node_size() == 96 && CheckedList<Segment>::node_size() == 72);
+    static_assert(CheckedList<Segment>::node_size() == 72);
     static_assert(CheckedList<Voice>::node_size() == 88);
 #endif
     State state_ = State::stopped;
@@ -497,10 +524,14 @@ private:
     CheckedList<Held> held_;
     CheckedList<Segment> bank_, candidate_;
     MidiPhrase bank_phrase_, candidate_phrase_;
+    // Expression offsets belong to note references. Keep materialized packets
+    // at a common timestamp so later writes never renumber an existing row.
+    MidiPhrase bank_expression_, candidate_expression_, file_expression_;
     const MidiPhrase *imported_phrase_ = nullptr;
-    CheckedList<Group> snapshot_, bank_groups_, candidate_groups_;
+    CheckedList<Snapshot> snapshot_;
+    CheckedList<Expression> bank_groups_, candidate_groups_, file_groups_;
     CheckedList<Segment> file_bank_;
-    CheckedList<Group> file_groups_, file_snapshot_;
+    CheckedList<ImportedExpression> file_snapshot_;
     CheckedList<Packet> retired_;
     CheckedList<Routed> routed_;
     CheckedList<Voice> voices_;
@@ -516,12 +547,12 @@ private:
         for (auto &voice : voices_) if (voice.output == output) return &voice;
         return nullptr;
     }
-    static void append_expression(Segment &segment, Group *group) {
+    static void append_expression(Segment &segment, Expression *group) {
         group->next = nullptr;
         if (segment.last_expression) segment.last_expression->next = group; else segment.expression = group;
         segment.last_expression = group;
     }
-    static void insert_expression(Segment &segment, Group *group) {
+    static void insert_expression(Segment &segment, Expression *group) {
         if (!segment.last_expression || segment.last_expression->time <= group->time) { append_expression(segment,group); return; }
         auto **position = &segment.expression;
         while (*position && (*position)->time <= group->time) position = &(*position)->next;
@@ -565,7 +596,7 @@ private:
         if (candidate_.empty() || candidate_.back().end) return true;
         auto &s = candidate_.back();
         Packet attack;
-        if (!note_packet(candidate_phrase_,s.attack,attack)) { abort(); return false; }
+        if (!phrase_packet(candidate_phrase_,s.attack,attack)) { abort(); return false; }
         attack.source = uint16_t(s.source);
         const Packet release{8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],velocity}};
         s.release = candidate_phrase_.count();
@@ -580,37 +611,70 @@ private:
     static unsigned note_key(const Packet &packet) {
         return (packet.bytes[0] & 15) * 128 + packet.bytes[1];
     }
-    static bool note_packet(const MidiPhrase &phrase, unsigned row, Packet &packet) {
+    static bool phrase_packet(const MidiPhrase &phrase, unsigned row, Packet &packet) {
         PhraseEvent event;
         if (!phrase.event(row,event)) return false;
         packet = {uint8_t(event.status >> 4),{event.status,event.first,event.second}};
         return true;
     }
-    static bool matches_expression(const Segment &segment,const Group &group) {
-        const auto &packet = group.packets[0];
-        return segment.key / 128 == (packet.bytes[0] & 15)
-            && (packet.cin != 10 || segment.key % 128 == packet.bytes[1]);
+    static bool matches_expression(const Segment &segment,unsigned key) {
+        return segment.key / 128 == ((key >> 24) & 15)
+            && (key >> 28 != 10 || segment.key % 128 == ((key >> 16) & 255));
+    }
+    static unsigned expression_key(const Packet *packets,unsigned count) {
+        const unsigned status = packets[0].bytes[0], kind = status >> 4;
+        const unsigned address = kind == 11 || kind == 10 ? packets[0].bytes[1] : 0;
+        return (status << 24) | (address << 16) | (count > 2 ? packets[0].bytes[2] * 128 + packets[1].bytes[2] : 0);
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(arp_import_expression)
+    CNTRL_FLASH_ROUTINE(arp_attach_expression)
 #endif
-    bool add_file_expression(Segment &segment,Group group,uint64_t time) {
+    bool attach_expression(Segment &segment,CheckedList<Expression> &references,Expression group,uint64_t time) {
         if (candidate_events_ + group.count > capacity_) return false;
         group.time = time;
-        auto *copy = file_groups_.append(group);
+        auto *copy = references.append(group);
         if (!copy) return false;
         insert_expression(segment,copy); candidate_events_ += group.count;
         return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(arp_import_group)
+    CNTRL_FLASH_ROUTINE(arp_capture_expression)
 #endif
-    bool import_group(const Group &group) {
-        auto previous = std::find_if(file_snapshot_.begin(),file_snapshot_.end(),[&](const Group &s) { return s.key == group.key; });
-        if (previous != file_snapshot_.end()) *previous = group;
-        else if (file_snapshot_.size() >= capacity_ || !file_snapshot_.append(group)) return false;
-        for (auto &segment : file_bank_) if (!segment.end && group.time >= segment.begin && matches_expression(segment,group)
-            && !add_file_expression(segment,group,group.time - segment.begin)) return false;
+    bool add_capture_expression(Segment &segment,Snapshot &entry,uint64_t offset) {
+        if (candidate_events_ + entry.count > capacity_) return false;
+        if (entry.row == absent) {
+            entry.row = candidate_expression_.count();
+            if (!candidate_expression_.append(entry.packets.data(),entry.count,0)) return false;
+        }
+        return attach_expression(segment,candidate_groups_,{0,entry.row,entry.count},offset);
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_use_import_expression)
+#endif
+    bool add_import_expression(Segment &segment,ImportedExpression &entry,uint64_t offset) {
+        auto &reference = entry.reference;
+        if (candidate_events_ + reference.count > capacity_) return false;
+        if (reference.row == absent) {
+            reference.row = file_expression_.count();
+            if (!file_expression_.append(entry.normalized.data(),reference.count,0)) return false;
+        }
+        return attach_expression(segment,file_groups_,reference,offset);
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_import_expression)
+#endif
+    bool import_expression(const Packet *packets,unsigned count,uint64_t time,unsigned row) {
+        if (!expression_allowed(packets,count)) return true;
+        const unsigned key = expression_key(packets,count);
+        ImportedExpression group{key,{time,row,count,row != absent}};
+        if (!group.reference.borrowed) std::copy(packets,packets + count,group.normalized.begin());
+        auto previous = std::find_if(file_snapshot_.begin(),file_snapshot_.end(),[&](const ImportedExpression &s) { return s.key == key; });
+        ImportedExpression *entry;
+        if (previous != file_snapshot_.end()) { *previous = group; entry = &*previous; }
+        else entry = file_snapshot_.size() < capacity_ ? file_snapshot_.append(group) : nullptr;
+        if (!entry) return false;
+        for (auto &segment : file_bank_) if (!segment.end && time >= segment.begin && matches_expression(segment,key)
+            && !add_import_expression(segment,*entry,time - segment.begin)) return false;
         return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -618,30 +682,32 @@ private:
 #endif
     void retire_file_bank() {
         for (unsigned i = 0; i < 16 && !file_bank_.empty(); ++i) file_bank_.pop_back();
-        if (file_bank_.empty())
+        if (file_bank_.empty()) {
             for (unsigned i = 0; i < 16 && !file_groups_.empty(); ++i) file_groups_.pop_back();
+            if (file_groups_.empty()) file_expression_.clear();
+        }
         file_bank_.trim(1); file_groups_.trim(1);
     }
+    static bool expression_allowed(const Packet *packets,unsigned count) {
+        if (!count || count > 6) return false;
+        const unsigned kind = packets[0].bytes[0] >> 4, address = packets[0].bytes[1];
+        return kind != 11 || (address < 120 && (address < 64 || address > 69));
+    }
     bool expression(unsigned source,const Packet *packets,unsigned count,uint64_t time,bool capturing) {
-        if (!count || count > 6) return true;
-        unsigned kind = packets[0].bytes[0] >> 4, address = packets[0].bytes[1];
-        if (kind == 11 && (address >= 120 || (address >= 64 && address <= 69))) return true;
-        Group group; group.source = source; group.count = count; group.time = time;
-        group.key = (unsigned(packets[0].bytes[0]) << 24) | ((kind == 11 || kind == 10) ? address << 16 : 0);
-        if (count > 2) group.key |= packets[0].bytes[2] * 128 + packets[1].bytes[2];
+        if (!expression_allowed(packets,count)) return true;
+        Snapshot group;
+        group.source = source; group.count = count; group.key = expression_key(packets,count);
         std::copy(packets,packets + count,group.packets.begin());
-        if (importing_) return import_group(group);
-        auto i = std::find_if(snapshot_.begin(),snapshot_.end(),[&](const Group &s) { return s.source == source && s.key == group.key; });
-        if (i != snapshot_.end()) *i = group;
-        else if (!snapshot_.append(group)) { error_ = Error::capacity; return false; }
+        auto i = std::find_if(snapshot_.begin(),snapshot_.end(),[&](const Snapshot &s) { return s.source == source && s.key == group.key; });
+        Snapshot *entry;
+        if (i != snapshot_.end()) { *i = group; entry = &*i; }
+        else entry = snapshot_.append(group);
+        if (!entry) { error_ = Error::capacity; return false; }
         if (capturing && !candidate_.empty()) {
             auto &s = candidate_.back();
-            if (!s.end && time >= s.begin && s.source == source && matches_expression(s,group)) {
-                if (candidate_events_ + count > capacity_) { abort(); return false; }
-                group.time = time > s.begin ? time - s.begin : 0;
-                auto *copy = candidate_groups_.append(group);
-                if (!copy) { abort(); return false; }
-                insert_expression(s,copy); candidate_events_ += count;
+            if (!s.end && time >= s.begin && s.source == source && matches_expression(s,group.key)
+                && !add_capture_expression(s,*entry,time - s.begin)) {
+                abort(); return false;
             }
         }
         return true;
@@ -655,6 +721,7 @@ private:
         voices_ = std::move(prepared_resources_.voices); order_ = std::move(prepared_resources_.order);
         bank_.release(); candidate_.release(); bank_groups_.release(); candidate_groups_.release();
         bank_phrase_.clear(); candidate_phrase_.clear();
+        bank_expression_.clear(); candidate_expression_.clear();
         snapshot_.release(); retired_.release();
         prepared_ = false;
         reconfigure_ = false; configured_ = enable_pending_;
