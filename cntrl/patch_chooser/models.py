@@ -521,7 +521,16 @@ class TapTempo(Presentation, frozen=True):
 
 class MidiLooperAction(Presentation, frozen=True):
     operation: Literal['midi-looper']
-    action: Literal['record', 'play-stop', 'undo', 'clear', 'save', 'load', 'direction']
+    action: Literal[
+        'record',
+        'play-stop',
+        'undo',
+        'clear',
+        'save',
+        'load',
+        'direction',
+        'finish-take',
+    ]
     filename: Annotated[
         str, Field(max_length=95), AfterValidator(PlayMidiFile.basename)
     ] = ''
@@ -552,6 +561,10 @@ class MidiRecordingSettings(Presentation, frozen=True):
 
 class RecordMidiFile(MidiRecordingSettings, frozen=True):
     operation: Literal['record-midi-file']
+
+
+class FinishMidiFile(Presentation, frozen=True):
+    operation: Literal['finish-midi-file']
 
 
 class MidiRecorder(MidiPlaybackSettings, MidiRecordingSettings, frozen=True):
@@ -648,6 +661,7 @@ ConcretePatch = (
         | StockFirmware
         | PlayMidiFile
         | RecordMidiFile
+        | FinishMidiFile
         | MidiRecorder
         | TapTempo
         | MidiLooperAction

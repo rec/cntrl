@@ -295,15 +295,18 @@ public:
     bool record(const cntrl::midi::RecordMidiFilePatch &settings, uint64_t start_count, bool start_counter_ready, uint32_t now, bool combined = false) {
         if ((combined ? looper.file_transport_busy() || player.active() || player.cleaning() : looper.owned())
             || storage_busy() || arp_busy()) return false;
-        if (recorder.active()) {
-            bool ok = recorder.finish(now); recording_.close();
-            if (ok) std::strcpy(latest_, recording_name_);
-            return ok;
-        }
+        if (recorder.active()) return finish_recording(now);
         if (!open_recording(start_count,start_counter_ready)) return false;
         for (auto &parser : parsers_) parser.reset();
         recording_started_ = now;
         return recorder.bind(recording_) && recorder.start(settings, now);
+    }
+    bool finish_recording(uint32_t now) {
+        if (looper.file_transport_busy() || !recorder.active()) return false;
+        const bool ok = recorder.finish(now);
+        recording_.close();
+        if (ok) std::strcpy(latest_, recording_name_);
+        return ok;
     }
     void receive(unsigned input, const cntrl::midi::Packet &packet, uint32_t now, BeatPosition clock = {}) {
         if (looper.configured()) looper.receive(input,packet.source < 256 ? packet.source % 16 : 0,packet,clock);

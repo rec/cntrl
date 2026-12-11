@@ -80,8 +80,10 @@ action = 'load'
 filename = '42-1.mid'
 ```
 
-Actions are `record`, `play-stop`, `undo`, `clear`, `save`, `load` and
-`direction`. Only Load takes a filename, which must be a basename. Clear and
+Actions are `record`, `finish-take`, `play-stop`, `undo`, `clear`, `save`,
+`load` and `direction`. Finish Take schedules the current recording or
+overdub to close at its next boundary. A repeated request keeps that
+boundary. Only Load takes a filename, which must be a basename. Clear and
 Load execute immediately, including replacement of unsaved work.
 
 ## Capacity and delivery

@@ -159,7 +159,9 @@ on = {operation = 'play-midi-file', loops = 0}
 off = {patches = []}
 ```
 
-Each invocation of `record-midi-file` toggles recording. Channels default to all
+Each invocation of `record-midi-file` toggles recording. Use
+`finish-midi-file` to close an active file recording explicitly. A request
+while the file recorder is idle is rejected. Channels default to all
 16 and inputs default to all four available input types. Recording observes
 input independently of MIDI forwarding. Channel messages obey the channel
 filter; SysEx and system messages have no channel and obey the input filter.

@@ -375,6 +375,7 @@ public:
             startup_counter.status == cntrl::StartupCounter::Status::ready, micros());
     }
     bool looper_action(unsigned action, const char *filename) override { return ui_.looper_action(action,filename); }
+    bool finish_midi_file() override { return midi_files.finish_recording(micros()); }
     bool record_midi_scene(const cntrl::midi::RecordMidiFilePatch &settings) override {
         return midi_files.record(settings, startup_counter.count,
             startup_counter.status == cntrl::StartupCounter::Status::ready, micros(), true);

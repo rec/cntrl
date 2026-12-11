@@ -74,9 +74,16 @@ void first_wrap_and_thousands_of_irregular_cycles_keep_absolute_phase() {
     assert(!s.sink.loop_cleaning());
 }
 void a_silent_take_has_a_positive_length_and_can_be_stopped() {
-    Session s; assert(s.loop.record(s.clock(),500000)); s.poll(MidiLooper::beat);
-    assert(s.loop.record(s.clock(),500000)); s.poll(MidiLooper::beat * 2);
+    Session s;
+    assert(!s.loop.finish_take(s.clock()));
+    assert(s.loop.state() == MidiLooper::State::empty);
+    assert(s.loop.record(s.clock(),500000)); s.poll(MidiLooper::beat);
+    assert(s.loop.finish_take(s.clock()));
+    assert(s.loop.finish_take({MidiLooper::beat * 2,1,true}));
+    s.poll(MidiLooper::beat * 2);
     assert(s.loop.state() == MidiLooper::State::playing && s.loop.events() == 0);
+    assert(!s.loop.finish_take(s.clock()));
+    assert(s.loop.state() == MidiLooper::State::playing);
     assert(s.sink.sent[0].empty()); s.loop.stop();
     assert(s.loop.state() == MidiLooper::State::stopped);
     assert(s.loop.direction({0,1,false}));

@@ -388,6 +388,7 @@ public:
     bool record_midi_scene(const midi::RecordMidiFilePatch &settings) override {
         return files->record(settings, startup_counter.count, startup_counter.status == StartupCounter::Status::ready, microseconds(), true);
     }
+    bool finish_midi_file() override { return files->finish_recording(microseconds()); }
     midi::MidiFiles *midi_scene_files() override { return files; }
     bool prepare_midi_scene(const Document &document) override { return host->prepare_midi_scene(document); }
     uint64_t midi_scene_beat() override { return host->looper_position(); }

@@ -36,7 +36,10 @@ public:
         if (event == 4 || (event == 0 && slot == 1)) { secondary(*files, out); return; }
         if (event != 0) return;
         if (slot == 0) {
-            if (job_ == Job::loop) loop_action(*files, out, 0);
+            if (job_ == Job::loop) {
+                const auto state = files->looper.state();
+                loop_action(*files, out, state == Loop::State::recording || state == Loop::State::overdubbing ? 8 : 0);
+            }
             else if (job_ == Job::record) record(*files, out);
             else play(*files, out, false);
         } else if (job_ == Job::loop) {
@@ -249,7 +252,8 @@ private:
         if (files.arp_busy() || files.looper.file_transport_busy() || files.storage_busy() || files.player.active() || files.player.cleaning()) {
             error_ = "Busy"; return false;
         }
-        if (out.record_midi_scene({u16(settings_ + 122), u16(settings_ + 124)})) return true;
+        if (files.recorder.active() ? out.finish_midi_file()
+            : out.record_midi_scene({u16(settings_ + 122), u16(settings_ + 124)})) return true;
         error_ = "Recording failed"; return false;
     }
 #ifdef CNTRL_FLASH_ROUTINE

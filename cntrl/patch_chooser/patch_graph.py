@@ -326,6 +326,7 @@ class PatchCompiler:
                 models.StockFirmware,
                 models.PlayMidiFile,
                 models.RecordMidiFile,
+                models.FinishMidiFile,
                 models.MidiRecorder,
                 models.MidiLooperAction,
                 models.MidiStream,
@@ -533,6 +534,8 @@ class PatchCompiler:
             )
         elif isinstance(value, models.RecordMidiFile):
             kind, payload = 9, self.midi_recording(value, path)
+        elif isinstance(value, models.FinishMidiFile):
+            kind, flags, payload = 9, 1, b''
         elif isinstance(value, models.ProgramChange):
             kind, payload = 1, self.program(value, index, path)
         elif isinstance(value, models.Sequence):

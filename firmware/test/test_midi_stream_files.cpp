@@ -297,6 +297,18 @@ void setup_change_finishes_recording_and_retains_latest_file() {
     assert(files.play(9, {}));
     assert(files.stop_setup(200000) && !files.player.active());
 }
+void finish_recording_only_closes_an_active_file() {
+    Storage storage;
+    File source(storage), index(storage), recording(storage); Directory directory(&storage);
+    cntrl::midi::MidiFiles files(storage,source,index,recording,directory,1,"/midi","/index");
+    assert(!files.finish_recording(0));
+    assert(files.record({},12,true,0));
+    files.receive(0, {9,{0x90,60,99}}, 10000);
+    assert(files.finish_recording(100000));
+    assert(!files.finish_recording(200000));
+    assert(!files.recorder.active() && storage.exists("/midi/12-1.mid"));
+    assert(files.play(9, {}));
+}
 int main() {
     cntrl::memory_budget = 524288;
     a_file_arpeggiates_overlapping_notes_on_the_shared_grid();
@@ -307,5 +319,6 @@ int main() {
     loop_save_is_exclusive_bounded_and_load_never_autoplays();
     loop_capture_keeps_running_status_and_usb_cables_separate();
     setup_change_finishes_recording_and_retains_latest_file();
+    finish_recording_only_closes_an_active_file();
     assert(cntrl::memory_used == 0);
 }

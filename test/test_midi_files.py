@@ -42,8 +42,9 @@ def test_midi_file_operations_round_trip(target: models.Target) -> None:
                 'channels': [1, 16],
                 'inputs': ['din', 'usb-host'],
             },
+            'finish': {'operation': 'finish-midi-file'},
         },
-        'patch_cycles': {'Files': ['play', 'record']},
+        'patch_cycles': {'Files': ['play', 'record', 'finish']},
     }
     data = compiler.compile_show(setup, {}, [], target)
     exported = tomlkit.parse(resolved.export(data)).unwrap()

@@ -32,6 +32,7 @@ struct PatchOutputs {
     virtual midi::Bridge::Delivery midi_file_delivery(unsigned) const { return midi::Bridge::Delivery::cancelled; }
     virtual void cancel_midi_file(unsigned) {}
     virtual bool record_midi_file(const midi::RecordMidiFilePatch &) { return false; }
+    virtual bool finish_midi_file() { return false; }
     virtual bool record_midi_scene(const midi::RecordMidiFilePatch &) { return false; }
     virtual midi::MidiFiles *midi_scene_files() { return nullptr; }
     virtual bool prepare_midi_scene(const Document &) { return false; }
@@ -287,7 +288,9 @@ public:
             file_waiting_ = started_ = true; return;
         }
         case 9:
-            if (!outputs_.record_midi_file({u16(p), u16(p + 2)})) { fail(ui::i18n::Message::midi_recording_failed); return; }
+            if (!(n[1] ? outputs_.finish_midi_file() : outputs_.record_midi_file({u16(p), u16(p + 2)}))) {
+                fail(ui::i18n::Message::midi_recording_failed); return;
+            }
             started_ = true; complete_leaf(); return;
         case 15:
             if (!outputs_.looper_action(p[0],reinterpret_cast<const char *>(p + 1))) { fail(ui::i18n::Message::looper_command_rejected); return; }

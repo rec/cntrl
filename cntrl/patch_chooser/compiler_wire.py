@@ -166,6 +166,7 @@ LOOPER_ACTIONS = (
     'load',
     None,  # Retired phrase edit. Keep the direction action ID stable.
     'direction',
+    'finish-take',
 )
 SCROLL_DIRECTIONS = ('right', 'left', 'up', 'down')
 TRS_MODES = ('off', 'midi-a', 'midi-b', 'expression', 'aux')

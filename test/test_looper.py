@@ -184,6 +184,7 @@ def test_all_looper_actions_round_trip(
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert compiler.compile_show(exported, {}, [], target) == data
     source['pages'] = {}
+    source['patches']['finish'] = {'operation': 'midi-looper', 'action': 'finish-take'}
     data = compiler.compile_show(source, {}, [], target)
     assert (
         compiler.compile_show(

@@ -77,6 +77,7 @@ public:
         if (action == 1) return loop.play_stop(pages_.beat_position(platform_.microseconds()));
         if (action == 2) return loop.undo(pages_.beat_position(platform_.microseconds()));
         if (action == 7) return loop.direction(pages_.beat_position(platform_.microseconds()));
+        if (action == 8) return loop.finish_take(pages_.beat_position(platform_.microseconds()));
         if (action == 3) return loop.clear();
         if (action == 4) {
             auto status = platform_.status();

@@ -102,8 +102,7 @@ public:
         if (!tempo) return fail(Error::clock);
         if (!ready(clock)) return false;
         if (state_ == State::armed || state_ == State::overdub_armed || state_ == State::closing) return true;
-        if (state_ == State::recording) { close_ = std::max(origin_ + beat, next_beat(clock.value)); return true; }
-        if (state_ == State::overdubbing) { close_ = next_boundary(clock.value); return true; }
+        if (state_ == State::recording || state_ == State::overdubbing) return finish_take(clock);
         if (state_ != State::empty && state_ != State::playing && state_ != State::stopped) return fail(Error::busy);
         if (!prepare(tempo)) return false;
         restart_ = clock.restart; transport_armed_ = true;
@@ -114,6 +113,13 @@ public:
             else state_ = State::overdub_armed;
         }
         error_ = Error::none; return true;
+    }
+    bool finish_take(BeatPosition clock) {
+        if (state_ != State::recording && state_ != State::overdubbing) return false;
+        if (!ready(clock)) return false;
+        if (!close_) close_ = state_ == State::recording
+            ? std::max(origin_ + beat, next_beat(clock.value)) : next_boundary(clock.value);
+        return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(looper_play_stop)

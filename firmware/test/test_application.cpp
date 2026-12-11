@@ -248,6 +248,8 @@ static void looper_actions_work_without_a_page(cntrl::Documents &documents, cntr
     cntrl::ui::PageHost<PagePlatform> host(platform,app,documents,display,fonts,renderer,{0,1,2,3,4,5,4,3,2,bindings,6});
     host.looper_files(files,sink);
     assert(files.looper.configure({},sink));
+    assert(!host.looper_action(8, ""));
+    assert(files.looper.state() == cntrl::midi::MidiLooper::State::empty);
     cntrl::PageSettings settings; host.pages_.configure(settings);
     using Loop = cntrl::midi::MidiLooper;
     auto take = [&](bool controls = false) {

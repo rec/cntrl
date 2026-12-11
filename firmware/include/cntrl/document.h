@@ -1095,10 +1095,12 @@ private:
                 break;
             }
             case 9:
-                if (n[1] || length != 4 || !u16(p) || !u16(p + 2) || (u16(p + 2) & ~input_routes)) return false;
+                if (n[1] == 1) {
+                    if (length) return false;
+                } else if (n[1] || length != 4 || !u16(p) || !u16(p + 2) || (u16(p + 2) & ~input_routes)) return false;
                 break;
             case 15:
-                if (!looper || n[1] || length != 97 || p[0] == 6 || p[0] > 7) return false;
+                if (!looper || n[1] || length != 97 || p[0] == 6 || p[0] > 8) return false;
                 if (p[0] == 5) {
                     if (!text_valid(p + 1,96) || !std::strcmp(reinterpret_cast<const char *>(p + 1),".") || !std::strcmp(reinterpret_cast<const char *>(p + 1),"..")) return false;
                     for (unsigned j = 1; j < 97 && p[j]; ++j) if (p[j] == '/' || p[j] == '\\') return false;

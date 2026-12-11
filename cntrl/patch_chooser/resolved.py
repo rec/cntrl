@@ -1322,6 +1322,8 @@ def _patch(
         if filename[0]:
             value['filename'] = filename.split(b'\0')[0].decode('ascii')
     elif kind == 9:
+        if flags == 1 and not size:
+            return value | {'operation': 'finish-midi-file'}
         channels, input_mask = struct.unpack_from('<HH', data, cursor)
         value.update(
             operation='record-midi-file',
