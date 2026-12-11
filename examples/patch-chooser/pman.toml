@@ -1,6 +1,6 @@
 splash_movie = '../../assets/spiral.gif'
 idle_movie = '../../assets/spiral.gif'
-# Keep this full-catalogue example's original appearance. Placeholder names
+# Keep this full program list example's original appearance. Placeholder names
 # contain punctuation that some decorative font families do not support.
 fill_in_styles = false
 screensaver_timeout = 3

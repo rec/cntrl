@@ -10,7 +10,7 @@ enum class Kind : uint16_t { setup = 1, bundle = 2, songs = 3 };
 constexpr unsigned header_size = 20, record_size = 8, maximum_payload = 16u * 1024u * 1024u;
 constexpr uint16_t patch_edit_origins = 6;
 constexpr uint16_t cycle_recipe = 12;
-constexpr uint16_t cycle_catalogue = 13;
+constexpr uint16_t cycle_programs = 13;
 constexpr uint16_t song_appearance = 14;
 constexpr uint16_t setlist_appearance = 15;
 constexpr unsigned song_appearance_size = 74;
@@ -162,7 +162,7 @@ public:
                 if (n < 8 || n % 4) return false;
             } else if (tag == cycle_recipe && kind_ == Kind::setup) {
                 if (n != 68 || !reader.read(position_ + 67, bytes, 1) || bytes[0]) return false;
-            } else if (tag == cycle_catalogue && kind_ == Kind::setup) {
+            } else if (tag == cycle_programs && kind_ == Kind::setup) {
                 if (n < 8 || catalogue_) return false;
                 catalogue_ = true;
             } else view_.opaque = true;

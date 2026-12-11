@@ -1,4 +1,4 @@
-"""Read setup sources and merge instrument catalogues for compilation."""
+"""Read setup sources and merge instrument program lists for compilation."""
 
 import json
 import ntpath
@@ -16,7 +16,7 @@ from .compiler_errors import validation_errors
 
 
 class DocumentSourceError(ValueError):
-    """A source document has invalid catalogue references or a wrong format."""
+    """A source document has invalid program file references or a wrong format."""
 
 
 def read_document(
@@ -36,7 +36,7 @@ def read_document(
         path,
     )
     if resolved in _ancestors:
-        raise DocumentSourceError(f'{path}: catalogue reference cycle')
+        raise DocumentSourceError(f'{path}: program file reference cycle')
     content = (
         overrides[resolved]
         if overrides is not None and resolved in overrides
@@ -59,7 +59,7 @@ def read_document(
                 p.setdefault('instrument', Path(ntpath.basename(str(origin))).stem)
     if not defer_references and isinstance(document, dict):
         normalize_references(document, path, relocations=relocations)
-        expand_catalogues(
+        expand_program_files(
             document,
             path,
             snapshots=snapshots,
@@ -128,17 +128,17 @@ def normalize_references(
         for n, instrument in instruments.items():
             if not isinstance(instrument, dict):
                 continue
-            references = instrument.get('catalogues')
+            references = instrument.get('program_files')
             if isinstance(references, list) and all(
                 isinstance(r, str) for r in references
             ):
-                instrument['catalogues'] = [
-                    reference(r, ('instruments', n, 'catalogues', i))
+                instrument['program_files'] = [
+                    reference(r, ('instruments', n, 'program_files', i))
                     for i, r in enumerate(references)
                 ]
 
 
-def expand_catalogues(
+def expand_program_files(
     document: dict[str, object],
     path: Path,
     *,
@@ -149,14 +149,14 @@ def expand_catalogues(
 ) -> None:
     if isinstance(instruments := document.get('instruments'), dict):
         for alias, instrument in instruments.items():
-            if not isinstance(instrument, dict) or 'catalogues' not in instrument:
+            if not isinstance(instrument, dict) or 'program_files' not in instrument:
                 continue
             if 'programs' in instrument:
                 raise DocumentSourceError(
-                    f'instruments.{alias}: specify catalogues or programs, not both'
+                    f'instruments.{alias}: specify program_files or programs, not both'
                 )
             instrument['programs'] = _shared_programs(
-                instrument.pop('catalogues'),
+                instrument.pop('program_files'),
                 path,
                 ancestors or (path.resolve(),),
                 snapshots,
@@ -206,7 +206,7 @@ def join_tables(tables: list[object], errors: list[str]) -> list[models.TablePat
             continue
         rows = table.get('patches', [])
         rows = rows if isinstance(rows, list) else []
-        rows = rows + _catalogue_rows(table, errors)
+        rows = rows + _program_rows(table, errors)
         for row, raw in enumerate(rows):
             context = f'table[{index + 1}].patches[{row + 1}]'
             try:
@@ -272,7 +272,7 @@ def join_tables(tables: list[object], errors: list[str]) -> list[models.TablePat
                 ):
                     errors.append(f'{context}.{tag}: expected a list of program names')
                     continue
-                # A shared tags file can classify catalogues not loaded in this show.
+                # A shared tags file can classify programs not loaded in this show.
                 if not candidates and not shared:
                     continue
                 for name in names:
@@ -304,7 +304,7 @@ def instrument_from_source(alias: str, raw: object) -> models.Instrument:
     return models.Instrument.model_validate(raw)
 
 
-def _catalogue_rows(table: dict[str, object], errors: list[str]) -> list[object]:
+def _program_rows(table: dict[str, object], errors: list[str]) -> list[object]:
     rows: list[object] = []
     instruments = table.get('instruments', {})
     if not isinstance(instruments, dict):
@@ -375,9 +375,9 @@ def _shared_programs(
         or any(not isinstance(p, str) for p in references)
     ):
         raise DocumentSourceError(
-            f'{source}: catalogues must be a nonempty list of file paths'
+            f'{source}: program_files must be a nonempty list of file paths'
         )
-    catalogues: dict[str, list[object]] = {}
+    programs_by_instrument: dict[str, list[object]] = {}
     for reference in references:
         path = source.parent / reference
         document = read_document(
@@ -393,15 +393,15 @@ def _shared_programs(
             or len(instruments) != 1
         ):
             raise DocumentSourceError(
-                f'{path}: a shared catalogue must describe exactly one instrument'
+                f'{path}: a shared program file must describe exactly one instrument'
             )
         alias, instrument = next(iter(instruments.items()))
         if not isinstance(instrument, dict):
-            raise DocumentSourceError(f'{path}: invalid instrument catalogue')
+            raise DocumentSourceError(f'{path}: invalid instrument program file')
         identity = instrument.get('instrument', alias)
-        if not isinstance(identity, str) or identity in catalogues:
+        if not isinstance(identity, str) or identity in programs_by_instrument:
             raise DocumentSourceError(
-                f'{path}: catalogue instrument names must be distinct'
+                f'{path}: program file instrument names must be distinct'
             )
         programs = instrument.get('programs')
         if isinstance(programs, dict) and len(programs) == 1:
@@ -410,16 +410,16 @@ def _shared_programs(
             raise DocumentSourceError(
                 f'{path}: select a single nonempty bank of at most 128 programs'
             )
-        catalogues[identity] = programs
-    counts = {len(v) for v in catalogues.values()}
+        programs_by_instrument[identity] = programs
+    counts = {len(v) for v in programs_by_instrument.values()}
     if len(counts) != 1:
         raise DocumentSourceError(
-            f'{source}: shared catalogues must have the same program count'
+            f'{source}: shared program files must have the same program count'
         )
     combined: list[object] = []
     for number in range(next(iter(counts))):
         names: dict[str, str] = {}
-        for identity, programs in catalogues.items():
+        for identity, programs in programs_by_instrument.items():
             entry = programs[number]
             name = entry.get('name') if isinstance(entry, dict) else entry
             if not isinstance(name, str) or not name:

@@ -401,7 +401,7 @@ def test_scaled_styles_fit_and_survive_export(family: str, tmp_path: Path) -> No
     definitions = compiler_inputs.read_document(ROOT / 'firmware/test/definitions.json')
     font_data: dict[int, bytes] = {}
     data = compiler.compile_show(
-        source, definitions, [], target, font_data, include_catalogue=True
+        source, definitions, [], target, font_data, include_cycle_programs=True
     )
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert f'{family}@1.25x' in exported['fonts']

@@ -28,10 +28,10 @@ setup. Font assets are written beside the compiled setup in `fonts/`.
 
 The generic examples remain under `examples/patch-chooser/`; their pman example
 uses `instruments/definitions.toml`, `instruments/patchman.toml`, and
-`instruments/tags.toml`. Instrument
-catalogues use numbered bank tables containing ordered program names and metadata.
+`instruments/tags.toml`. Instrument program
+lists use numbered bank tables containing ordered program names and metadata.
 They are program descriptions, not executable Patch values.
-The documented program catalogues contain fixed voice information; personal tag
+The documented program lists contain fixed voice information; personal tag
 assignments live separately in `instruments/tags.toml`.
 
 The shared channel-1 Internal-bank setup is in

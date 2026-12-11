@@ -16,7 +16,7 @@ from cntrl.patch_chooser import (
 )
 
 
-def test_catalogue_cycles_preserve_program_addresses_and_export_selectors() -> None:
+def test_automatic_cycles_preserve_program_addresses_and_export_selectors() -> None:
     target = models.Target.model_validate(
         compiler_inputs.read_document(Path('firmware/test/target.json'))
     )

@@ -65,7 +65,7 @@ def test_implied_type_compiles_and_round_trips_like_explicit_type(
     assert songs.encode(songs.decode(encoded), target) == encoded
 
     if kind == 'program-change':
-        return  # Instrument Program Change has separate catalogue semantics.
+        return  # Instrument Program Change has separate program lookup rules.
     instruments = {'piano': {'output': 'din', 'channel': 2}}
     inferred_data = compiler.compile_show(
         setup(fields) | {'instruments': instruments}, {}, [], target

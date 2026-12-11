@@ -111,7 +111,7 @@ def test_every_variant_survives_export_and_recompile(target: models.Target) -> N
     assert len(exported['patch_cycles']['Live']) == len(patches)
 
 
-def test_switch_only_setup_needs_no_catalogue(target: models.Target) -> None:
+def test_switch_only_setup_needs_no_program_list(target: models.Target) -> None:
     show = {
         'switches': {
             'clean': {

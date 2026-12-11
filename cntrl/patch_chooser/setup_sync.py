@@ -78,9 +78,9 @@ class Sync(data_files.Sources, frozen=True):
 
 
 def canonical(data: bytes) -> dict[str, object]:
-    """Decode authoritative MIDI values, excluding stale catalogue annotations."""
+    """Decode authoritative MIDI values, excluding stale program annotations."""
     result = tomlkit.parse(resolved.export(data)).unwrap()
-    # Program catalogue annotations describe the authored selection, not edits
+    # Program annotations describe the authored selection, not edits
     # saved into the compiled graph. Profiles still carry actual bank mappings.
     if isinstance(definitions := result.get('definitions'), dict):
         definitions.pop('programs', None)

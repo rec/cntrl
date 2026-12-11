@@ -45,7 +45,7 @@ into the setup. Built-in preferences also remain implicit.
 
 Setup fields override global fields. Tables merge by field; lists replace.
 An omitted list inherits, while an explicit empty list clears the inherited
-list. An empty table does not remove inherited entries. Global catalogue and
+list. An empty table does not remove inherited entries. Global program and
 asset paths remain relative to their declaring file. See
 [global rig defaults](https://github.com/rec/cntrl/blob/main/doc/global-config.md).
 

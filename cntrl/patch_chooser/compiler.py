@@ -69,7 +69,7 @@ def compile_show(
     binding_scopes: list[tuple[int, str, dict[str, object]]] | None = None,
     scene_images: dict[int, tuple[str, models.Style, int]] | None = None,
     song_scenes: dict[str, tuple[str, str, str | None]] | None = None,
-    include_catalogue: bool = False,
+    include_cycle_programs: bool = False,
 ) -> bytes:
     errors: list[str] = []
     generated: dict[int, bytes] = {}
@@ -247,7 +247,7 @@ def compile_show(
     names: list[bytes] = []
     roots: list[int] = []
     views: list[display.DisplayPatch] = []
-    catalogues: dict[str, list[models.TablePatch]] = {}
+    programs_by_alias: dict[str, list[models.TablePatch]] = {}
     recipes: list[binary_format.Record] = []
     for patch_cycle, raw in show.patch_cycles.items():
         label = fixed_text(
@@ -264,8 +264,8 @@ def compile_show(
             if instrument is None:
                 errors.append(f'{context}: unknown instrument {selector.instrument!r}')
                 continue
-            if selector.instrument not in catalogues:
-                catalogues[selector.instrument] = autocycles.programs(
+            if selector.instrument not in programs_by_alias:
+                programs_by_alias[selector.instrument] = autocycles.programs(
                     entries, instrument
                 )
             raw = [
@@ -274,7 +274,9 @@ def compile_show(
                     'program': e.program,
                     'bank': e.bank,
                 }
-                for e in autocycles.select(catalogues[selector.instrument], selector)
+                for e in autocycles.select(
+                    programs_by_alias[selector.instrument], selector
+                )
             ]
             tag = (
                 fixed_text(
@@ -312,20 +314,20 @@ def compile_show(
                 '<64sHH', label, min(start, 65535), min(len(roots) - start, 65535)
             )
         )
-    catalogue_nodes: list[tuple[int, models.TablePatch]] = []
-    prepare_catalogue = include_catalogue and any(
+    cycle_program_entries: list[tuple[int, models.TablePatch]] = []
+    prepare_cycle_programs = include_cycle_programs and any(
         p.type == 'patch-chooser' for p in show.pages.values()
     )
-    if prepare_catalogue:
+    if prepare_cycle_programs:
         for alias, instrument in instruments.items():
             for entry in autocycles.programs(entries, instrument):
-                path = f'instruments.{alias}.catalogue[{entry.bank}, {entry.program}]'
+                path = f'instruments.{alias}.programs[{entry.bank}, {entry.program}]'
                 index = compiler.parse(
                     {'instrument': alias, 'program': entry.program, 'bank': entry.bank},
                     path,
                 )
                 if index is not None:
-                    catalogue_nodes.append((index, entry))
+                    cycle_program_entries.append((index, entry))
                     compiler.browser.append((index, alias, path))
     switch_records: list[bytes] = []
     switch_views: list[display.DisplayPatch] = []
@@ -629,13 +631,19 @@ def compile_show(
         r[:-2] + struct.pack('<H', references[len(records) + i][1])
         for i, r in enumerate(switch_records)
     ]
-    if prepare_catalogue:
+    if prepare_cycle_programs:
         recipes.insert(
             0,
             binary_format.Record(
-                tag=binary_format.CYCLE_CATALOGUE,
-                data=autocycles.pack_catalogue(
-                    catalogue_nodes, records, banks, names, len(roots), target, errors
+                tag=binary_format.CYCLE_PROGRAMS,
+                data=autocycles.pack_cycle_programs(
+                    cycle_program_entries,
+                    records,
+                    banks,
+                    names,
+                    len(roots),
+                    target,
+                    errors,
                 ),
             ),
         )

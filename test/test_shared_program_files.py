@@ -69,7 +69,7 @@ def test_dual_internal_setup_has_one_program_action_and_both_names(
     image = tmp_path / 'shared.bin'
     image.write_bytes(data)
     root = Path(__file__).resolve().parents[1]
-    executable = tmp_path / 'shared-catalogues'
+    executable = tmp_path / 'shared-program-files'
     native_tests.compile_native(
         [
             'c++',
@@ -79,7 +79,7 @@ def test_dual_internal_setup_has_one_program_action_and_both_names(
             '-Werror',
             '-fsanitize=address,undefined',
             f'-I{root / "firmware/include"}',
-            str(root / 'firmware/test/test_shared_catalogues.cpp'),
+            str(root / 'firmware/test/test_shared_program_files.cpp'),
             '-o',
             str(executable),
         ],
@@ -125,25 +125,27 @@ def test_named_sound_fields_render_and_reject_unknown_names(
         ('[instruments.b]\nprograms = [{}]\n', 'needs a name'),
     ],
 )
-def test_shared_catalogues_reject_misalignment(
+def test_shared_program_files_reject_misalignment(
     tmp_path: Path, second: str, error: str
 ) -> None:
     (tmp_path / 'first.toml').write_text("[instruments.a.programs]\n3 = ['Original']\n")
     (tmp_path / 'second.toml').write_text(second)
     source = tmp_path / 'show.toml'
     source.write_text(
-        "[instruments.both]\ncatalogues = ['first.toml', 'second.toml']\n"
+        "[instruments.both]\nprogram_files = ['first.toml', 'second.toml']\n"
     )
     with pytest.raises(ValueError, match=error):
         compiler_inputs.read_document(source)
 
 
-def test_catalogue_paths_are_relative_and_cycles_are_rejected(tmp_path: Path) -> None:
+def test_program_file_paths_are_relative_and_cycles_are_rejected(
+    tmp_path: Path,
+) -> None:
     source = tmp_path / 'show.toml'
-    source.write_text("[instruments.both]\ncatalogues = ['missing.toml']\n")
+    source.write_text("[instruments.both]\nprogram_files = ['missing.toml']\n")
     with pytest.raises(FileNotFoundError):
         compiler_inputs.read_document(source)
-    source.write_text("[instruments.both]\ncatalogues = ['show.toml']\n")
+    source.write_text("[instruments.both]\nprogram_files = ['show.toml']\n")
     with pytest.raises(ValueError, match='reference cycle'):
         compiler_inputs.read_document(source)
 

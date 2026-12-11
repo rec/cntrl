@@ -2,7 +2,7 @@
 #include "binary_format.h"
 
 namespace cntrl {
-class CycleCatalogue {
+class CyclePrograms {
 public:
     static constexpr unsigned all = 65535;
     struct Program {
@@ -16,7 +16,7 @@ public:
         const uint8_t *names() const { return data + 92 + tags() * 2; }
         Program next() const { return {names() + names_size()}; }
 #ifdef CNTRL_FLASH_ROUTINE
-        CNTRL_FLASH_ROUTINE(cycle_catalogue_program_matches)
+        CNTRL_FLASH_ROUTINE(cycle_programs_program_matches)
 #endif
         bool matches(unsigned alias, unsigned tag) const {
             if (alias != instrument()) return false;
@@ -27,16 +27,16 @@ public:
         }
     };
 
-    CycleCatalogue(const uint8_t *data = nullptr, unsigned size = 0) : data_(data), size_(size) {}
+    CyclePrograms(const uint8_t *data = nullptr, unsigned size = 0) : data_(data), size_(size) {}
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(cycle_catalogue_from_setup)
+    CNTRL_FLASH_ROUTINE(cycle_programs_from_setup)
 #endif
-    static CycleCatalogue from_setup(const uint8_t *data, unsigned length, unsigned offset) {
+    static CyclePrograms from_setup(const uint8_t *data, unsigned length, unsigned offset) {
         while (offset < length) {
             const auto *record = data + offset;
             const unsigned size = binary::read32(record + 4);
-            if (binary::read16(record) == binary::cycle_catalogue)
-                return CycleCatalogue(record + binary::record_size, size);
+            if (binary::read16(record) == binary::cycle_programs)
+                return CyclePrograms(record + binary::record_size, size);
             offset += binary::record_size + size;
         }
         return {};
@@ -48,7 +48,7 @@ public:
     const char *tag(unsigned i) const { return reinterpret_cast<const char *>(data_ + 8 + i * 64); }
     Program first() const { return {data_ + 8 + tags() * 64}; }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(cycle_catalogue_count)
+    CNTRL_FLASH_ROUTINE(cycle_programs_count)
 #endif
     unsigned count(unsigned alias, unsigned tag = all) const {
         unsigned matches = 0;
@@ -57,7 +57,7 @@ public:
         return matches;
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(cycle_catalogue_contains_node)
+    CNTRL_FLASH_ROUTINE(cycle_programs_contains_node)
 #endif
     bool contains_node(unsigned node) const {
         if (size()) for (auto item = first(); item.data != data_ + size_; item = item.next())
@@ -65,7 +65,7 @@ public:
         return false;
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(cycle_catalogue_valid)
+    CNTRL_FLASH_ROUTINE(cycle_programs_valid)
 #endif
     bool valid(unsigned instruments, unsigned nodes, unsigned pages) const {
         if (!data_) return true;

@@ -1,4 +1,4 @@
-"""Select named catalogue programs for automatically populated patch cycles."""
+"""Select named programs for automatically populated patch cycles."""
 
 import struct
 from pathlib import Path
@@ -21,8 +21,8 @@ from . import (
 from .compiler_wire import fixed_text
 
 RECIPE = struct.Struct('<HH64s')
-CATALOGUE_HEADER = struct.Struct('<4H')
-CATALOGUE_PROGRAM = struct.Struct('<H82sIHH')
+PROGRAM_LIST_HEADER = struct.Struct('<4H')
+PROGRAM_RECORD = struct.Struct('<H82sIHH')
 
 
 class Selector(BaseModel, frozen=True):
@@ -33,7 +33,7 @@ class Selector(BaseModel, frozen=True):
 
 
 class AddCycle(BaseModel, frozen=True):
-    """Create a patch cycle from a configured instrument catalogue."""
+    """Create a patch cycle from a configured instrument program list."""
 
     setup: Annotated[Path, tyro.conf.Positional]
 
@@ -53,9 +53,9 @@ def programs(
 
 
 def select(
-    catalogue: list[models.TablePatch], selector: Selector
+    program_list: list[models.TablePatch], selector: Selector
 ) -> list[models.TablePatch]:
-    return [e for e in catalogue if selector.tag is None or selector.tag in e.tags]
+    return [e for e in program_list if selector.tag is None or selector.tag in e.tags]
 
 
 def recipes(data: bytes, aliases: list[str], count: int) -> dict[int, dict[str, str]]:
@@ -75,34 +75,32 @@ def recipes(data: bytes, aliases: list[str], count: int) -> dict[int, dict[str, 
     return result
 
 
-def catalogue_program_nodes(data: bytes) -> set[int] | None:
+def cycle_program_nodes(data: bytes) -> set[int] | None:
     if not data.startswith(binary_format.MAGIC):
         return None
     for record in binary_format.unpack(data, binary_format.Kind.setup).records:
-        if record.tag != binary_format.CYCLE_CATALOGUE:
+        if record.tag != binary_format.CYCLE_PROGRAMS:
             continue
-        count, tags, _, _ = CATALOGUE_HEADER.unpack_from(record.data)
-        cursor = CATALOGUE_HEADER.size + tags * 64
+        count, tags, _, _ = PROGRAM_LIST_HEADER.unpack_from(record.data)
+        cursor = PROGRAM_LIST_HEADER.size + tags * 64
         nodes = set()
         for _ in range(count):
-            if cursor + CATALOGUE_PROGRAM.size > len(record.data):
+            if cursor + PROGRAM_RECORD.size > len(record.data):
                 raise binary_format.DocumentFormatError(
-                    'truncated automatic cycle catalogue'
+                    'truncated automatic cycle program list'
                 )
-            node, _, _, tags, labels = CATALOGUE_PROGRAM.unpack_from(
-                record.data, cursor
-            )
+            node, _, _, tags, labels = PROGRAM_RECORD.unpack_from(record.data, cursor)
             nodes.add(node)
-            cursor += CATALOGUE_PROGRAM.size + tags * 2 + labels
+            cursor += PROGRAM_RECORD.size + tags * 2 + labels
         if cursor != len(record.data):
             raise binary_format.DocumentFormatError(
-                'invalid automatic cycle catalogue length'
+                'invalid automatic cycle program list length'
             )
         return nodes
     return None
 
 
-def pack_catalogue(
+def pack_cycle_programs(
     nodes: list[tuple[int, models.TablePatch]],
     records: list[bytes],
     banks: list[int],
@@ -115,17 +113,17 @@ def pack_catalogue(
         {t for _, e in nodes for t in e.tags}, key=lambda t: (t.casefold(), t)
     )
     if len(nodes) > 65535 or len(tags) > 65535:
-        errors.append('automatic cycle catalogue exceeds format capacity')
+        errors.append('automatic cycle program list exceeds format capacity')
         return b''
     ids = {t: i for i, t in enumerate(tags)}
     data = bytearray(
-        CATALOGUE_HEADER.pack(
+        PROGRAM_LIST_HEADER.pack(
             len(nodes), len(tags), target.max_patches, target.max_patch_cycles
         )
     )
     for tag in tags:
         data.extend(
-            fixed_text(tag, 64, target, 'catalogue tag', errors, unicode=True).ljust(
+            fixed_text(tag, 64, target, 'program tag', errors, unicode=True).ljust(
                 64, b'\0'
             )
         )
@@ -136,9 +134,7 @@ def pack_catalogue(
             errors.append('automatic cycle programme exceeds format capacity')
             break
         data.extend(
-            CATALOGUE_PROGRAM.pack(
-                node, records[i], banks[i], len(tag_ids), len(labels)
-            )
+            PROGRAM_RECORD.pack(node, records[i], banks[i], len(tag_ids), len(labels))
         )
         data.extend(struct.pack(f'<{len(tag_ids)}H', *tag_ids))
         data.extend(labels)
@@ -164,7 +160,7 @@ def run(command: AddCycle) -> None:
             ],
             errors,
         )
-        catalogues = {
+        programs_by_alias = {
             n: c
             for n, r in setup.instruments.items()
             if (c := programs(entries, compiler_inputs.instrument_from_source(n, r)))
@@ -175,13 +171,13 @@ def run(command: AddCycle) -> None:
         ) from error
     if errors:
         raise compiler_errors.CompilationError(errors)
-    if not catalogues:
+    if not programs_by_alias:
         raise compiler_errors.CompilationError(['No instruments with named programs'])
 
-    aliases = list(catalogues)
+    aliases = list(programs_by_alias)
     alias = aliases[choose('Instrument', aliases)]
-    catalogue = catalogues[alias]
-    tags = sorted({t for e in catalogue for t in e.tags}, key=str.casefold)
+    program_list = programs_by_alias[alias]
+    tags = sorted({t for e in program_list for t in e.tags}, key=str.casefold)
     tag = [None, *tags][choose('Programs', ['All programs', *tags])] if tags else None
     selector = Selector(instrument=alias, tag=tag)
     base = f'{alias} {tag}' if tag else alias
@@ -192,7 +188,7 @@ def run(command: AddCycle) -> None:
         tail = f' {suffix}'
         default = base.encode()[: 63 - len(tail)].decode(errors='ignore') + tail
         suffix += 1
-    count = len(select(catalogue, selector))
+    count = len(select(program_list, selector))
     while True:
         name = setup_create.ask(f'Cycle name ({count} programs)', default)
         if (

@@ -954,7 +954,7 @@ def _decode(data: bytes) -> dict[str, object]:
         switches[key] = value
     result['switches'] = switches
     programs: list[dict[str, object]] = []
-    catalogue = autocycles.catalogue_program_nodes(serialized)
+    cycle_programs = autocycles.cycle_program_nodes(serialized)
     for i in range(nodes):
         address = (
             offset + struct.unpack_from('<I', data, offset + GRAPH.size + i * 4)[0]
@@ -966,7 +966,7 @@ def _decode(data: bytes) -> dict[str, object]:
                 dict[str, object], cast(dict[str, object], metadata[str(i)])['_program']
             )
         )
-        if catalogue is not None and i not in catalogue and entry.get('name'):
+        if cycle_programs is not None and i not in cycle_programs and entry.get('name'):
             continue
         instrument = struct.unpack_from('<H', data, address + 4)[0]
         identity = meta + METADATA.size + instrument * 64
@@ -1086,7 +1086,7 @@ def _patch(
                     variation[field] = current[position] - bias
             else:
                 return variation
-        # Export the actual program when an edit changes its catalogue identity
+        # Export the actual program when an edit changes its program address
         # or clears an inherited setting (TOML has no null override).
     value = {k: v for k, v in properties.items() if not k.startswith('_')}
     if kind == 20:

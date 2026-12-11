@@ -1,4 +1,4 @@
-"""Compact catalogues retain MIDI addresses and exact program-name lookup."""
+"""Compact program lists retain MIDI addresses and exact program-name lookup."""
 
 from copy import deepcopy
 from pathlib import Path
@@ -41,7 +41,7 @@ def show() -> dict[str, object]:
     }
 
 
-def test_flat_catalogue_preserves_holes_and_omits_bank_selection(
+def test_flat_program_list_preserves_holes_and_omits_bank_selection(
     show: dict[str, object], target: models.Target
 ) -> None:
     before = deepcopy(show)
@@ -96,7 +96,7 @@ def test_name_lookup_is_exact_and_qualifies_ambiguous_instruments(
 @pytest.mark.parametrize(
     'programs', [True, {'-1': ['Bad']}, [False], ['x'] * 129, [{'program': 9}]]
 )
-def test_invalid_catalogues_are_rejected(
+def test_invalid_program_lists_are_rejected(
     show: dict[str, object], target: models.Target, programs: object
 ) -> None:
     show['instruments']['synth']['programs'] = programs
@@ -106,7 +106,7 @@ def test_invalid_catalogues_are_rejected(
 
 @pytest.mark.parametrize('avoid_confict', [False, True])
 @pytest.mark.parametrize('keyed', [False, True])
-def test_combining_catalogues_never_appends_program_slots(
+def test_combining_program_lists_never_appends_program_slots(
     tmp_path: Path, avoid_confict: bool, keyed: bool
 ) -> None:
     first, second = tmp_path / 'one.toml', tmp_path / 'two.toml'
@@ -127,7 +127,7 @@ def test_combining_catalogues_never_appends_program_slots(
     assert not errors
 
 
-def test_compact_catalogue_can_be_loaded_as_an_external_table(
+def test_compact_program_list_can_be_loaded_as_an_external_table(
     target: models.Target,
 ) -> None:
     show = {
@@ -145,7 +145,7 @@ def test_compact_catalogue_can_be_loaded_as_an_external_table(
     assert (patch['bank'], patch['program']) == (3, 1)
 
 
-def test_preset_and_internal_catalogues_merge_by_bank() -> None:
+def test_preset_and_internal_program_lists_merge_by_bank() -> None:
     errors: list[str] = []
     result = data_files.load(
         data_files.DataFile(
@@ -171,13 +171,13 @@ def test_flat_example_compiles(target: models.Target) -> None:
 
 
 @pytest.mark.parametrize('instrument', ['vl70m', 'patchman'])
-def test_personal_tags_join_without_modifying_documented_catalogues(
+def test_personal_tags_join_without_modifying_documented_program_lists(
     instrument: str, target: models.Target
 ) -> None:
-    catalogue = compiler_inputs.read_document(
+    program_list = compiler_inputs.read_document(
         Path('instruments') / f'{instrument}.toml'
     )
-    programs = catalogue['instruments'][instrument]['programs']
+    programs = program_list['instruments'][instrument]['programs']
     assert all(
         not isinstance(p, dict) or 'tags' not in p for v in programs.values() for p in v
     )
@@ -199,7 +199,7 @@ def test_personal_tags_join_without_modifying_documented_catalogues(
         },
     }
     definitions = compiler_inputs.read_document(Path('instruments/definitions.toml'))
-    data = compiler.compile_show(show, definitions, [catalogue, tags], target)
+    data = compiler.compile_show(show, definitions, [program_list, tags], target)
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     for p in exported['definitions']['programs']:
         assert p['tags'] == [t for t, v in groups.items() if p['name'] in v]
@@ -214,17 +214,17 @@ def test_tag_groups_reject_unknown_names_and_invalid_lists(
         compiler.compile_show(show, {}, [], target)
 
 
-def test_tag_groups_resolve_after_catalogues_regardless_of_file_order(
+def test_tag_groups_resolve_after_program_lists_regardless_of_file_order(
     target: models.Target,
 ) -> None:
-    catalogue = {'instruments': {'synth': {'programs': ['Flute']}}}
+    program_list = {'instruments': {'synth': {'programs': ['Flute']}}}
     tags = {'instruments': {'synth': {'tags': {'wind': ['Flute', 'Flute']}}}}
     show = {
         'instruments': {'synth': {'channel': 1, 'output': 'din'}},
         'patch_cycles': {'Live': [{'name': 'Flute'}]},
     }
-    first = compiler.compile_show(show, {}, [tags, catalogue], target)
-    second = compiler.compile_show(show, {}, [catalogue, tags], target)
+    first = compiler.compile_show(show, {}, [tags, program_list], target)
+    second = compiler.compile_show(show, {}, [program_list, tags], target)
     assert first == second
     exported = tomlkit.parse(resolved.export(first)).unwrap()
     assert exported['definitions']['programs'][0]['tags'] == ['wind']

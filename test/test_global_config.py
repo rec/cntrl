@@ -212,16 +212,18 @@ def test_ordinary_setup_named_session_is_not_a_recovery_manifest(
     assert result == {'brightness': 160} and not errors
 
 
-def test_unused_catalogue_is_not_expanded_before_setup_removal(tmp_path: Path) -> None:
+def test_unused_program_file_is_not_expanded_before_setup_removal(
+    tmp_path: Path,
+) -> None:
     defaults = global_config.user_path()
     defaults.parent.mkdir()
     defaults.write_text(
         '[instruments.synth]\noutput = "din"\nchannel = 1\n'
-        'catalogues = ["missing.toml"]\n'
+        'program_files = ["missing.toml"]\n'
     )
     path = tmp_path / 'live.toml'
     path.write_text(
-        '[inheritance]\nremove = [["instruments", "synth", "catalogues"]]\n'
+        '[inheritance]\nremove = [["instruments", "synth", "program_files"]]\n'
         '[instruments.synth]\nprograms = ["Piano"]\n'
     )
     errors: list[str] = []
@@ -261,29 +263,29 @@ def test_source_recipe_names_and_paths_with_equals_round_trip(
 
 
 @pytest.mark.parametrize(
-    ('origin', 'catalogue_origin'),
+    ('origin', 'program_file_origin'),
     [
-        (r'C:\rig', r'C:\catalogue.toml'),
-        (r'\Users\tom\rig', r'\Users\tom\catalogue.toml'),
+        (r'C:\rig', r'C:\program_file.toml'),
+        (r'\Users\tom\rig', r'\Users\tom\program_file.toml'),
     ],
 )
 def test_recovered_foreign_references_use_archived_files(
-    tmp_path: Path, origin: str, catalogue_origin: str
+    tmp_path: Path, origin: str, program_file_origin: str
 ) -> None:
-    root, catalogue, font = (
+    root, program_file, font = (
         tmp_path / 'global.toml',
-        tmp_path / 'catalogue.toml',
+        tmp_path / 'program_file.toml',
         tmp_path / 'font.cfont',
     )
     root.write_text(
         '[fonts]\nmain = "fonts/font.cfont"\n'
-        '[instruments.synth]\ncatalogues = ["../catalogue.toml"]\n'
+        '[instruments.synth]\nprogram_files = ["../program_file.toml"]\n'
     )
-    catalogue.write_text('[instruments.synth]\nprograms = ["Piano"]\n')
+    program_file.write_text('[instruments.synth]\nprograms = ["Piano"]\n')
     font.write_bytes(b'font')
     relocations = {
         Path(origin + r'\global.toml'): root,
-        Path(catalogue_origin): catalogue,
+        Path(program_file_origin): program_file,
         Path(origin + r'\FONTS\Font.cfont'): font,
     }
     document = compiler_inputs.read_document(root, relocations=relocations)
@@ -302,7 +304,7 @@ def test_recovered_unused_references_do_not_access_original_files(
     global_file, root = tmp_path / 'global.toml', tmp_path / 'live.toml'
     global_file.write_text(
         '[instruments.synth]\noutput = "din"\nchannel = 1\n'
-        'catalogues = ["missing.toml"]\n'
+        'program_files = ["missing.toml"]\n'
     )
     root.write_text('')
     errors: list[str] = []

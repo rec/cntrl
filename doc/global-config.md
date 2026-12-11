@@ -88,7 +88,7 @@ definition and then supply its complete replacement, which is useful when
 changing the type of a patch. Missing or overlapping removal paths are errors.
 Normal validation still catches references to removed instruments or patches.
 
-Fonts, movies and catalogue paths are resolved relative to the file declaring
+Fonts, movies and program file paths are resolved relative to the file declaring
 them. A setup does not need to repeat an inherited asset path.
 
 ## Compilation, upload and sync

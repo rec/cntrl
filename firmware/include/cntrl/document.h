@@ -6,7 +6,7 @@
 #include "memon_settings.h"
 #include "numeric.h"
 #include "binary_format.h"
-#include "cycle_catalogue.h"
+#include "cycle_programs.h"
 #include "global_settings.h"
 #include "banked_pages.h"
 #include <cstring>
@@ -596,8 +596,8 @@ public:
             next += count;
         }
         if (next != np) return false;
-        auto catalogue = CycleCatalogue::from_setup(serialized, serialized_length, persistent.offset + length);
-        if (!catalogue.valid(ni, u16(bytes + graph + 8), pages)) return false;
+        auto cycle_programs = CyclePrograms::from_setup(serialized, serialized_length, persistent.offset + length);
+        if (!cycle_programs.valid(ni, u16(bytes + graph + 8), pages)) return false;
         data_ = serialized; length_ = serialized_length; core_ = persistent.offset;
         core_length_ = length; opaque_ = persistent.opaque;
         instruments_ = ni; patch_cycles_ = nc; patches_ = np;
@@ -674,10 +674,10 @@ public:
     }
     unsigned graph_metadata() const { return graph_; }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(document_cycle_catalogue)
+    CNTRL_FLASH_ROUTINE(document_cycle_programs)
 #endif
-    CycleCatalogue cycle_catalogue() const {
-        return CycleCatalogue::from_setup(data_, length_, core_ + core_length_);
+    CyclePrograms cycle_programs() const {
+        return CyclePrograms::from_setup(data_, length_, core_ + core_length_);
     }
     const uint8_t *pickup_record() const { return pickup_ ? data_ + pickup_ : nullptr; }
     const uint8_t *node(unsigned i) const { return data_ + graph_ + u32(data_ + graph_ + 16 + i * 4); }

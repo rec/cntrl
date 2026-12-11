@@ -219,7 +219,7 @@ def resolve_setup(
                 k: v.file for k, v in trace.locations.get(expression.name, {}).items()
             },
         )
-        compiler_inputs.expand_catalogues(
+        compiler_inputs.expand_program_files(
             result,
             root,
             snapshots=reads,

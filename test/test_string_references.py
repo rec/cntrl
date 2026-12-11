@@ -55,7 +55,7 @@ def test_strings_in_every_patch_position_compile_and_round_trip(
     assert songs.encode(decoded, target) == encoded
 
 
-def test_browser_strings_select_patch_keys_and_catalogue_names_are_explicit(
+def test_browser_strings_select_patch_keys_and_program_names_are_explicit(
     target: models.Target,
 ) -> None:
     show = {

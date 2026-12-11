@@ -33,7 +33,7 @@ Synth = { instrument = 'synth' }
 ```
 
 The cycle contains named programs in bank and program-number order. Recompile
-to pick up changes to the catalogue or tag membership.
+to pick up changes to the program list or tag membership.
 
 Export and sync retain the instrument and tag selection. If a previously
 saved pedal edit customized a cycle entry, the cycle exports as an explicit
@@ -163,7 +163,7 @@ An entry can also be a metadata table, for example
 string separated by commas or colons. Program numbers and instrument identities
 come from the containing structure and cannot be repeated inside these entries.
 
-In a patch cycle, `{name = 'Flute'}` looks up an exact catalogue program name.
+In a patch cycle, `{name = 'Flute'}` looks up an exact program name.
 If a name occurs more than once, qualify it with
 `{name = 'Flute', instrument = 'synth', bank = 3}`,
 using whichever qualifiers are needed to select one program. These shorthand
@@ -198,26 +198,24 @@ Live = [{name = 'Piano'}, {name = 'Lead'}]
 Explicit banks need mappings in the instrument profile. `msb` is the value sent on
 CC 0; `lsb` is the value sent on CC 32. Only the configured controllers are sent.
 The example configures CC 32 alone. The compiler does not guess a device's bank
-mapping from its name or a catalogue's bank numbers.
+mapping from its name or a program list's bank numbers.
 
 The instrument identity defaults to its table key, and `profile` defaults to
 `'default'`. A profile with no bank mappings or initialization data needs no
-definition. Routing still requires `channel` and `output`. Catalogues containing
-only names and metadata can be supplied as `--table` files; routing then belongs
-in the show file.
+definition. Use `--table` to load a file of program names and metadata, and
+specify the `channel` and `output` in the show file.
 
 When files are combined with `+`, different bank keys merge without changing
 program numbers. Equal program arrays are retained once; conflicting arrays are
-errors even with conflict avoidance enabled. Flat and bank-keyed catalogues for
+errors even with conflict avoidance enabled. Flat and banked program lists for
 the same instrument cannot be mixed. Existing explicit configurations and
 examples remain supported. See `examples/patch-chooser/program-changes.toml`
 for a complete flat-list example.
 
-The documented VL70-m and Patchman catalogues keep their fixed program information
-in `instruments/vl70m.toml` and `instruments/patchman.toml`. Personal classifications
-are in `instruments/tags.toml`. Load the relevant catalogue and the tags file as
-separate `--table` arguments, or combine them with `+`. The tags file groups exact
-program names under each instrument:
+The VL70-m and Patchman program lists are in `instruments/vl70m.toml` and
+`instruments/patchman.toml`. Personal tags are in `instruments/tags.toml`. Load
+the program list and the tags file as separate `--table` arguments, or combine
+them with `+`. The tags file groups exact program names under each instrument:
 
 ```toml
 [instruments.patchman.tags]
@@ -226,22 +224,22 @@ sax = ['Alto Sax', 'TenorSax', 'Bari Sax']
 ```
 
 Each tag applies to every matching program name in that instrument's loaded
-catalogue. Missing names in a loaded catalogue are errors. Instruments whose
-catalogues are not loaded are ignored, so one tags file can serve several shows.
+program list. Missing names in a loaded program list are errors. Instruments whose
+program lists are not loaded are ignored, so one tags file can serve several shows.
 Tag-table order determines tag order when a program belongs to multiple tags.
 If a nondefault profile is needed, declare `profile` once in the instrument table.
-Changing a classification does not require editing the documented catalogue.
+Changing a classification does not require editing the documented program list.
 
-## Several catalogues on one MIDI destination
+## Several program lists on one MIDI destination
 
 When two instruments receive the same Program Change, describe the route once
-and attach their aligned sound catalogues:
+and attach their aligned program lists:
 
 ```toml
 [instruments.both]
 output = 'din'
 channel = 1
-catalogues = ['vl70-internal.toml', 'patchman-internal.toml']
+program_files = ['vl70-internal.toml', 'patchman-internal.toml']
 
 [patch_views.patch]
 fields = ['patch_cycle.name', 'names.vl70m', 'names.patchman']
@@ -250,28 +248,28 @@ fields = ['patch_cycle.name', 'names.vl70m', 'names.patchman']
 Live = [1, 2, 3, 4, 5]
 ```
 
-Paths are relative to the file containing the declaration. Each catalogue must
+Paths are relative to the file containing the declaration. Each program file must
 describe one distinct instrument and one nonempty bank, with the same number of
-named program slots as the other catalogues. Slots align by program number.
-The catalogue bank describes the sounds; it does not request bank-selection
-messages. Set the hardware to the desired bank before using this configuration.
+named program slots as the other program lists. Slots align by program number.
+Set the hardware to the bank described by the source file before using this
+configuration.
 
 Each activation sends one Program Change to the configured destination, regardless
-of the number of attached catalogues. Numeric cycle entries require exactly one
-configured destination; with several destinations, use explicit typed patches.
-Do not also supply `programs` on a declaration that uses `catalogues`.
+of the number of attached program lists. Numeric cycle entries require exactly one
+configured destination. With several destinations, use explicit typed patches.
+Use either `programs` or `program_files` on an instrument declaration.
 
 The `names.INSTRUMENT` fields expose the documented sound names independently.
 They use the same fitting, spacing, styling and already-sent stippling as the
 ordinary patch name. `display_name` remains available and defaults to the two
 names joined with ` / `, omitting identical duplicates. Exports retain both names
 inside the program metadata and are self-contained; they do not need the original
-catalogue files to recompile.
+program files to recompile.
 
 Loading `--table instruments/tags.toml` applies each underlying sound's tags to the
 shared program. The effective tags are their union, plus any tags on the patch.
 Unselected sounds in those source instruments are ignored when only the shared
-catalogue is loaded. This allows differently tagged sounds to share one action
+program list is loaded. This allows differently tagged sounds to share one action
 without changing the classifications of either sound.
 
 `examples/patch-chooser/dual-internal.toml` represents all 64 paired Internal
@@ -318,7 +316,7 @@ A string is a named patch reference wherever a Patch is accepted, including
 named definitions, browser cycles, sequence children, switch On/Off actions,
 gesture actions, enter/exit hooks and song positions. For example,
 `on = 'lead'` selects the local patch named `lead`. A missing name is an error,
-even if a catalogue program has that name. Catalogue lookup uses an explicit
+even if a program has that name. Program-name lookup uses an explicit
 `{name = 'lead'}` table in a browser cycle.
 
 Use a reference table when adding fields, such as
@@ -466,7 +464,7 @@ with 8192 neutral. These typed parameters are also available to
 SysEx `data` contains 0..127 payload bytes, without F0/F7; the compiler adds those
 delimiters. Notes, velocities and pressures use 0..127. Direct Program Change
 sends a single message on its specified output and channel. The instrument form
-resolves catalogue programs and supports bank, volume and pan.
+resolves programs and supports bank, volume and pan.
 Use the named message in authored setups and songs, for example
 `{type = 'start', output = 'din'}` for MIDI Start. The former `type = 'midi'`
 is rejected. Exporting an existing compiled message produces its named form.

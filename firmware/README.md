@@ -203,12 +203,12 @@ Program numbers use 1..128 and channels 1..16. Definitions associate each
 instrument/profile pair with explicit bank mappings. Table entries identify
 `instrument`, `profile`, `program` and optional `bank`. When a table record omits
 `instrument`, loading the file supplies its filename stem. Explicit values are
-preserved. The current catalogues, `instruments/vl70m.toml` and
+preserved. The program files, `instruments/vl70m.toml` and
 `instruments/patchman.toml`, instead identify instruments by table key and programs
 by bank key and array position. Tables join in command-line
 order, filling missing metadata, combining tags in first-seen order, and
 reporting conflicts. SysEx references are never read or included in the binary.
-Personal program tags are separate from these documented catalogues: also supply
+Personal program tags are separate from these program files: also supply
 `--table instruments/tags.toml` to include those classifications.
 
 Regexes search within original synthesizer `name` values, never display labels.
@@ -240,7 +240,7 @@ To switch firmware, use `{ operation = 'stock-firmware', exit_buttons = 'A+F' }`
 MIDI messages use `type`. Use `'clean'` for a local reference or
 `{ document = 'live', patch = 'clean' }` for a patch in another setup. Named definitions use `patches`;
 ordered browser entries use `patch_cycles`. Strings select named patches in
-every patch position. Catalogue-name lookup in browser cycles uses an explicit
+every patch position. Program-name lookup in browser cycles uses an explicit
 `{ name = 'Flute' }` table. Delimiter shorthand and bare-list sequences are rejected. See
 [the Patch schema and format 21 authoring changes](../doc/patches.md) for MIDI,
 state, composition, switches and stable references. Independent authoring errors

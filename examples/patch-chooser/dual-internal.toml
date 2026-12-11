@@ -1,10 +1,10 @@
 # Both units are already set to Internal and receive channel 1 from DIN.
-# Each activation sends one Program Change. Catalogue bank numbers are descriptive.
+# Each activation sends one Program Change. Source bank numbers are descriptive.
 
 [instruments.both]
 output = 'din'
 channel = 1
-catalogues = [
+program_files = [
     '../../instruments/vl70-internal.toml',
     '../../instruments/patchman-internal.toml',
 ]

@@ -33,7 +33,7 @@ background_color = '0xFFF085'
 [instruments.both]
 output = 'din'
 channel = 1
-catalogues = [
+program_files = [
     'instruments/vl70-internal.toml',
     'instruments/patchman-internal.toml',
 ]

@@ -88,7 +88,7 @@
 | **Status** | The page for checking such details as the running firmware, memory and storage, setup patch counts, and clock status. |
 | **Language**, **language pack** | The page for choosing the interface language. A language pack supplies translated captions and prompts. Names you give songs, patches, or setups stay as written. |
 | **Patch view**, **field** | A patch view defines what a patch display shows. Each field supplies a piece of content, such as the display name, program, or volume. |
-| **Style**, **tag** | A style controls appearance, such as font and colors. Tags are reusable labels you can assign to patches or catalogue entries and use to apply shared styling. |
+| **Style**, **tag** | A style controls appearance, such as font and colors. Tags are reusable labels you can assign to patches or programs and use to apply shared styling. |
 | **Splash**, **screensaver** | The startup animation and the animation shown after a configured period of inactivity. |
 | **Text message**, **cue**, **warning** | A short caption sent to CNTRL over USB serial or MIDI SysEx. A cue can show a prompt from another device, and a warning draws attention to a problem. |
 
@@ -108,7 +108,7 @@
 | **USB MIDI interface**, **forwarding** | Passes MIDI between enabled connections so attached devices can communicate through CNTRL. A forwarding rule sends received messages on to another endpoint. |
 | **MIDI route** | Connects one or more inputs to one or more outputs, with optional processing such as filtering, transposing, or delaying messages. A system route belongs to the setup. Patch routes follow the selected patch. |
 | **Instrument**, **instrument alias** | A named destination for program selections. Its alias in a setup links patches to an output, channel, and the instrument definition to use. |
-| **Instrument definition**, **profile**, **program catalogue** | A definition describes an instrument's known programs and bank mappings. A profile identifies a particular version of that information, for example a rig's expansion-bank arrangement. A catalogue lists the program numbers and names to choose from. |
+| **Instrument definition**, **profile**, **program list** | A definition describes an instrument's known programs and bank mappings. A profile identifies a particular version of that information, for example a rig's expansion-bank arrangement. A program list gives the names in program-number order. |
 | **Program**, **Program Change (PC)** | A program is a sound or preset stored on an instrument. Program Change selects it. CNTRL numbers programs from 1 to 128. |
 | **Bank**, **Bank Select**, **MSB / LSB** | A bank is a group of programs. Bank Select uses upper and lower value components, called MSB and LSB, to choose the group before a Program Change. CNTRL can map a bank name or number to the values your instrument expects. |
 | **Control Change (CC)** | A MIDI message that changes a numbered control, such as CC 7 for volume or CC 64 for sustain. A standard CC value ranges from 0 to 127. |
