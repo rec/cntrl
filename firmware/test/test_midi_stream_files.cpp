@@ -115,11 +115,22 @@ void a_file_arpeggiates_overlapping_notes_on_the_shared_grid() {
     assert((sink.bytes == Bytes{0xe6,0,64,0x96,54,99,0xe6,0,96,0x86,54,23,0xe6,0,64,0x96,50,90}));
     files.stop_arpeggio(); arp.poll({2 * step,1,true},1,0,sink);
     assert(!files.arp_busy() && sink.bytes.back() == 17);
+    sink.bytes.clear();
+    assert(files.start_arpeggio(MidiFiles::ArpSource::file,"chord.mid",{2,7},true));
+    for (unsigned i = 0; i < 10 && files.arp_preparing(); ++i)
+        assert(files.service_arpeggio(arp,{2 * step,1,true},0,sink));
+    assert(arp.imported_playing() && arp.size() == 2);
+    arp.poll({3 * step,1,true},1,0,sink);
+    assert((sink.bytes == Bytes{0x96,50,90}));
+    arp.poll({3 * step + step / 4,1,true},1,0,sink);
+    assert((sink.bytes == Bytes{0x96,50,90,0xe6,0,96}));
+    files.stop_arpeggio(); arp.poll({4 * step,1,true},1,0,sink);
+    assert(!files.arp_busy());
     assert(storage.files["/midi/chord.mid"] == original);
     PlayMidiFilePatch normal;
     std::strcpy(normal.filename,"chord.mid");
     assert(files.play(MidiFiles::recorder_player_owner,normal));
-    assert(!files.service_arpeggio(arp,{2 * step,1,true},0,sink));
+    assert(!files.service_arpeggio(arp,{4 * step,1,true},0,sink));
     assert(files.player.active());
 }
 void independent_file_generators_do_not_share_position_or_indexes() {
@@ -239,12 +250,13 @@ void loop_save_is_exclusive_bounded_and_load_never_autoplays() {
     const auto settings = mono_arp_settings();
     arp.configure(settings.data()); arp.poll({0,1,true},1,0,sink);
     files.service_arpeggio(arp,{0,1,true},0,sink);
+    assert(files.looper.direction({0,1,false}) && files.looper.backward());
     assert(files.start_arpeggio(cntrl::midi::MidiFiles::ArpSource::loop,""));
     assert(files.service_arpeggio(arp,{0,1,true},0,sink));
     arp.poll({arp_step,1,true},1,0,sink);
     assert(sink.bytes.size() == sent + 3 && sink.bytes.back() == 99);
     files.stop_arpeggio(); arp.poll({arp_step,1,true},1,0,sink);
-    assert(files.looper.state() == cntrl::midi::MidiLooper::State::stopped && files.looper.length() == beat);
+    assert(files.looper.state() == cntrl::midi::MidiLooper::State::stopped && files.looper.length() == beat && files.looper.backward());
     assert(storage.files["/midi/42-2.mid"] == saved);
 }
 void loop_capture_keeps_running_status_and_usb_cables_separate() {

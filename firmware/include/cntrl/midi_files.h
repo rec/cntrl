@@ -112,17 +112,20 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(files_start_arpeggio)
 #endif
-    bool start_arpeggio(ArpSource source, const char *filename, PlaybackTransform transform = {}) {
+    bool start_arpeggio(ArpSource source, const char *filename, PlaybackTransform transform = {}, bool reverse = false) {
         arp_error_ = nullptr;
         if (!arp_ || !arp_->configured() || !arp_->mono()) { arp_error_ = "Configure Mono Arp"; return false; }
         if (arp_busy() || looper.file_transport_busy() || storage_busy() || recorder.active()
             || player.active() || player.cleaning()) { arp_error_ = "Busy"; return false; }
         if (source == ArpSource::loop && !looper.stopped_take()) { arp_error_ = "No stopped loop"; return false; }
         arp_source_ = ArpSource::none;
-        if (!arp_->begin_import(transform)) { arp_error_ = "Mono Arp unavailable"; return false; }
+        if (source == ArpSource::loop) reverse = looper.backward();
+        const auto direction = reverse ? PhraseDirection::reverse : PhraseDirection::forward;
+        if (!arp_->begin_import(transform,direction)) { arp_error_ = "Mono Arp unavailable"; return false; }
         if (source == ArpSource::file) {
             PlayMidiFilePatch settings;
             std::strcpy(settings.filename, filename);
+            settings.reverse = reverse;
             if (!play(recorder_player_owner,settings,true)) {
                 arp_->stop(); arp_error_ = "Cannot open MIDI file"; return false;
             }

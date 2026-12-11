@@ -25,7 +25,7 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(arp_begin_import)
 #endif
-    bool begin_import(PlaybackTransform source_transform = {}) {
+    bool begin_import(PlaybackTransform source_transform = {}, PhraseDirection direction = PhraseDirection::forward) {
         if (!configured_ || !mono_ || reconfigure_ || state_ != State::stopped || cleaning() || importing_) return false;
         const unsigned outputs = voices_.size();
         imported_transform_ = {
@@ -37,6 +37,7 @@ public:
             || !sink_->reserve_arpeggiator_ownership(outputs)) return false;
         file_bank_.clear(); file_groups_.clear(); file_snapshot_.clear(); file_expression_.clear();
         file_capture_.reset(2000); candidate_events_ = 0;
+        import_direction_ = direction;
         importing_ = true; error_ = Error::none; return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -46,8 +47,9 @@ public:
         if (!importing_ || (imported_phrase_ && imported_phrase_ != &phrase)) return false;
         imported_phrase_ = &phrase;
         PhraseEvent event;
-        if (!phrase.event(row,event)) return false;
+        if (!phrase.at(row,import_direction_,event)) return false;
         if (event.status >= 0xf0) return true;
+        if (import_direction_ == PhraseDirection::reverse && !event.reverse_message()) return true;
         const uint64_t time = import_time(event.time);
         const Packet packet{uint8_t(event.status >> 4),{event.status,event.first,event.second}};
         const unsigned channel = packet.bytes[0] & 15, kind = packet.bytes[0] >> 4;
@@ -79,7 +81,7 @@ public:
                 Packet packets[6];
                 if (!count || count > std::size(packets)) return false;
                 for (unsigned i = 0; i < count; ++i)
-                    if (!phrase_packet(phrase,row + i,packets[i])) return false;
+                    if (!phrase_packet(phrase,row + i,packets[i],import_direction_)) return false;
                 return import_expression(packets,count,time,row);
             }
             context.row = row; context.packet = &packet; context.time = time;
@@ -399,9 +401,10 @@ public:
         if (mono_) {
             segment = &playback_bank()[rank];
             const auto &phrase = imported_ ? *imported_phrase_ : bank_phrase_;
-            if (!phrase_packet(phrase,segment->attack,attack)) { error_ = Error::output; stop(); return; }
+            const auto direction = imported_ ? import_direction_ : PhraseDirection::forward;
+            if (!phrase_packet(phrase,segment->attack,attack,direction)) { error_ = Error::output; stop(); return; }
             if (segment->release != absent) {
-                if (!phrase_packet(phrase,segment->release,release)) { error_ = Error::output; stop(); return; }
+                if (!phrase_packet(phrase,segment->release,release,direction)) { error_ = Error::output; stop(); return; }
                 release.cin = 8; release.bytes[0] = uint8_t(0x80 | (release.bytes[0] & 15));
             } else release = {8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],0}};
         }
@@ -441,8 +444,9 @@ public:
                 uint64_t due = voice.begin + multiply_divide(group.time,gate_,duration);
                 if (clock.value < due || clock.value >= voice.end) break;
                 const auto &phrase = group.borrowed ? *imported_phrase_ : imported_ ? file_expression_ : bank_expression_;
+                const auto direction = group.borrowed ? import_direction_ : PhraseDirection::forward;
                 Packet packet;
-                if (!phrase_packet(phrase,group.row + voice.packet,packet)) { error_ = Error::output; stop(); return; }
+                if (!phrase_packet(phrase,group.row + voice.packet,packet,direction)) { error_ = Error::output; stop(); return; }
                 const auto &transform = imported_ ? imported_transform_ : transform_;
                 if (!transform.apply(packet)) { voice.group = group.next; voice.packet = 0; continue; }
                 bool accepted;
@@ -450,7 +454,7 @@ public:
                     uint8_t bytes[18] = {};
                     for (unsigned i = 0; i < group.count; ++i) {
                         Packet member;
-                        if (!phrase_packet(phrase,group.row + i,member)) { error_ = Error::output; stop(); return; }
+                        if (!phrase_packet(phrase,group.row + i,member,direction)) { error_ = Error::output; stop(); return; }
                         std::copy(member.bytes,member.bytes + 3,bytes + i * 3);
                     }
                     Parameter parameter;
@@ -517,6 +521,7 @@ private:
     PlaybackTransform transform_, imported_transform_;
     bool reconfigure_ = false, enable_pending_ = false, prepared_ = false;
     bool importing_ = false, imported_ = false;
+    PhraseDirection import_direction_ = PhraseDirection::forward;
     ArpeggiatorSelection selection_;
     ArpeggiatorOrder order_;
     LoopCapture capture_;
@@ -611,9 +616,10 @@ private:
     static unsigned note_key(const Packet &packet) {
         return (packet.bytes[0] & 15) * 128 + packet.bytes[1];
     }
-    static bool phrase_packet(const MidiPhrase &phrase, unsigned row, Packet &packet) {
+    static bool phrase_packet(const MidiPhrase &phrase, unsigned row, Packet &packet,
+                              PhraseDirection direction = PhraseDirection::forward) {
         PhraseEvent event;
-        if (!phrase.event(row,event)) return false;
+        if (!phrase.at(row,direction,event) || (direction == PhraseDirection::reverse && !event.reverse_message())) return false;
         packet = {uint8_t(event.status >> 4),{event.status,event.first,event.second}};
         return true;
     }

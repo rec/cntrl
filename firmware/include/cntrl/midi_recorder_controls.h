@@ -268,7 +268,7 @@ private:
         const uint8_t *p = settings_ + 2;
         settings.playback_flags(p[118]); settings.transpose = int8_t(p[119]);
         if (arp_file_) {
-            if (!files.start_arpeggio(Files::ArpSource::file,settings.filename,{settings.transpose,settings.output_channel})) {
+            if (!files.start_arpeggio(Files::ArpSource::file,settings.filename,{settings.transpose,settings.output_channel},settings.reverse)) {
                 error_ = files.arp_error(); return false;
             }
             if (latest) { selected_file_ = true; selected_[0] = 0; }

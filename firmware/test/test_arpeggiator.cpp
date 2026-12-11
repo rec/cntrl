@@ -1,5 +1,6 @@
 #include <cntrl/midi_arpeggiator.h>
 #include <cntrl/midi_compact_loop.h>
+#include <cntrl/midi_loop_file.h>
 #include <cntrl/tempo.h>
 #include <cassert>
 #include <vector>
@@ -426,6 +427,49 @@ void imported_overlapping_notes_share_expression_and_keep_group_order() {
         assert(sink.sent[row + 4].bytes[0] == 0x84);
     }
 }
+void mono_arp_reverses_the_same_loop_and_file_phrase() {
+    using cntrl::midi::MidiPhrase;
+    using cntrl::midi::Packet;
+    MidiPhrase loop;
+    const Packet messages[] = {{9,{0x90,60,30}}, {9,{0x90,60,90}}, {8,{0x80,60,11}},
+                               {14,{0xe0,0,72}}, {8,{0x80,60,22}}};
+    const uint64_t times[] = {0,beat / 4,beat / 2,3 * beat / 4,7 * beat / 8};
+    for (unsigned row = 0; row < 5; ++row) assert(loop.append(&messages[row],1,times[row]));
+    assert(loop.finish(beat) && loop.prepare_reverse());
+    cntrl::midi::CompactLoopSmf source;
+    source.bind(loop);
+    cntrl::midi::LoopFile index;
+    assert(index.reserve(512));
+    cntrl::midi::MidiFilePlayer player(source,index);
+    cntrl::midi::PlayMidiFilePatch file_settings;
+    file_settings.reverse = true;
+    Sink index_sink;
+    assert(player.start(file_settings,0,true,true));
+    for (unsigned i = 0; i < 16 && player.status() == cntrl::midi::MidiFilePlayer::Status::indexing; ++i)
+        player.poll(0,0,index_sink);
+    assert(player.status() == cntrl::midi::MidiFilePlayer::Status::playing);
+
+    for (const MidiPhrase *phrase : {static_cast<const MidiPhrase *>(&loop), &player.phrase()}) {
+        Sink sink;
+        cntrl::midi::MidiArpeggiator arp;
+        auto p = settings(true);
+        arp.configure(p.data()); arp.poll({0,1,true},1,0,sink);
+        assert(arp.begin_import({12,5},cntrl::midi::PhraseDirection::reverse));
+        for (unsigned row = 0; row < phrase->count(); ++row) assert(arp.import_event(*phrase,row));
+        assert(arp.finish_import({0,1,true}));
+        arp.poll({beat / 4,1,true},1,0,sink);
+        assert(sink.sent.size() == 1 && sink.sent[0].bytes[0] == 0x94);
+        assert(sink.sent[0].bytes[1] == 72 && sink.sent[0].bytes[2] == 90);
+        const uint64_t bend_time = beat / 4 + (beat / 5) / 5;
+        arp.poll({bend_time - 1,1,true},1,0,sink);
+        assert(sink.sent.size() == 1);
+        arp.poll({bend_time,1,true},1,0,sink);
+        assert(sink.sent.size() == 2 && sink.sent[1].bytes[0] == 0xe4 && sink.sent[1].bytes[2] == 72);
+        arp.poll({beat / 2,1,true},1,0,sink);
+        assert(sink.sent.size() == 5 && sink.sent[2].bytes[0] == 0x84);
+        assert(sink.sent[3].bytes[0] == 0xe4 && sink.sent[4].bytes[2] == 30);
+    }
+}
 int main() {
     cntrl::memory_budget = 524288;
     random_choice_repeats_a_seed_across_a_nontrivial_bank();
@@ -447,6 +491,7 @@ int main() {
     imported_phrase_pairs_repeated_attacks_with_the_oldest_release();
     mono_capture_keeps_note_order_across_the_compact_time_limit();
     imported_overlapping_notes_share_expression_and_keep_group_order();
+    mono_arp_reverses_the_same_loop_and_file_phrase();
     tempo_changes_preserve_the_grid_and_external_start_can_be_armed();
     one_blocked_output_does_not_stall_the_other_output();
 }
