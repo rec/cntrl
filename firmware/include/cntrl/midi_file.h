@@ -7,13 +7,6 @@
 #include <cstring>
 
 namespace cntrl::midi {
-struct MidiFile {
-    virtual ~MidiFile() = default;
-    virtual uint32_t size() const = 0;
-    virtual bool read(uint32_t offset, uint8_t *data, unsigned length) = 0;
-    virtual bool write(uint32_t offset, const uint8_t *data, unsigned length) = 0;
-    virtual bool sync() = 0;
-};
 struct PlayMidiFilePatch {
     char filename[96] = {};
     uint16_t outputs = 1;
@@ -37,7 +30,8 @@ public:
         if (active() || cleaning()) return false;
         source_ = &source; index_ = &index; return true;
     }
-    uint64_t duration() const { return time_; }
+    uint64_t duration() const { return phrase_.duration(); }
+    const MidiPhrase &phrase() const { return phrase_; }
     unsigned trim_prepared_storage(unsigned budget = 1) {
         if (active() || cleaning()) return 0;
         unsigned retired = deliveries_.trim(budget);
@@ -45,7 +39,7 @@ public:
         if (retired < budget && tracks_.capacity()) { tracks_.release(); ++retired; }
         return retired;
     }
-    unsigned event_count() const { return events_; }
+    unsigned event_count() const { return phrase_.count(); }
     unsigned pass() const { return loop_ + 1; }
     uint64_t elapsed_seconds() const { return elapsed_ / 1000000; }
     Status status() const { return status_; }
@@ -113,7 +107,8 @@ public:
             if (!tracks_.append(std::move(track))) return fail();
             offset = track.end;
         }
-        events_ = loop_ = position_ = group_last_ = 0; time_ = tick_ = remainder_ = elapsed_ = 0;
+        phrase_.begin_file(*index_, musical ? PhraseTimeBase::beats : PhraseTimeBase::microseconds);
+        loop_ = position_ = group_last_ = 0; time_ = tick_ = remainder_ = elapsed_ = 0;
         packet_pending_ = event_pending_ = clock_known_ = post_waiting_ = false;
         status_ = Status::indexing;
         return true;
@@ -157,11 +152,10 @@ public:
             return;
         }
         if (event_pending_) { stream_event(); return; }
-        if (position_ < events_) {
+        if (position_ < phrase_.count()) {
             Event event;
             const auto direction = settings_.reverse ? PhraseDirection::reverse : PhraseDirection::forward;
-            if (!read_phrase_event([this](unsigned row, Event &value) { return read_event(*index_, row, value); },
-                                   events_, time_, position_, direction, event)) { fail(); return; }
+            if (!phrase_.at(position_, direction, event)) { fail(); return; }
             if (progress < event.time) return;
             ++position_;
             if (event.status == 0xf0 || event.status == 0xf7) {
@@ -200,6 +194,7 @@ private:
     struct Held { uint8_t channel, note, velocity; };
     Sink *sink_ = nullptr;
     MidiFile *source_, *index_;
+    MidiPhrase phrase_;
     PlayMidiFilePatch settings_;
     CheckedArray<Track> tracks_;
     CheckedList<Held> notes_;
@@ -215,7 +210,7 @@ private:
     }
     unsigned division_ = 0, denominator_ = 1;
     uint64_t numerator_ = 500000, remainder_ = 0, tick_ = 0, time_ = 0, elapsed_ = 0;
-    uint32_t events_ = 0, position_ = 0, loop_ = 0, previous_ = 0, stream_offset_ = 0;
+    uint32_t position_ = 0, loop_ = 0, previous_ = 0, stream_offset_ = 0;
     unsigned pending_outputs_ = 0, terminate_outputs_ = 0;
     uint64_t post_start_ = 0;
     bool post_waiting_ = false;
@@ -333,7 +328,7 @@ private:
                     controls_[channel][controller] = 0;
                     append_event(release); return;
                 }
-            if (!index_->sync()) { fail(); return; }
+            if (!phrase_.finish(time_)) { fail(); return; }
             notes_.clear(); tracks_.release(); status_ = Status::playing; return;
         }
         uint64_t delta = chosen->tick - tick_;
@@ -368,12 +363,11 @@ private:
         }
         if (event.status == 0xf0) {
             if (group_last_) { fail(); return; }
-            if (!event.complete_sysex) group_last_ = events_ + 1;
+            if (!event.complete_sysex) group_last_ = phrase_.count() + 1;
         } else if (event.status == 0xf7 && group_last_) {
             event.previous = group_last_;
-            uint32_t next = events_ + 1;
-            uint8_t link[] = {uint8_t(next), uint8_t(next >> 8), uint8_t(next >> 16), uint8_t(next >> 24)};
-            if (!index_->write((group_last_ - 1) * 32 + 28, link, 4)) { fail(); return; }
+            const unsigned next = phrase_.count() + 1;
+            if (!phrase_.link_payload(group_last_ - 1, next)) { fail(); return; }
             group_last_ = event.complete_sysex ? 0 : next;
         }
         append_event(event);
@@ -382,43 +376,15 @@ private:
     CNTRL_FLASH_ROUTINE(midi_file_append)
 #endif
     void append_event(const Event &event) {
-        if (events_ == UINT32_MAX / 32 || !write_event(*index_, events_, event)) { fail(); return; }
-        ++events_;
+        if (!phrase_.append(event)) fail();
     }
-public:
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(midi_file_write_event)
-#endif
-    static bool write_event(MidiFile &index, uint32_t position, const Event &event) {
-        uint8_t record[32] = {};
-        for (unsigned i = 0; i < 8; ++i) record[i] = uint8_t(event.time >> (i * 8));
-        for (unsigned i = 0; i < 4; ++i) { record[8 + i] = uint8_t(event.offset >> (i * 8)); record[12 + i] = uint8_t(event.length >> (i * 8)); }
-        record[16] = event.status; record[17] = event.first; record[18] = event.second; record[19] = event.reverse_value; record[20] = event.complete_sysex;
-        for (unsigned i = 0; i < 4; ++i) record[24 + i] = uint8_t(event.previous >> (i * 8));
-        for (unsigned i = 0; i < 4; ++i) record[28 + i] = uint8_t(event.next >> (i * 8));
-        return position < UINT32_MAX / 32 && index.write(position * 32, record, 32);
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(midi_file_read_event)
-#endif
-    static bool read_event(MidiFile &index, uint32_t position, Event &event) {
-        event = {};
-        uint8_t record[32];
-        if (position >= index.size() / 32 || !index.read(position * 32, record, 32)) return false;
-        for (unsigned i = 0; i < 8; ++i) event.time |= uint64_t(record[i]) << (i * 8);
-        for (unsigned i = 0; i < 4; ++i) { event.offset |= uint32_t(record[8 + i]) << (i * 8); event.length |= uint32_t(record[12 + i]) << (i * 8); }
-        for (unsigned i = 0; i < 4; ++i) { event.previous |= uint32_t(record[24 + i]) << (i * 8); event.next |= uint32_t(record[28 + i]) << (i * 8); }
-        event.status = record[16]; event.first = record[17]; event.second = record[18]; event.reverse_value = record[19]; event.complete_sysex = record[20];
-        return true;
-    }
-private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_file_stream)
 #endif
     void stream_event() {
         if (seeking_group_) {
             Event first;
-            if (!read_event(*index_, stream_.previous - 1, first)) { fail(); return; }
+            if (!phrase_.event(stream_.previous - 1, first)) { fail(); return; }
             stream_ = first;
             seeking_group_ = stream_.previous != 0;
             if (!seeking_group_) parser_.receive(0xf0, packet_);
@@ -432,7 +398,7 @@ private:
         if (stream_offset_ == stream_.length) {
             if (settings_.reverse && stream_.next) {
                 Event next;
-                if (!read_event(*index_, stream_.next - 1, next)) { fail(); return; }
+                if (!phrase_.event(stream_.next - 1, next)) { fail(); return; }
                 stream_ = next; stream_offset_ = 0;
             } else event_pending_ = false;
         }
@@ -542,10 +508,10 @@ public:
             }
             if (size > UINT32_MAX - length_ || !file_->write(length_, data, size)) { failed_ = true; active_ = false; return; }
             if (index_) {
-                MidiFilePlayer::Event indexed;
+                PhraseEvent indexed;
                 indexed.time = (event.time / ppqn_) * (uint64_t(1) << 32) + (event.time % ppqn_) * (uint64_t(1) << 32) / ppqn_;
                 indexed.status = event.packet.bytes[0]; indexed.first = event.packet.bytes[1]; indexed.second = event.packet.bytes[2];
-                if (!MidiFilePlayer::write_event(*index_, prepared_count_, indexed)) { failed_ = true; active_ = false; return; }
+                if (!MidiPhrase::write_event(*index_, prepared_count_, indexed)) { failed_ = true; active_ = false; return; }
                 ++prepared_count_;
             }
             length_ += size; last_ = event.time;

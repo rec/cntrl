@@ -43,6 +43,9 @@ private:
     uint8_t part_[32] = {};
     static uint64_t ticks(uint64_t time) { return time / MidiPhrase::beat * 3840 + (time % MidiPhrase::beat * 3840 + MidiPhrase::beat - 1) / MidiPhrase::beat; }
     static unsigned variable_size(uint64_t value) { unsigned size = 1; while (value >>= 7) ++size; return size; }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(compact_loop_smf_variable)
+#endif
     static unsigned variable(uint8_t *data, uint64_t value) {
         unsigned size = variable_size(value);
         for (unsigned i = 0; i < size; ++i) data[i] = uint8_t((value >> (7 * (size - i - 1))) & 127) | uint8_t(i + 1 < size ? 128 : 0);
@@ -92,6 +95,9 @@ public:
         }
     }
     bool done(unsigned output) const { return !loop_ || positions_[output] >= loop_->count(); }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(compact_loop_playback_finish)
+#endif
     bool finish(unsigned output, Sink &sink) {
         if (!loop_) return true;
         for (unsigned row = positions_[output]; row < loop_->count(); ++row) {
@@ -104,6 +110,9 @@ public:
         }
         poll(loop_->length,1u << output,sink); return done(output);
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(compact_loop_playback_poll)
+#endif
     void poll(uint64_t time, unsigned outputs, Sink &sink) {
         if (!loop_) return;
         unsigned blocked = 0;

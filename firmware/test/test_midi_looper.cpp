@@ -312,7 +312,7 @@ void backward_playback_preserves_the_saved_phrase() {
     assert(saved.start({},0,true));
     for (unsigned i = 0; i < 16 && saved.status() == MidiFilePlayer::Status::indexing; ++i) saved.poll(0,0,s.sink);
     assert(saved.duration() == beat && saved.event_count() == 6);
-    PhraseEvent first; assert(MidiFilePlayer::read_event(index,0,first));
+    PhraseEvent first; assert(MidiPhrase::read_event(index,0,first));
     assert(first.time == beat / 8 && first.status == 0x90 && first.first == 60 && first.second == 100);
     saved.cancel(); s.loop.save_complete(true);
     assert(s.loop.play_stop(s.clock())); s.poll(beat * 3);
@@ -468,6 +468,38 @@ void compact_insertion_preserves_checkpoints_groups_and_terminal_reservations() 
     assert(terminal.append(&off,1,MidiPhrase::beat));
     cntrl::memory_fail_after = -1;
 }
+void exported_phrase_matches_ram_in_both_directions() {
+    MidiPhrase loop;
+    const Packet messages[] = {{9,{0x90,60,30}}, {9,{0x90,60,90}}, {8,{0x80,60,0}},
+                               {11,{0xb1,64,127}}, {8,{0x80,60,0}}, {11,{0xb1,64,0}}};
+    for (unsigned row = 0; row < 6; ++row)
+        assert(loop.append(&messages[row],1,row * MidiPhrase::beat / 2));
+    assert(loop.finish(4 * MidiPhrase::beat) && loop.prepare_reverse());
+    CompactLoopSmf source;
+    source.bind(loop);
+    LoopFile index;
+    assert(index.reserve(512));
+    MidiFilePlayer player(source,index);
+    PlayMidiFilePatch settings;
+    settings.reverse = true;
+    assert(player.start(settings,0,true,true));
+    Session session;
+    for (unsigned i = 0; i < 16 && player.status() == MidiFilePlayer::Status::indexing; ++i)
+        player.poll(0,0,session.sink);
+    assert(player.status() == MidiFilePlayer::Status::playing);
+    assert(player.phrase().time_base() == PhraseTimeBase::beats);
+    assert(player.phrase().duration() == loop.duration() && player.phrase().count() == loop.count());
+    for (bool reverse : {false,true}) {
+        for (unsigned row = 0; row < loop.count(); ++row) {
+            PhraseEvent ram, file;
+            const auto direction = reverse ? PhraseDirection::reverse : PhraseDirection::forward;
+            assert(player.phrase().at(row,direction,file));
+            if (reverse) assert(file.reverse_message() && loop.reversed(row,ram));
+            else assert(loop.event(row,ram));
+            assert(ram.time == file.time && ram.status == file.status && ram.first == file.first && ram.second == file.second);
+        }
+    }
+}
 void repeated_attacks_keep_fifo_velocities_and_receive_individual_stop_releases() {
     Session s;
     assert(s.loop.record(s.clock(),500000)); s.poll(MidiLooper::beat);
@@ -552,6 +584,7 @@ int main() {
     a_loop_transposes_and_remaps_releases_with_its_attacks();
     compact_payload_uses_message_lengths_and_four_byte_times();
     compact_insertion_preserves_checkpoints_groups_and_terminal_reservations();
+    exported_phrase_matches_ram_in_both_directions();
     repeated_attacks_keep_fifo_velocities_and_receive_individual_stop_releases();
     imported_fractional_terminal_time_uses_the_same_rounding_as_duration();
     clear_retains_ownership_until_continuous_control_resets_are_delivered();

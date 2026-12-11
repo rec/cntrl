@@ -144,19 +144,22 @@ public:
         if (file && player.status() == MidiFilePlayer::Status::indexing) {
             player.poll(now,0,sink); return true;
         }
-        const auto *loop = file ? nullptr : looper.stopped_take();
-        bool valid = file ? player.status() == MidiFilePlayer::Status::playing : loop != nullptr;
-        const unsigned count = file ? player.event_count() : loop ? loop->count() : 0;
+        const auto *phrase = file ? &player.phrase() : looper.stopped_take();
+        bool valid = phrase && (!file || player.status() == MidiFilePlayer::Status::playing);
+        const unsigned count = valid ? phrase->count() : 0;
+        const bool beats = valid && phrase->time_base() == PhraseTimeBase::beats;
+        const auto elapsed = [beats](uint64_t time) {
+            return beats ? multiply_divide(time, 500000, MidiPhrase::beat) : time;
+        };
         for (unsigned work = 0; valid && arp_position_ < count && work < 32; ++work, ++arp_position_) {
             PhraseEvent event;
-            valid = file ? MidiFilePlayer::read_event(index_,arp_position_,event) : loop->event(arp_position_,event);
+            valid = phrase->event(arp_position_,event);
             if (valid && event.status < 0xf0) {
-                const uint64_t time = file ? event.time : multiply_divide(event.time,500000,MidiPhrase::beat);
-                valid = arp.import_event(time,{uint8_t(event.status >> 4),{event.status,event.first,event.second}});
+                valid = arp.import_event(elapsed(event.time),{uint8_t(event.status >> 4),{event.status,event.first,event.second}});
             }
         }
         if (valid && arp_position_ < count) return true;
-        const uint64_t duration = file ? player.duration() : loop ? multiply_divide(loop->length,500000,MidiPhrase::beat) : 0;
+        const uint64_t duration = valid ? elapsed(phrase->duration()) : 0;
         if (file) player.cancel();
         if (!valid || !arp.finish_import(duration,clock)) {
             arp.stop(); arp_source_ = ArpSource::none; arp_error_ = "Cannot prepare Mono Arp";
@@ -173,6 +176,9 @@ public:
         if (directory && !directory->open(directory_)) directory.reset();
         return directory;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(midi_files_next_file)
+#endif
     bool next_file(files::Directory &directory, char (&name)[96]) const {
         bool is_directory = false;
         while (directory.next(name, sizeof(name), is_directory)) {

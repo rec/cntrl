@@ -688,7 +688,7 @@ private:
         if (import_stage_ == 2) {
             for (unsigned i = 0; i < 16 && import_cursor_ < import_count_; ++i) {
                 PhraseEvent event;
-                if (!MidiFilePlayer::read_event(import_index_,import_cursor_++,event) || event.status < 0x80 || event.status >= 0xf0) { abort_candidate(Error::file); return; }
+                if (!player_.phrase().event(import_cursor_++,event) || event.status < 0x80 || event.status >= 0xf0) { abort_candidate(Error::file); return; }
                 capture({uint8_t(event.status >> 4),{event.status,event.first,event.second}},0,event.time);
                 if (state_ != State::loading) return;
             }
