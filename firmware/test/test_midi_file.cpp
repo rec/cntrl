@@ -71,6 +71,17 @@ void test_reverse_preserves_velocity_and_transposes() {
     pump(player,sink,500000);
     assert((sink.sent[0] == Bytes{0x94,72,103,0x84,72,0}));
 }
+void test_reverse_pairs_first_release_with_oldest_matching_attack() {
+    auto source = smf({{0,0x90,60,30, 96,0x90,60,90, 96,0x80,60,0,
+                       96,0x80,60,0, 0,0xff,0x2f,0}});
+    File index; Sink sink; cntrl::midi::MidiFilePlayer player(source,index);
+    cntrl::midi::PlayMidiFilePatch settings; settings.reverse = true;
+    prepare(player,sink,settings);
+    pump(player,sink,0);
+    assert((sink.sent[0] == Bytes{0x90,60,90}));
+    pump(player,sink,100000);
+    assert((sink.sent[0] == Bytes{0x90,60,90,0x90,60,30}));
+}
 void test_fractional_speed_keeps_microsecond_precision_after_an_hour() {
     cntrl::memory_budget = 65536;
     // 3,600,000 ticks at 1 ms, followed by one tick at 1 us.
@@ -380,6 +391,7 @@ int main() {
     test_recorded_sysex_plays_in_both_directions();
     test_tempo_changes_multitrack_and_speed();
     test_reverse_preserves_velocity_and_transposes();
+    test_reverse_pairs_first_release_with_oldest_matching_attack();
     test_loop_delays_rollover_and_independent_outputs();
     test_recording_filters_and_playback_round_trip();
     test_cancel_releases_notes_and_bad_files_fail();

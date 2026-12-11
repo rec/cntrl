@@ -1,7 +1,7 @@
 #pragma once
 #include "checked_array.h"
 #include "midi_bridge.h"
-#include "midi_stream_timeline.h"
+#include "midi_phrase.h"
 #include "numeric.h"
 #include <algorithm>
 #include <cstring>
@@ -31,12 +31,7 @@ struct RecordMidiFilePatch { uint16_t channels = 0xffff, inputs = 0xffff; };
 class MidiFilePlayer {
 public:
     enum class Status { idle, indexing, playing, complete, failed };
-    struct Event {
-        uint64_t time = 0;
-        uint32_t offset = 0, length = 0, previous = 0, next = 0;
-        uint8_t status = 0, first = 0, second = 0, reverse_value = 0;
-        bool complete_sysex = false, meta = false;
-    };
+    using Event = PhraseEvent;
     MidiFilePlayer(MidiFile &source, MidiFile &index) : source_(&source), index_(&index) {}
     bool bind(MidiFile &source, MidiFile &index) {
         if (active() || cleaning()) return false;
@@ -165,8 +160,8 @@ public:
         if (position_ < events_) {
             Event event;
             if (!read_event(*index_, settings_.reverse ? events_ - position_ - 1 : position_, event)) { fail(); return; }
-            uint64_t due = settings_.reverse ? time_ - event.time : event.time;
-            if (progress < due) return;
+            if (settings_.reverse && !event.reverse_time(time_)) { fail(); return; }
+            if (progress < event.time) return;
             ++position_;
             if (event.status == 0xf0 || event.status == 0xf7) {
                 if (settings_.reverse && event.next) return;
@@ -176,15 +171,11 @@ public:
                 if (!seeking_group_ && event.status == 0xf0) parser_.receive(0xf0, packet_);
                 return;
             }
+            if (settings_.reverse && !event.reverse_message()) return;
             uint8_t cin = event.status < 0xf0 ? event.status >> 4
                 : event.status == 0xf3 ? 2 : event.status == 0xf2 ? 3 : event.status == 0xf6 ? 5 : 15;
             packet_ = {cin, {event.status, event.first, event.second}};
-            unsigned kind = event.status >> 4;
-            if (settings_.reverse && (kind == 8 || kind == 9)
-                && !reverse_note(packet_,event.reverse_value)) return;
             if (!PlaybackTransform{settings_.transpose,settings_.output_channel}.apply(packet_)) return;
-            if (settings_.reverse && kind == 11 && event.first >= 64 && event.first <= 69)
-                packet_.bytes[2] = event.reverse_value;
             pending_outputs_ = settings_.outputs; packet_pending_ = true;
             return;
         }
@@ -324,7 +315,12 @@ private:
         if (!chosen) {
             if (group_last_) { fail(); return; }
             if (!notes_.empty()) {
-                auto note = notes_.back(); notes_.pop_back();
+                const auto last = notes_.back();
+                auto oldest = std::find_if(notes_.begin(), notes_.end(), [&](const Held &held) {
+                    return held.channel == last.channel && held.note == last.note;
+                });
+                const auto note = *oldest;
+                notes_.erase(oldest);
                 Event release; release.time = time_; release.status = uint8_t(0x80 | note.channel);
                 release.first = note.note; release.reverse_value = note.velocity;
                 append_event(release); return;
@@ -360,9 +356,9 @@ private:
             if (!notes_.append({uint8_t(event.status & 15), event.first, event.second})) { fail(); return; }
         }
         if (kind == 8 || (kind == 9 && !event.second)) {
-            auto note = notes_.end();
-            for (auto i = notes_.begin(); i != notes_.end(); ++i)
-                if (i->channel == (event.status & 15) && i->note == event.first) note = i;
+            auto note = std::find_if(notes_.begin(), notes_.end(), [&](const Held &held) {
+                return held.channel == (event.status & 15) && held.note == event.first;
+            });
             if (note != notes_.end()) { event.reverse_value = note->velocity; notes_.erase(note); }
         }
         if (kind == 11 && event.first >= 64 && event.first <= 69) {
@@ -412,28 +408,6 @@ public:
         for (unsigned i = 0; i < 4; ++i) { event.offset |= uint32_t(record[8 + i]) << (i * 8); event.length |= uint32_t(record[12 + i]) << (i * 8); }
         for (unsigned i = 0; i < 4; ++i) { event.previous |= uint32_t(record[24 + i]) << (i * 8); event.next |= uint32_t(record[28 + i]) << (i * 8); }
         event.status = record[16]; event.first = record[17]; event.second = record[18]; event.reverse_value = record[19]; event.complete_sysex = record[20];
-        return true;
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(midi_file_reverse_event)
-#endif
-    static bool reverse_event(MidiFile &index, unsigned count, uint64_t duration, unsigned position, Event &event) {
-        if (position >= count || !read_event(index,count - position - 1,event)) return false;
-        if (event.previous) {
-            unsigned first = event.previous - 1, end = event.next - 1;
-            if (end > count || first >= end || count - position - 1 < first || count - position - 1 >= end) return false;
-            unsigned part = position - (count - end);
-            if (!read_event(index,first + part,event)) return false;
-            event.previous = count - end + 1; event.next = count - first + 1;
-        }
-        if (event.time > duration) return false;
-        event.time = duration - event.time;
-        Packet packet{uint8_t(event.status >> 4),{event.status,event.first,event.second}};
-        if (!reverse_note(packet,event.reverse_value)) return false;
-        event.status = packet.bytes[0]; event.second = packet.bytes[2];
-        if (packet.cin == 11 && event.first >= 64 && event.first <= 69) std::swap(event.second,event.reverse_value);
-        bool release = packet.cin == 8 || (packet.cin == 11 && event.first >= 64 && event.first <= 69 && event.second < 64);
-        event.offset = release && event.time == duration;
         return true;
     }
 private:

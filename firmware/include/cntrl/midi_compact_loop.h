@@ -68,20 +68,14 @@ public:
         return true;
     }
     bool reversed(unsigned row, MidiFilePlayer::Event &event) const {
-        if (row >= count_ || !event_at(count_ - row - 1,event)) return false;
+        if (row >= count_ || !this->event(count_ - row - 1,event)) return false;
         if (event.previous) {
             unsigned first = event.previous - 1, end = event.next - 1;
             unsigned part = row - (count_ - end);
-            if (!event_at(first + part,event)) return false;
+            if (!this->event(first + part,event)) return false;
             event.previous = count_ - end + 1; event.next = count_ - first + 1;
         }
-        if (event.time > length) return false;
-        event.time = length - event.time;
-        Packet packet{uint8_t(event.status >> 4),{event.status,event.first,event.second}};
-        if (!reverse_note(packet,event.reverse_value)) return false;
-        event.status = packet.bytes[0]; event.second = packet.bytes[2];
-        if (packet.cin == 11 && event.first >= 64 && event.first <= 69) std::swap(event.second,event.reverse_value);
-        return true;
+        return event.reverse_time(length) && event.reverse_message();
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(compact_loop_prepare_reverse)
@@ -168,7 +162,6 @@ private:
             offset += message_size(bytes_.data[offset]);
         }
     }
-    bool event_at(unsigned row, MidiFilePlayer::Event &result) const { return event(row,result); }
 };
 
 // A read-only SMF view is used only for explicit Save. It streams conversion

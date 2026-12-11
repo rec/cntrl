@@ -40,7 +40,7 @@ For duration `D`, the interval from `on` to `off` becomes `[D - off, D - on]`. I
 
 Reverse walks logical events from the far boundary. Preserve packet order inside a compound controller message and byte order inside a complete SysEx message, including one split across SMF chunks. Preserve the existing previous-value handling for pedal controllers 64 through 69. Give equal-time attacks, releases and adjacent groups a deterministic order, including at a loop wrap. Keep retry state on the cursor so a blocked output resumes at the pending packet.
 
-**Decision before cutover.** For repeated overlapping attacks of the same pitch on the same channel, the file index currently matches a release to the newest attack. The loop reverse index and arp file import match the oldest. Two attacks with different velocities make this audible in reverse. Write down both current output traces and agree on one pairing rule before changing those paths. Likewise characterize unmatched releases, notes still held at the end and controller state at the boundaries. Preserve source-specific capture or import rules where required and put the interpretation of a finished phrase in one place.
+**Pair the oldest matching attack first.** For overlapping attacks of the same pitch on the same channel, the first release pairs with the oldest outstanding attack. This follows the loop reverse index and arp file import. With attack velocities 30 and 90 in that order, reversing two subsequent releases emits attacks with velocities 90 and 30. Characterize unmatched releases, notes still held at the end and controller state at the boundaries. Preserve source-specific capture or import rules where required and put the interpretation of a finished phrase in one place.
 
 ## Migration order
 
