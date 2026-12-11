@@ -1,4 +1,4 @@
-# Shared state for multistep switches
+# Shared actions and multistep state
 
 Replace authored latches with two-step cycles once cycles can follow a change
 made elsewhere on the pedal. A player who turns Boost on in a Scene should be
@@ -25,6 +25,28 @@ Opening and closing the inspection runs no entry or cleanup actions, sends no
 MIDI, and preserves cycle positions. Closing returns to the active view and
 its existing controls.
 
+## Footswitches, MIDI input, and transport state
+
+A footswitch and an incoming MIDI mapping can invoke the same action. For
+example, bind a footswitch press and a Note On to advance the same Boost cycle.
+After either input advances it, the other advances from the new position. A CC
+mapping can instead request Boost On for a particular value. Receiving that
+value twice must leave Boost on. An incoming message is evidence for a trigger;
+the scheduler records destination state when it submits the resulting output.
+
+Compile both bindings to the same action reference. Decode the physical edge
+or matched MIDI message at its input, then enqueue one invocation through the
+shared execution path. Resolve the next step when the invocation is dispatched.
+For a command such as Finish Take, let the recorder check its own state at
+dispatch. A second Finish Take after completion must never start another take.
+
+Inspect reads the looper and file recorder directly. A stopped loop can remain
+in memory while the file recorder is recording, so display both facts. Use the
+looper's current state and the recorder's activity and error status, including
+changes while Inspect is open. The selected recorder job controls which command
+a switch performs. It cannot establish whether a take is running.
+See [recorder controls](../firmware/include/cntrl/midi_recorder_controls.h).
+
 ## Choosing the next step
 
 For a cycle whose steps all describe observable MIDI values, match each step's
@@ -47,8 +69,9 @@ existing invalidation rules for disconnection, reset, and program changes.
 The display describes what CNTRL has submitted to its outputs. A change made
 directly on an instrument may be invisible to the pedal.
 
-If any step contains an action whose result cannot be inferred, such as transport
-or arbitrary SysEx, use the execution position for the whole cycle. Advance on
+If any step contains an action whose result cannot be observed, such as an
+external transport command without feedback or arbitrary SysEx, use the
+execution position for the whole cycle. Advance on
 successful completion. This also lets a sequence deliberately visit the same
 MIDI value twice with different successors, provided it uses an explicit
 execution position. Repeated indistinguishable states would otherwise always
@@ -103,6 +126,13 @@ actions. The exact button or menu entry for Inspect is a UI decision.
 
 ## Acceptance tests
 
+- Alternate a footswitch press and a mapped Note On against the same cycle,
+  including while the first action is pending. Verify order and output count.
+  Repeat an absolute Boost On request and verify it never switches Boost off.
+- Inspect a stopped loop alongside an active file recording. Finish the file
+  recording through incoming MIDI while inspecting. Verify the recorder display
+  updates, the loop stays stopped, and closing Inspect emits no cleanup.
+
 - Select a Scene through normal navigation and verify its entry actions
   establish the configured starting values. Leave it and verify normal cleanup.
 - With Crunch and Boost already active, inspect a Scene whose entry actions
@@ -121,6 +151,31 @@ actions. The exact button or menu entry for Inspect is a UI decision.
 - Close the observer first and the originating binding second. Verify the
   observer sends nothing and the originating binding performs its configured
   cleanup once. Cover shifted legacy bindings and compiled setup round trips.
+
+## Open design issues
+
+- **Ambiguous matches can strand a cycle.** Two steps that both send CC 7
+  value 64 can repeatedly select step one under the fallback rule. Specify how
+  an author selects execution-position tracking even for observable steps, and
+  how long a local position survives after its Scene closes.
+- **Queued actions can race across bindings.** A footswitch and MIDI mapping
+  may both read Boost Off before either has submitted Boost On. Define ordering
+  across sources, including bindings with different step orders targeting the
+  same parameter, and what the second invocation sees after partial delivery.
+- **MIDI mappings need a dispatch contract.** Specify the source port, channel,
+  message and value match, the meaning of Note On with zero velocity, and
+  whether matched input also follows normal forwarding. Inspect must keep the
+  currently active mappings live without activating the inspected Scene's map.
+- **Recorder commands need identities independent of the UI.** The current
+  press handler interprets a slot according to the open menu and selected job.
+  Resolve that context at the footswitch, then expose the underlying command to
+  MIDI. Specify what a command reports when its required transport state has
+  changed before dispatch.
+- **Latch migration still has gaps.** Legacy On/Off actions can affect different
+  parameters, so both patterns may match simultaneously. A latch whose On
+  matches requests Off, whereas the proposed ambiguous-cycle rule requests
+  step one (On). Cover this case, shifted actions and conditional cleanup
+  before declaring two-step cycles equivalent to latches.
 
 ## Additional work beyond the prompt
 
