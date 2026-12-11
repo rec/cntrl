@@ -7,7 +7,7 @@ import pytest
 import tomlkit
 from test_display_format import lines
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler,
     compiler_errors,
     compiler_inputs,
@@ -31,7 +31,7 @@ def test_dual_internal_setup_has_one_program_action_and_both_names(
     tmp_path: Path,
 ) -> None:
     document = compiler_inputs.read_document(
-        Path('examples/patch-chooser/dual-internal.toml')
+        Path('examples/browser/dual-internal.toml')
     )
     tags = compiler_inputs.read_document(Path('instruments/tags.toml'))
     data = compiler.compile_show(document, {}, [tags], target)

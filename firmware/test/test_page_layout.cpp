@@ -46,7 +46,7 @@ int main(int argc,char **argv) {
     assert(shared_allocation.controller_display(0,1) == 1);
     assert(shared_allocation.controller_display(0,2) == -1);
     for (unsigned tool : {cntrl::PageLayout::time, cntrl::PageLayout::language}) {
-        auto bytes = page_fixture(3, {cntrl::PageLayout::patch_chooser, 1, tool}, {{0}, {1, 2}});
+        auto bytes = page_fixture(3, {cntrl::PageLayout::browser, 1, tool}, {{0}, {1, 2}});
         cntrl::PageLayout layout{bytes.data()};
         cntrl::PageAllocation allocation;
         assert(allocation.prepare(layout)); allocation.finish(true); allocation.configure(layout);

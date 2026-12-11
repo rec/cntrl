@@ -6,16 +6,16 @@ from zlib import crc32
 
 import pytest
 
-from cntrl.fonts import assets
-from cntrl.fonts.bitmap import BitmapRaster
-from cntrl.fonts.outline import Outline, text_runs
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler,
     compiler_errors,
     compiler_inputs,
     display,
     models,
 )
+from cntrl.fonts import assets
+from cntrl.fonts.bitmap import BitmapRaster
+from cntrl.fonts.outline import Outline, text_runs
 
 
 @pytest.fixture(scope='module')

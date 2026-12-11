@@ -61,7 +61,7 @@ include = [
 ]
 
 [tool.hatch.build.targets.wheel.force-include]
-"doc/instrument-definitions.md" = "cntrl/patch_chooser/instrument-definitions.md"
+"doc/instrument-definitions.md" = "cntrl/browser/instrument-definitions.md"
 
 [tool.hatch.build.hooks.custom]
 path = "scripts/build_hook.py"

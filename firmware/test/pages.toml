@@ -20,11 +20,11 @@ type = 'time'
 min_displays = 0
 
 [pages.lead]
-type = 'patch-chooser'
+type = 'browser'
 min_displays = 1
 
 [pages.rhythm]
-type = 'patch-chooser'
+type = 'browser'
 min_displays = 1
 give_up_displays = ['left', 'right', 'center']
 

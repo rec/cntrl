@@ -267,8 +267,11 @@ def translation(locale: str) -> Translation:
 
 
 def schema(catalogue: Catalogue) -> int:
+    # Keep the existing language-pack signature for the renamed Browser message.
     value = '\n'.join(
-        n + ':' + ','.join(k + ':' + s for k, s in fields(m.en))
+        ('patch_chooser' if n == 'browser' else n)
+        + ':'
+        + ','.join(k + ':' + s for k, s in fields(m.en))
         for n, m in catalogue.messages.items()
     )
     return crc32(value.encode())

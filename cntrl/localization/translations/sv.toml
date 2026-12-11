@@ -2,7 +2,7 @@ language = 'sv'
 name = 'Svenska'
 
 [messages]
-patch_chooser = { text = 'Ljudväljare' }
+browser = { text = 'Ljudbläddrare' }
 time = { text = 'Tid' }
 time_toggle_send = { text = '{send:s} växlar' }
 time_cycle_source = { text = '{source:s} byter' }

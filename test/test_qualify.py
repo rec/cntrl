@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from cntrl import qualify
-from cntrl.patch_chooser import cli
+from cntrl.browser import cli
 
 
 @pytest.mark.parametrize(

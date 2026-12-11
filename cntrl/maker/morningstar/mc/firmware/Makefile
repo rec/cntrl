@@ -5,10 +5,10 @@ SOURCE_ROOT ?= $(abspath $(ROOT)/../../../../..)
 PYTHON ?= python3
 OUTPUT ?= $(ROOT)/build/export
 
-.PHONY: tools build patch-chooser inspect inspect-patch-chooser test boot-switch
+.PHONY: tools build browser inspect inspect-browser test boot-switch
 tools:
 	cd "$(SOURCE_ROOT)" && $(PYTHON) -m cntrl.maker.morningstar.mc.toolchain
-build patch-chooser inspect inspect-patch-chooser boot-switch:
-	cd "$(SOURCE_ROOT)" && $(PYTHON) -m cntrl.patch_chooser.cli build --target-dir "$(ROOT)/.." --source-root "$(SOURCE_ROOT)" --output "$(OUTPUT)"
+build browser inspect inspect-browser boot-switch:
+	cd "$(SOURCE_ROOT)" && $(PYTHON) -m cntrl.browser.cli build --target-dir "$(ROOT)/.." --source-root "$(SOURCE_ROOT)" --output "$(OUTPUT)"
 test:
 	cd "$(SOURCE_ROOT)" && $(PYTHON) -m cntrl.maker.morningstar.mc.native_tests --source-root "$(SOURCE_ROOT)"

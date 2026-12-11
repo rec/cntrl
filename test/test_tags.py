@@ -6,7 +6,7 @@ import pytest
 import tomlkit
 from PIL import Image
 
-from cntrl.patch_chooser import compiler, compiler_inputs, display, models, resolved
+from cntrl.browser import compiler, compiler_inputs, display, models, resolved
 
 
 @pytest.fixture

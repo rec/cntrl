@@ -8,9 +8,9 @@ import pytest
 import tomlkit
 import tyro
 
+from cntrl.browser import binary_format, storage_info, transport
 from cntrl.emulator import mirror
 from cntrl.emulator.cli import Emulate
-from cntrl.patch_chooser import binary_format, storage_info, transport
 
 
 class CapturedPedal(transport.SetupClient):

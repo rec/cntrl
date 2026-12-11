@@ -4,10 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cntrl.emulator import backend, cli, mirror
-from cntrl.emulator.layout import EmulatorLayout
-from cntrl.maker.morningstar.mc.emulator import profiles
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     compiler,
     languages,
@@ -15,6 +12,9 @@ from cntrl.patch_chooser import (
     storage_info,
     transport,
 )
+from cntrl.emulator import backend, cli, mirror
+from cntrl.emulator.layout import EmulatorLayout
+from cntrl.maker.morningstar.mc.emulator import profiles
 
 
 class StoredPedal(transport.SetupClient):
@@ -51,7 +51,7 @@ def test_mirrored_native_session_keeps_selection_language_and_installed_packs(
     )
     # The pedal compiles physical switch and display IDs. Compiling against the
     # virtual target here would hide mismatches in the mirror adapter.
-    physical_target = cli.load_target(BASE / 'patch-chooser-target.json')
+    physical_target = cli.load_target(BASE / 'browser-target.json')
     sources: dict[str, object] = {
         'first': {
             'pages': {'live': {}, 'setups': {'type': 'setups'}},

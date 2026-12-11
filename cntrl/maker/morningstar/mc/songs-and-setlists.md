@@ -12,7 +12,7 @@ Browse to **Songs and setlists** and press C. A/B browse,
 C confirms and F returns. The module offers Perform setlist, Setlists, Songs,
 Save as song and Save reference.
 
-In the ordinary patch browser, highlight a patch before opening the module.
+In the Browser, highlight a patch before opening the module.
 **Save as song** creates an inline song using that selection and its displayed
 name. No naming step is required. **Save reference** instead remembers the
 selected setup document and the named patch's stable key. An inline browser entry
@@ -20,7 +20,7 @@ must be named before it can be saved as a live reference. Neither
 operation sends MIDI.
 
 Under Songs, C opens Rename song or Use selected patch. The latter replaces the
-song's sound with an inline copy of the patch browser's highlighted selection.
+song's sound with an inline copy of the Browser's highlighted selection.
 The song keeps its name and setlist entries. Renaming updates every setlist
 reference to that name. Rename uses A/B to change a character, D/E to move the cursor, C to save and F to cancel. The same editor is
 available for setlist names.
@@ -66,15 +66,15 @@ advance to resend them. The song library's Perform song action starts a standalo
 song with the same leading and trailing empty positions.
 
 Hold F during performance to browse utility pages. On **Songs and setlists**,
-press C and select **Patch Chooser**. To start setlist performance from the Patch
-Chooser, return to **Songs and setlists** and choose **Perform setlist**.
+press C and select **Browser**. To start setlist performance from the Browser,
+return to **Songs and setlists** and choose **Perform setlist**.
 
 Current and next songs remain visible while editing. Removing the current
 occurrence leaves its sound active, marks it removed and retains the continuation
 point. Undo can restore that occurrence. At the end, F sends nothing and reports
 End of set. Choosing another setlist or restarting also sends nothing.
 
-Successful song recalls clear the ordinary patch browser's previous recall
+Successful song recalls clear the Browser's previous recall
 history and sent-state markers, since those no longer describe the active sound.
 Setlist edit undo is independent of sound recall. The song module does not offer
 a separate sound-undo command.
@@ -146,7 +146,7 @@ the previous positions. There are no song, step or setlist-entry IDs.
 
 ```bash
 uv run --frozen cntrl songs copy songs.toml \
-  --target cntrl/maker/morningstar/mc/patch-chooser-target.json \
+  --target cntrl/maker/morningstar/mc/browser-target.json \
   --port /dev/cu.usbmodem144682801
 uv run --frozen cntrl songs download ./downloaded --port /dev/cu.usbmodem144682801
 ```

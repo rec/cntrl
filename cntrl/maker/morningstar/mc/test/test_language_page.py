@@ -6,11 +6,11 @@ import pytest
 from PIL import Image
 from pytest_regressions.file_regression import FileRegressionFixture
 
+from cntrl.browser import compiler, languages, models, setup_bundle
 from cntrl.emulator import backend, cli
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.localization import catalogue
 from cntrl.maker.morningstar.mc.emulator import profiles
-from cntrl.patch_chooser import compiler, languages, models, setup_bundle
 
 
 @pytest.mark.parametrize(
@@ -46,7 +46,7 @@ def test_language_page_scrolls_selects_and_keeps_the_language_after_restart(
     utility_pages = [
         p.type
         for p in models.Setup.model_validate(source).pages.values()
-        if p.type not in ('patch-chooser', 'contact')
+        if p.type not in ('browser', 'contact')
     ]
     language_position = utility_pages.index('language')
     raw = compiler.compile_show(source, {}, [], target)

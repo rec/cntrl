@@ -6,7 +6,7 @@ from types import ModuleType
 
 import pytest
 
-from cntrl.patch_chooser import compiler_inputs, models
+from cntrl.browser import compiler_inputs, models
 
 
 @pytest.fixture

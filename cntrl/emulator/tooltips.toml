@@ -21,11 +21,11 @@ button-c = 'C toggles the cable test On/Off'
 display-1 = 'Panic'
 button-c = 'Press C to start MIDI cleanup. Hold C to repeat.'
 
-[patch-chooser.en]
+[browser.en]
 display-1 = 'Current or selected patch'
 display-2 = 'Current patch'
 display-3 = 'Undo preview'
-display-4 = 'Patch Chooser'
+display-4 = 'Browser'
 button-a = 'Activate selection'
 button-b = 'Next patch'
 button-c = 'Previous patch'

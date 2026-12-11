@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 import tyro
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     cli,
     compiler_errors,
     device_globals,

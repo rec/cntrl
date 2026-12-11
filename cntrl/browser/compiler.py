@@ -117,6 +117,8 @@ def compile_show(
         if show.regions:
             selected = {n for r in show.regions.values() for n in r.pages}
             pages = {n: p for n, p in show.pages.items() if n in selected}
+            if 'patch-chooser' in selected and 'browser' not in selected:
+                pages['patch-chooser'] = show.pages['browser']
             if 'None' in selected:
                 pages['None'] = models.Page(type='None')
         else:
@@ -319,7 +321,7 @@ def compile_show(
         )
     cycle_program_entries: list[tuple[int, models.TablePatch]] = []
     prepare_cycle_programs = include_cycle_programs and any(
-        p.type == 'patch-chooser' for p in show.pages.values()
+        p.type == 'browser' for p in show.pages.values()
     )
     if prepare_cycle_programs:
         for alias, instrument in instruments.items():

@@ -4,28 +4,28 @@ from pathlib import Path
 
 import pytest
 
-from cntrl.patch_chooser import compiler, compiler_inputs, models, resolved, songs
-from cntrl.patch_chooser.cli import save_asset
+from cntrl.browser import compiler, compiler_inputs, models, resolved, songs
+from cntrl.browser.cli import save_asset
 
 
 @pytest.mark.parametrize(
     ('path', 'definitions', 'tables'),
     [
         (
-            'examples/patch-chooser/patches.toml',
-            'examples/patch-chooser/definitions.toml',
+            'examples/browser/patches.toml',
+            'examples/browser/definitions.toml',
             [
-                'examples/patch-chooser/table.toml',
-                'examples/patch-chooser/tags.toml',
+                'examples/browser/table.toml',
+                'examples/browser/tags.toml',
             ],
         ),
         (
-            'examples/patch-chooser/pman.toml',
+            'examples/browser/pman.toml',
             'instruments/definitions.toml',
             ['instruments/patchman.toml', 'instruments/tags.toml'],
         ),
         (
-            'examples/patch-chooser/dual-internal.toml',
+            'examples/browser/dual-internal.toml',
             None,
             ['instruments/tags.toml'],
         ),
@@ -104,4 +104,4 @@ def test_instrument_catalogues_match_declared_profiles(instrument: str) -> None:
         assert patch.bank is None or patch.bank in profile.banks
 
 
-TARGET = Path('cntrl/maker/morningstar/mc/patch-chooser-target.json')
+TARGET = Path('cntrl/maker/morningstar/mc/browser-target.json')

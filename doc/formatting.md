@@ -141,7 +141,7 @@ Use `image = 'images/sax.png'` in a style to supply artwork. Images inherit and
 override through the same style order as colors and font names. Use `image = ''`
 to clear an inherited image. CNTRL sizes artwork on the computer before copying
 it to the controller. In the performance view, scene, song, and setlist artwork
-appears in their respective body areas. In Patch Chooser and binding views,
+appears in their respective body areas. In Browser and binding views,
 artwork appears behind the styled field.
 
 Rename the old `style.icon` field to `style.image`. Move a song's former

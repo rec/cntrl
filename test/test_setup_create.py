@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     cli,
     compiler_errors,
     data_files,
@@ -14,7 +14,7 @@ from cntrl.patch_chooser import (
     global_config,
     setup_create,
 )
-from cntrl.patch_chooser.setup_compiler import compile_inputs
+from cntrl.browser.setup_compiler import compile_inputs
 
 
 def answer(monkeypatch: pytest.MonkeyPatch, values: list[str]) -> list[str]:

@@ -178,7 +178,7 @@ def compile_command(
         'recipe.hooks.postbuild.1.pattern': '',
         'recipe.hooks.objcopy.postobjcopy.1.pattern': '',
     }
-    if (root / 'patch_chooser/heap_trace.cpp').is_file():
+    if (root / 'browser/heap_trace.cpp').is_file():
         properties['build.flags.ld'] += (
             ' -Wl,--wrap=_malloc_r,--wrap=_calloc_r,--wrap=_realloc_r,'
             '--wrap=_free_r,--wrap=_memalign_r,--wrap=_malloc_usable_size_r'
@@ -196,7 +196,7 @@ def compile_command(
     ]
     for name, value in properties.items():
         command.extend(['--build-property', f'{name}={value}'])
-    return [*command, str(root / 'patch_chooser')]
+    return [*command, str(root / 'browser')]
 
 
 def build(
@@ -216,7 +216,7 @@ def build(
     )
     revision = commit_id(source_root) or '0000000'
     write_if_changed(
-        root / 'patch_chooser/build_revision.cpp',
+        root / 'browser/build_revision.cpp',
         (
             '#include <stdint.h>\n'
             'extern "C" const uint32_t cntrl_build_revision '
@@ -233,14 +233,14 @@ def build(
         check=True,
         timeout=900,
     )
-    shutil.copyfile(work / 'cntrl/patch_chooser.ino.hex', work / 'cntrl.hex')
+    shutil.copyfile(work / 'cntrl/browser.ino.hex', work / 'cntrl.hex')
     binary, decoded = work / 'image.bin', work / 'from-hex.bin'
     subprocess.run(
         [
             str(arm_tool(root, 'objcopy')),
             '-O',
             'binary',
-            str(work / 'cntrl/patch_chooser.ino.elf'),
+            str(work / 'cntrl/browser.ino.elf'),
             str(binary),
         ],
         check=True,
@@ -265,7 +265,7 @@ def build(
         [
             str(arm_tool(root, 'nm')),
             '--defined-only',
-            str(work / 'cntrl/patch_chooser.ino.elf'),
+            str(work / 'cntrl/browser.ino.elf'),
         ],
         text=True,
         timeout=60,
@@ -284,7 +284,7 @@ def build(
         tomlkit.dumps({'command': command, 'revision_address': address})
     )
     report = subprocess.check_output(
-        [str(arm_tool(root, 'size')), '-A', str(work / 'cntrl/patch_chooser.ino.elf')],
+        [str(arm_tool(root, 'size')), '-A', str(work / 'cntrl/browser.ino.elf')],
         text=True,
         timeout=60,
     )

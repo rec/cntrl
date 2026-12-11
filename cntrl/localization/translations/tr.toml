@@ -2,7 +2,7 @@ language = 'tr'
 name = 'Türkçe'
 
 [messages]
-patch_chooser = { text = 'Ses seçici' }
+browser = { text = 'Ses tarayıcısı' }
 time = { text = 'Zaman' }
 time_toggle_send = { text = '{send:s} açar/kapatır' }
 time_cycle_source = { text = '{source:s} değiştirir' }

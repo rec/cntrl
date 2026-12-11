@@ -10,8 +10,7 @@ import pytest
 import tomlkit
 import tyro
 
-from cntrl.file_lock import writer_lock
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     backups,
     binary_format,
     cli,
@@ -22,6 +21,7 @@ from cntrl.patch_chooser import (
     setup_sync_store,
     transport,
 )
+from cntrl.file_lock import writer_lock
 
 
 @pytest.mark.parametrize('interrupted', [False, True])

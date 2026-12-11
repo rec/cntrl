@@ -1,6 +1,6 @@
-[messages.patch_chooser]
-en = 'Patch Chooser'
-context = 'Patch Chooser action in Songs and setlists'
+[messages.browser]
+en = 'Browser'
+context = 'Browser action in Songs and setlists'
 
 [messages.browse]
 en = 'browse'

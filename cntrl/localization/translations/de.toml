@@ -2,7 +2,7 @@ language = 'de'
 name = 'Deutsch'
 
 [messages]
-patch_chooser = { text = 'Patch-Auswahl' }
+browser = { text = 'Patch-Browser' }
 time = { text = 'Zeit' }
 time_toggle_send = { text = '{send:s} schaltet um' }
 time_cycle_source = { text = '{source:s} wechselt' }

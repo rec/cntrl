@@ -10,7 +10,7 @@
 #include "scroll_probe/io.h"
 #endif
 #ifdef CNTRL_PANORAMA
-#include "patch_chooser/panorama.h"
+#include "browser/panorama.h"
 #endif
 
 struct Transfer {

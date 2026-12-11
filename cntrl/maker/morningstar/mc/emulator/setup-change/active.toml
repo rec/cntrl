@@ -5,7 +5,7 @@ fill_in_styles = false
 focus = 'tools'
 
 [pages.performance]
-type = 'patch-chooser'
+type = 'browser'
 
 [pages.setups]
 type = 'setups'

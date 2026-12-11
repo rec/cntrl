@@ -53,6 +53,10 @@ def parse_pickup(value: object) -> object:
     return value
 
 
+def parse_page_type(value: object) -> object:
+    return 'browser' if value == 'patch-chooser' else value
+
+
 def parse_movies(value: object) -> object:
     if isinstance(value, str):
         if not value:
@@ -1300,27 +1304,30 @@ class Scrolling(BaseModel, frozen=True):
 
 
 class Page(BaseModel, frozen=True):
-    type: Literal[
-        'patch-chooser',
-        'time',
-        'contact',
-        'status',
-        'cable-test',
-        'panic',
-        'midi-monitor',
-        'arpeggiator',
-        'banked',
-        'pong',
-        'memon',
-        'doom',
-        'language',
-        'calibrate',
-        'None',
-        'setups',
-        'songs-and-setlists',
-        'switches',
-        'settings',
-    ] = 'patch-chooser'
+    type: Annotated[
+        Literal[
+            'browser',
+            'time',
+            'contact',
+            'status',
+            'cable-test',
+            'panic',
+            'midi-monitor',
+            'arpeggiator',
+            'banked',
+            'pong',
+            'memon',
+            'doom',
+            'language',
+            'calibrate',
+            'None',
+            'setups',
+            'songs-and-setlists',
+            'switches',
+            'settings',
+        ],
+        BeforeValidator(parse_page_type),
+    ] = 'browser'
     ram2_bytes: units.Bytes = Field(default=0, ge=0, le=4294967295)
     min_displays: Annotated[int, Field(strict=True, ge=0, le=255)] = 1
     give_up_displays: list[str] = Field(default_factory=list, max_length=255)
@@ -1338,7 +1345,7 @@ class Page(BaseModel, frozen=True):
             object.__setattr__(self, 'min_displays', 3)
         elif self.type in ('language', 'time'):
             object.__setattr__(self, 'min_displays', 2)
-        elif self.type != 'patch-chooser':
+        elif self.type != 'browser':
             object.__setattr__(self, 'min_displays', 1)
         return self
 
@@ -1347,7 +1354,7 @@ class Page(BaseModel, frozen=True):
             return 0
         return (
             available
-            if self.type == 'patch-chooser'
+            if self.type == 'browser'
             else min(
                 3
                 if self.type in ('banked', 'pong', 'memon')
@@ -1455,7 +1462,7 @@ class Setup(BindingScope, frozen=True):
             'calibration': Page(type='calibrate'),
             'pong': Page(type='pong'),
             'memon': Page(type='memon'),
-            'patch-chooser': Page(min_displays=0),
+            'browser': Page(min_displays=0),
         },
         max_length=255,
     )

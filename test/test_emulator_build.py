@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 
 from cntrl import crashes
+from cntrl.browser import compiler_inputs, models
 from cntrl.emulator import backend
 from cntrl.fonts import catalogue, ui
-from cntrl.patch_chooser import compiler_inputs, models
 
 
 class BuildFiles:

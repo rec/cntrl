@@ -10,10 +10,10 @@ pytest.importorskip('PySide6')
 pytest.importorskip('middy')
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from cntrl.browser.models import Target, TargetDisplay
 from cntrl.emulator.backend import Session
 from cntrl.emulator.gui import ControllerCanvas, display_rectangle
 from cntrl.emulator.layout import Canvas, EmulatorLayout
-from cntrl.patch_chooser.models import Target, TargetDisplay
 
 
 class FaceplateSession(Session):

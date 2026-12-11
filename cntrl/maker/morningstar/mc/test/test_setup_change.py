@@ -2,10 +2,10 @@
 
 from pathlib import Path
 
+from cntrl.browser import compiler, compiler_inputs, setup_bundle
 from cntrl.emulator import backend, cli
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.maker.morningstar.mc.emulator import profiles
-from cntrl.patch_chooser import compiler, compiler_inputs, setup_bundle
 
 
 def test_setup_change_stops_looping_file_and_lfo(tmp_path: Path) -> None:

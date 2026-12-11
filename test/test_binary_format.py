@@ -6,7 +6,7 @@ from zlib import crc32
 
 import pytest
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     compiler_inputs,
     models,

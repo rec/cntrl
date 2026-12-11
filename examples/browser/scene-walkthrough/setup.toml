@@ -1,7 +1,7 @@
 use_animations = false
 
 [pages.patches]
-type = 'patch-chooser'
+type = 'browser'
 
 [pages.songs]
 type = 'songs-and-setlists'

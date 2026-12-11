@@ -11,7 +11,7 @@ import tomlkit
 import tyro
 from pydantic import BaseModel
 
-from ....patch_chooser import models
+from ....browser import models
 
 
 class ImportBackup(BaseModel, frozen=True):
@@ -247,7 +247,7 @@ def convert(document: dict, bank: int) -> models.Setup:
     return models.Setup.model_validate(
         {
             'pages': {
-                'performance': {'type': 'patch-chooser', 'min_displays': 3},
+                'performance': {'type': 'browser', 'min_displays': 3},
                 'banked': {'type': 'banked', 'patch': 'Banked'},
             },
             'patch_cycles': {'Imported': ['Banked']},

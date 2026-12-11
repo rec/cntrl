@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import compiler, compiler_inputs, models, resolved
+from cntrl.browser import compiler, compiler_inputs, models, resolved
 from scripts import native_tests
 
 

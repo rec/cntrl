@@ -78,7 +78,7 @@ restricts eligible colors.
 
 The top-level integer `seed` defaults to 23. Set it in `global.toml` for
 shared defaults or in the setup to override it. To change one cycle, put its
-seed under `[patch_cycle_seeds]`. Patch Chooser patch lines share their cycle's
+seed under `[patch_cycle_seeds]`. Browser patch lines share their cycle's
 style by default. Give a patch its own `seed` to generate a style for those
 lines from the patch's name and seed. The cycle heading keeps its cycle style.
 Changing an object's name can change its generated style.
@@ -234,7 +234,7 @@ When files are combined with `+`, different bank keys merge without changing
 program numbers. Equal program arrays are retained once; conflicting arrays are
 errors even with conflict avoidance enabled. Flat and banked program lists for
 the same instrument cannot be mixed. Existing explicit configurations and
-examples remain supported. See `examples/patch-chooser/program-changes.toml`
+examples remain supported. See `examples/browser/program-changes.toml`
 for a complete flat-list example.
 
 The VL70-m and Patchman program lists are in `instruments/vl70m.toml` and
@@ -297,7 +297,7 @@ Unselected sounds in those source instruments are ignored when only the shared
 program list is loaded. This allows differently tagged sounds to share one action
 without changing the classifications of either sound.
 
-`examples/patch-chooser/dual-internal.toml` represents all 64 paired Internal
+`examples/browser/dual-internal.toml` represents all 64 paired Internal
 slots for the stock VL70-m and Patchman units on channel 1.
 
 ## Explicit patches
@@ -348,7 +348,7 @@ Use a reference table when adding fields, such as
 `{patch = 'lead', display_name = 'Solo'}` or
 `{document = 'other-setup', patch = 'lead'}`. Editable exports normalize
 references to tables, and those tables remain accepted by the shared parser.
-See [string-references.toml](../examples/patch-chooser/string-references.toml)
+See [string-references.toml](../examples/browser/string-references.toml)
 for a complete setup.
 
 ## Derived patches in songs

@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     cli,
     compiler,
     compiler_inputs,

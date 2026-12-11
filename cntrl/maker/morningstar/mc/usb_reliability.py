@@ -23,11 +23,11 @@ from serial.tools.list_ports import comports
 from tomlkit.exceptions import ParseError
 
 from .... import build
+from ....browser import backups, cli, data_files, models
+from ....browser.core_midi import Midi
+from ....browser.transport import SerialConnection, SetupClient, UsbProtocolError
+from ....browser.usb_frames import Frame
 from ....firmware.intel_hex import read_hex
-from ....patch_chooser import backups, cli, data_files, models
-from ....patch_chooser.core_midi import Midi
-from ....patch_chooser.transport import SerialConnection, SetupClient, UsbProtocolError
-from ....patch_chooser.usb_frames import Frame
 from . import firmware_upload, flash_target, qualify_usb_midi, release
 
 

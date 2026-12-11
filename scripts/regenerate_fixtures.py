@@ -9,7 +9,7 @@ from pathlib import Path
 import tyro
 from pydantic import BaseModel
 
-from cntrl.patch_chooser import compiler, compiler_inputs, models, setup_bundle, songs
+from cntrl.browser import compiler, compiler_inputs, models, setup_bundle, songs
 
 
 class RegenerateFixtures(BaseModel, frozen=True):

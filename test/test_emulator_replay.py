@@ -5,9 +5,9 @@ import struct
 import pytest
 from pydantic import ValidationError
 
+from cntrl.browser.models import Target
 from cntrl.emulator.backend import RequestRejected, Session
 from cntrl.emulator.replay import Event, Scenario
-from cntrl.patch_chooser.models import Target
 
 
 class RecordedSession(Session):

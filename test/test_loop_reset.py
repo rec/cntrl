@@ -6,7 +6,7 @@ import pytest
 import tomlkit
 from pydantic import ValidationError
 
-from cntrl.patch_chooser import compiler, compiler_inputs, models, resolved
+from cntrl.browser import compiler, compiler_inputs, models, resolved
 
 
 def test_loop_reset_policy_round_trips_all_neutral_parameter_types() -> None:

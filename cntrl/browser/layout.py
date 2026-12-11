@@ -18,11 +18,9 @@ def pack(show: models.Setup, displays: list[str], navigation: bytes = b'') -> by
             regions = {'main': models.PageRegion(pages=list(pages))}
         else:
             performance = [
-                n for n, p in pages.items() if p.type in ('patch-chooser', 'banked')
+                n for n, p in pages.items() if p.type in ('browser', 'banked')
             ]
-            tools = [
-                n for n, p in pages.items() if p.type not in ('patch-chooser', 'banked')
-            ]
+            tools = [n for n, p in pages.items() if p.type not in ('browser', 'banked')]
             regions = {
                 n: models.PageRegion(pages=p)
                 for n, p in [('performance', performance), ('tools', tools)]
@@ -156,30 +154,30 @@ def upgrade(data: bytes, offset: int, *, migrate_retired_pages: bool = False) ->
     if migrate_retired_pages:
         converted = _replace_retired_pages(converted)
     settings = models.Setup.model_validate(unpack(converted, 0))
-    choosers = [n for n, p in settings.pages.items() if p.type == 'patch-chooser']
-    if len(choosers) == 1 and displays >= 2:
+    browsers = [n for n, p in settings.pages.items() if p.type == 'browser']
+    if len(browsers) == 1 and displays >= 2:
         if len(settings.pages) == 255:
             raise DocumentFormatError(
                 'legacy page layout has no room for the full-performance page'
             )
-        chooser = choosers[0]
+        browser = browsers[0]
         pages = dict(settings.pages)
-        pages[chooser] = pages[chooser].model_copy(
-            update={'min_displays': min(pages[chooser].min_displays, 1)}
+        pages[browser] = pages[browser].model_copy(
+            update={'min_displays': min(pages[browser].min_displays, 1)}
         )
         placeholder, suffix = 'full-performance', 2
         while placeholder in pages:
             placeholder = f'full-performance-{suffix}'
             suffix += 1
         pages[placeholder] = models.Page(
-            type='None', give_up_displays=pages[chooser].give_up_displays
+            type='None', give_up_displays=pages[browser].give_up_displays
         )
-        tools = [placeholder if n == chooser else n for n in settings.pages]
+        tools = [placeholder if n == browser else n for n in settings.pages]
         settings = settings.model_copy(
             update={
                 'pages': pages,
                 'regions': {
-                    'performance': models.PageRegion(pages=[chooser]),
+                    'performance': models.PageRegion(pages=[browser]),
                     'tools': models.PageRegion(pages=tools),
                 },
                 'layout': models.PageLayout(
@@ -265,7 +263,7 @@ def estimate_ram(
     def charge(size: int) -> int:
         return (size + 7) // 8 * 8 + 8 if size else 0
 
-    controllers = max(1, sum(p.type == 'patch-chooser' for p in pages.values()))
+    controllers = max(1, sum(p.type == 'browser' for p in pages.values()))
     return (
         controllers * charge(instruments * 8 + cycles * 4)
         + charge((controllers - 1) * 456)
@@ -330,7 +328,7 @@ def unpack(data: bytes, offset: int) -> dict[str, object]:
         }
         if pages[name]['type'] not in (
             'None',
-            'patch-chooser',
+            'browser',
             'banked',
             'pong',
             'memon',
@@ -396,7 +394,7 @@ PAGE_TYPES = (
     '',
     '',  # Unassigned page ID. Existing page IDs remain stable.
     'None',
-    'patch-chooser',
+    'browser',
     'midi-monitor',
     '',  # Retired MIDI Looper page.
     'arpeggiator',

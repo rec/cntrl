@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cntrl.patch_chooser import compiler_inputs, graphics, models
+from cntrl.browser import compiler_inputs, graphics, models
 
 
 @pytest.fixture

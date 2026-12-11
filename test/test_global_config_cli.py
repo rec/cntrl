@@ -9,7 +9,7 @@ import pytest
 import tomlkit
 
 from cntrl.animation import asset
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     cli,
     data_files,
     device_globals,
@@ -20,7 +20,7 @@ from cntrl.patch_chooser import (
     source_archive,
     transport,
 )
-from cntrl.patch_chooser.setup_compiler import compile_inputs
+from cntrl.browser.setup_compiler import compile_inputs
 
 
 def test_contact_saves_offline_and_syncs_with_later_compiles(

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler,
     compiler_errors,
     compiler_inputs,
@@ -228,9 +228,7 @@ def test_preset_and_internal_program_lists_merge_by_bank() -> None:
 
 
 def test_flat_example_compiles(target: models.Target) -> None:
-    show = compiler_inputs.read_document(
-        Path('examples/patch-chooser/program-changes.toml')
-    )
+    show = compiler_inputs.read_document(Path('examples/browser/program-changes.toml'))
     compiler.compile_show(show, {}, [], target)
 
 

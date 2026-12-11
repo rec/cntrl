@@ -5,14 +5,14 @@ from unittest.mock import Mock
 
 import pytest
 
+from cntrl.browser import transport
+from cntrl.browser.transport import UsbProtocolError
+from cntrl.browser.usb_frames import Frame, Kind, Status
 from cntrl.maker.morningstar.mc.legacy_usb import (
     Connection,
     decode_reply,
     encode_request,
 )
-from cntrl.patch_chooser import transport
-from cntrl.patch_chooser.transport import UsbProtocolError
-from cntrl.patch_chooser.usb_frames import Frame, Kind, Status
 
 
 def test_backup_command_uses_the_original_text_envelope() -> None:

@@ -13,11 +13,7 @@ from PIL import Image
 from pydantic import BaseModel
 
 from cntrl.animation import asset
-from cntrl.emulator import backend, cli
-from cntrl.emulator.layout import EmulatorLayout
-from cntrl.emulator.replay import Scenario
-from cntrl.fonts import assets, catalogue, ui
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler,
     compiler_inputs,
     device_globals,
@@ -25,8 +21,12 @@ from cntrl.patch_chooser import (
     models,
     setup_bundle,
 )
-from cntrl.patch_chooser.cli import compile_to_file
-from cntrl.patch_chooser.global_overlay import Overlay
+from cntrl.browser.cli import compile_to_file
+from cntrl.browser.global_overlay import Overlay
+from cntrl.emulator import backend, cli
+from cntrl.emulator.layout import EmulatorLayout
+from cntrl.emulator.replay import Scenario
+from cntrl.fonts import assets, catalogue, ui
 
 
 class BackendFiles(BaseModel, frozen=True):
@@ -102,7 +102,7 @@ def control_setup(value: int) -> dict[str, object]:
             }
         },
         'patch_cycles': {'main': ['control']},
-        'pages': {'performance': {'type': 'patch-chooser'}},
+        'pages': {'performance': {'type': 'browser'}},
     }
 
 
@@ -483,7 +483,7 @@ def test_recovered_globals_initialize_only_fresh_emulator_storage(
 
 
 def send_selected_patch(session: backend.Session) -> None:
-    # A one-display Patch Chooser shows the last successfully sent patch.
+    # A one-display Browser shows the last successfully sent patch.
     session.advance(20_000)
     session.button('a', True)
     session.advance(40_000)
@@ -689,7 +689,7 @@ def test_tooltip_context_uses_native_display_regions_and_focus(
     if screens > 1:
         show.update(
             pages={
-                'patches': {'type': 'patch-chooser'},
+                'patches': {'type': 'browser'},
                 'status': {'type': 'status'},
             },
             regions={
@@ -703,11 +703,11 @@ def test_tooltip_context_uses_native_display_regions_and_focus(
     with backend.Session(
         files.layout, files.target, files.executable, tmp_path / 'storage', setup
     ) as session:
-        expected = tuple(('patch-chooser', i + 1) for i in range(screens - 1))
+        expected = tuple(('browser', i + 1) for i in range(screens - 1))
         if screens > 1:
             assert session.tooltip_context == ('status', (*expected, ('status', 1)))
         else:
-            assert session.tooltip_context == ('patch-chooser', (('patch-chooser', 1),))
+            assert session.tooltip_context == ('browser', (('browser', 1),))
 
 
 def test_replay_drives_real_button_actions_and_draws_pages(

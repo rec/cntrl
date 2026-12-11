@@ -10,10 +10,10 @@ from unittest.mock import MagicMock
 import pytest
 from test_firmware import hex_record
 
+from cntrl.browser.devices import Device
 from cntrl.firmware.intel_hex import AddressRange, read_hex
 from cntrl.maker.morningstar.mc import boot_switch, firmware_upload
 from cntrl.maker.morningstar.mc.firmware_upload import Upload
-from cntrl.patch_chooser.devices import Device
 
 
 @pytest.fixture

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cntrl.patch_chooser import compiler_errors, data_files
+from cntrl.browser import compiler_errors, data_files
 
 
 @pytest.mark.parametrize('prefix', ['Evening=', 'A==B=', r'A\=B='])

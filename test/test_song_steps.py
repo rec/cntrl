@@ -5,8 +5,7 @@ from pathlib import Path
 
 import tomlkit
 
-from cntrl.fonts import ui
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     compiler,
     compiler_inputs,
@@ -14,6 +13,7 @@ from cntrl.patch_chooser import (
     resolved,
     songs,
 )
+from cntrl.fonts import ui
 from scripts.native_tests import NativePrograms
 
 
@@ -55,7 +55,7 @@ def test_scene_opens_from_browser_and_plays_in_songs(
             'instruments': instruments,
             'patches': patches,
             'patch_cycles': {'Live': ['accent', 'verse']},
-            'pages': {'Live': {'type': 'patch-chooser'}},
+            'pages': {'Live': {'type': 'browser'}},
         },
         {},
         [],
@@ -134,7 +134,7 @@ def test_song_step_navigation_and_boundaries(
     fixture.write_bytes(encoded)
     setup = tmp_path / 'setup.bin'
     pages = {
-        'pages': {'Live': {'type': 'patch-chooser'}},
+        'pages': {'Live': {'type': 'browser'}},
         'instruments': {'synth': {'output': 'din', 'channel': 1}},
     }
     setup.write_bytes(

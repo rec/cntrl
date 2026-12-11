@@ -5,13 +5,13 @@ from pathlib import Path
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler_inputs,
     data_files,
     global_config,
     resolved,
 )
-from cntrl.patch_chooser.setup_compiler import compile_inputs
+from cntrl.browser.setup_compiler import compile_inputs
 
 
 def test_defaults_merge_named_fields_and_replace_lists_without_mutation() -> None:

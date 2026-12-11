@@ -16,6 +16,7 @@ pytest.importorskip('middy')
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from cntrl import crashes
+from cntrl.browser.models import MidiEndpoint, Target, TargetDisplay
 from cntrl.emulator import gui
 from cntrl.emulator.backend import MAX_REPLAY_ADVANCE_US, OutputEvent, Session
 from cntrl.emulator.corrections import TranslationRegion
@@ -26,7 +27,6 @@ from cntrl.emulator.localization import dialog_messages, messages
 from cntrl.localization import catalogue
 from cntrl.maker.morningstar.mc.emulator.profiles import built_doom_host
 from cntrl.models import Button, Controller
-from cntrl.patch_chooser.models import MidiEndpoint, Target, TargetDisplay
 
 
 class CapturedSession(Session):
@@ -446,9 +446,9 @@ def test_correction_editor_overlays_native_pixels_and_consumes_keys(
     session = CapturedSession()
     region = TranslationRegion(
         index=0,
-        message='patch_chooser',
+        message='browser',
         field='text',
-        original='Patch Chooser',
+        original='Browser',
         screen=0,
         left=2,
         top=1,
@@ -587,9 +587,9 @@ def test_failed_export_preserves_a_quit_draft(
     session = CapturedSession()
     region = TranslationRegion(
         index=0,
-        message='patch_chooser',
+        message='browser',
         field='text',
-        original='Patch Chooser',
+        original='Browser',
         screen=0,
         left=2,
         top=1,
@@ -627,7 +627,7 @@ def test_caption_edits_follow_the_field_across_display_updates(
     session = CapturedSession()
     first = TranslationRegion(
         index=0,
-        message='patch_chooser',
+        message='browser',
         field='text',
         original='Same',
         screen=0,
@@ -679,9 +679,9 @@ def test_language_prompt_preserves_batch_and_contribution_uses_browser(
     session.correction_language_name = 'Français'
     region = TranslationRegion(
         index=0,
-        message='patch_chooser',
+        message='browser',
         field='text',
-        original='Sélecteur de sons',
+        original='Navigateur de sons',
         screen=0,
         left=2,
         top=1,
@@ -1235,7 +1235,7 @@ def test_hover_uses_screen_page_button_focus_and_active_language(
     application: QtWidgets.QApplication, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     session = CapturedSession()
-    session.tooltip_context = ('status', (('patch-chooser', 1),))
+    session.tooltip_context = ('status', (('browser', 1),))
     canvas = ControllerCanvas(session, lambda action: action())
     shown: list[str] = []
     monkeypatch.setattr(
@@ -1258,7 +1258,7 @@ def test_hover_uses_screen_page_button_focus_and_active_language(
         gui,
         'tooltip_messages',
         lambda language: {
-            'patch-chooser': {'display-1': f'{language} screen'},
+            'browser': {'display-1': f'{language} screen'},
             'status': {'button-a': f'{language} button'},
             'time': {'button-a': f'{language} time'},
         },
@@ -1266,7 +1266,7 @@ def test_hover_uses_screen_page_button_focus_and_active_language(
     hover(screen)
     hover(button)
     session.language = 'fr'
-    session.tooltip_context = ('time', (('patch-chooser', 1),))
+    session.tooltip_context = ('time', (('browser', 1),))
     canvas.update_tooltip_context()
     hover(screen)
     hover(button)

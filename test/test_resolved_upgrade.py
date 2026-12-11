@@ -7,7 +7,7 @@ from zlib import crc32
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler,
     compiler_inputs,
     compiler_wire,
@@ -89,14 +89,14 @@ def test_historical_setup_preserves_graph_assets_and_page_order(
     assert original[resolved.graph_offset(original) :][:4] == b'CPAT'
 
 
-def test_legacy_single_chooser_keeps_its_tool_cycle_and_full_width_position(
+def test_legacy_single_browser_keeps_its_tool_cycle_and_full_width_position(
     legacy_setups: dict[int, bytes],
 ) -> None:
     original = legacy_setups[36]
     offset = original.index(b'CPAG')
     count, displays = original[offset + 4 : offset + 6]
     record = offset + 8 + displays * 32 + (count - 1) * (34 + displays)
-    chooser = original[record : record + 32].split(b'\0')[0].decode()
+    browser = original[record : record + 32].split(b'\0')[0].decode()
     source = tomlkit.parse(resolved.export(resolved.upgrade(original))).unwrap()
     tools = [
         'status',
@@ -112,7 +112,7 @@ def test_legacy_single_chooser_keeps_its_tool_cycle_and_full_width_position(
         'full-performance',
     ]
     assert source['regions'] == {
-        'performance': {'pages': [chooser]},
+        'performance': {'pages': [browser]},
         'tools': {'pages': tools},
     }
     assert source['layout'] == {
@@ -120,9 +120,9 @@ def test_legacy_single_chooser_keeps_its_tool_cycle_and_full_width_position(
         'left_wins': False,
         'focus': 'tools',
     }
-    assert list(source['pages']) == tools[:-1] + [chooser, 'full-performance']
-    assert source['pages'][chooser]['min_displays'] == 1
-    assert source['pages'][chooser]['give_up_displays'] == [
+    assert list(source['pages']) == tools[:-1] + [browser, 'full-performance']
+    assert source['pages'][browser]['min_displays'] == 1
+    assert source['pages'][browser]['give_up_displays'] == [
         'right',
         'center',
         'left',
@@ -143,9 +143,9 @@ def test_legacy_full_width_position_and_page_names_are_preserved(
         bytearray(section[start + i * size : start + (i + 1) * size])
         for i in range(count)
     ]
-    chooser = records[-1][:32].split(b'\0')[0].decode()
+    browser = records[-1][:32].split(b'\0')[0].decode()
     records[0][:32] = layout.encoded_name('full-performance')
-    # A legacy setup may start at its full-width chooser position rather than Status.
+    # A legacy setup may start at its full-width browser position rather than Status.
     section[start:] = b''.join(records[-1:] + records[:-1])
     source = layout.unpack(layout.upgrade(bytes(section), 0), 0)
     settings = models.Setup.model_validate(source)
@@ -155,11 +155,32 @@ def test_legacy_full_width_position_and_page_names_are_preserved(
     ]
     assert settings.pages['full-performance'].type == 'status'
     assert settings.pages['full-performance-2'].type == 'None'
-    assert settings.regions['performance'].pages == [chooser]
+    assert settings.regions['performance'].pages == [browser]
 
 
 def test_current_setup_is_returned_unchanged(current_setup: bytes) -> None:
     assert resolved.upgrade(current_setup) == current_setup
+
+
+@pytest.mark.parametrize(
+    'pages', [{}, {'pages': {'patch-chooser': {'type': 'patch-chooser'}}}]
+)
+def test_legacy_browser_keeps_the_authored_page_name(pages: dict[str, object]) -> None:
+    target = models.Target.model_validate(
+        compiler_inputs.read_document(ROOT / 'target.json')
+    )
+    compiled = compiler.compile_show(
+        {
+            **pages,
+            'regions': {'live': {'pages': ['patch-chooser']}},
+        },
+        {},
+        [],
+        target,
+    )
+    source = tomlkit.parse(resolved.export(compiled)).unwrap()
+    assert source['pages']['patch-chooser']['type'] == 'browser'
+    assert source['regions']['live']['pages'] == ['patch-chooser']
 
 
 def test_upgrade_replaces_retired_tools_and_preserves_compiled_patches() -> None:
@@ -169,7 +190,7 @@ def test_upgrade_replaces_retired_tools_and_preserves_compiled_patches() -> None
     compiled = compiler.compile_show(
         {
             'pages': {
-                'live': {'type': 'patch-chooser'},
+                'live': {'type': 'browser'},
                 'tempo': {'type': 'status'},
                 'transport': {'type': 'status'},
                 'firmware': {'type': 'status'},

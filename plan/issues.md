@@ -9,7 +9,7 @@
   before publishing. [Firmware release](firmware-distribution.md)
 - **Setup snapshot growth.** Measure project disk use during show operation
   before setting retention rules that protect baselines, pending recovery and
-  intentional backups. [Sync snapshots](../cntrl/patch_chooser/setup_sync.py)
+  intentional backups. [Sync snapshots](../cntrl/browser/setup_sync.py)
 - **Scrolling fringe.** Reproduce the leftward artifact on current firmware.
   [Investigation](scrolling-bug.md)
 - **Language switch during a physical display transfer.** Verify the on-pedal

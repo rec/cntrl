@@ -10,17 +10,17 @@ import tomlkit
 from PIL import Image
 from pytest_regressions.file_regression import FileRegressionFixture
 
-from cntrl.emulator import backend, cli
-from cntrl.emulator.layout import EmulatorLayout
-from cntrl.maker.morningstar.mc.emulator import profiles
-from cntrl.maker.morningstar.mc.import_backup import ImportBackup, convert, run
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler,
     compiler_errors,
     models,
     resolved,
     setup_bundle,
 )
+from cntrl.emulator import backend, cli
+from cntrl.emulator.layout import EmulatorLayout
+from cntrl.maker.morningstar.mc.emulator import profiles
+from cntrl.maker.morningstar.mc.import_backup import ImportBackup, convert, run
 
 
 def test_saved_vl70_bank_converts_to_editable_toml(
@@ -71,9 +71,7 @@ def test_sparse_slots_preserve_customisation_and_page_limits(tmp_path: Path) -> 
     assert imported.page_counts == {5: 2}
     assert imported.initial_bank == 3
     target = cli.load_target(
-        profiles.export(
-            BASE / 'patch-chooser-target.json', 'mc6_pro', tmp_path / 'profile'
-        )
+        profiles.export(BASE / 'browser-target.json', 'mc6_pro', tmp_path / 'profile')
     )
     raw = compiler.compile_show(setup.model_dump(exclude_none=True), {}, [], target)
     restored = tomlkit.parse(resolved.export(raw)).unwrap()
@@ -87,9 +85,7 @@ def test_completely_empty_banked_patch_round_trips(tmp_path: Path) -> None:
     )
     setup.patches['Banked'] = patch.model_dump(exclude_none=True)
     target = cli.load_target(
-        profiles.export(
-            BASE / 'patch-chooser-target.json', 'mc6_pro', tmp_path / 'profile'
-        )
+        profiles.export(BASE / 'browser-target.json', 'mc6_pro', tmp_path / 'profile')
     )
     raw = compiler.compile_show(setup.model_dump(exclude_none=True), {}, [], target)
     restored = tomlkit.parse(resolved.export(raw)).unwrap()
@@ -106,7 +102,7 @@ def test_selected_importer_creates_the_requested_initial_bank(tmp_path: Path) ->
         [
             sys.executable,
             '-m',
-            'cntrl.patch_chooser.cli',
+            'cntrl.browser.cli',
             'import',
             '--target-dir',
             str(BASE),
@@ -128,9 +124,7 @@ def test_selected_importer_creates_the_requested_initial_bank(tmp_path: Path) ->
 
 def test_momentary_switch_cannot_enter_a_banked_patch(tmp_path: Path) -> None:
     target = cli.load_target(
-        profiles.export(
-            BASE / 'patch-chooser-target.json', 'mc6_pro', tmp_path / 'profile'
-        )
+        profiles.export(BASE / 'browser-target.json', 'mc6_pro', tmp_path / 'profile')
     )
     show = convert(json.loads(BACKUP.read_bytes()), 0).model_dump(exclude_none=True)
     show['switches'] = {
@@ -151,7 +145,7 @@ def test_imported_bank_runs_counters_and_bank_transitions(
     tmp_path: Path, file_regression: FileRegressionFixture
 ) -> None:
     target_path = profiles.export(
-        BASE / 'patch-chooser-target.json', 'mc6_pro', tmp_path / 'profile'
+        BASE / 'browser-target.json', 'mc6_pro', tmp_path / 'profile'
     )
     target = cli.load_target(target_path)
     show = convert(json.loads(BACKUP.read_bytes()), 0).model_dump(exclude_none=True)
@@ -340,9 +334,7 @@ def test_banked_page_keeps_selection_and_runs_actions_while_hidden(
     tmp_path: Path,
 ) -> None:
     target = cli.load_target(
-        profiles.export(
-            BASE / 'patch-chooser-target.json', 'mc6_pro', tmp_path / 'profile'
-        )
+        profiles.export(BASE / 'browser-target.json', 'mc6_pro', tmp_path / 'profile')
     )
     show = convert(json.loads(BACKUP.read_bytes()), 0).model_dump(exclude_none=True)
     show['pages']['status'] = {'type': 'status'}
@@ -392,7 +384,7 @@ def test_banked_page_keeps_selection_and_runs_actions_while_hidden(
             for e in session.messages
             if e.kind == 'midi' and e.endpoint == 'din'
         ] == [[0xC0, 47], [0xC1, 21]]
-        session.request(b'\x08\x00')  # Return to the patch browser.
+        session.request(b'\x08\x00')  # Return to the Browser.
         press('b')
         press('a')  # Send an ordinary patch alongside the imported controller.
         assert [

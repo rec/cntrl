@@ -7,7 +7,7 @@ namespace cntrl {
 // Named page records belong to the active document. Display IDs are in physical order.
 struct PageLayout {
     // The layout header stores page counts in one byte.
-    static constexpr unsigned max_pages = UINT8_MAX, max_controllers = max_pages, patch_chooser = 11, midi_monitor = 12, arpeggiator = 14, banked = 15, pong = 16, language = 17, time = 19, calibrate = 20, doom = 21, setups = 22, songs = 23, switches = 24, settings = 25, memon = 26;
+    static constexpr unsigned max_pages = UINT8_MAX, max_controllers = max_pages, browser = 11, midi_monitor = 12, arpeggiator = 14, banked = 15, pong = 16, language = 17, time = 19, calibrate = 20, doom = 21, setups = 22, songs = 23, switches = 24, settings = 25, memon = 26;
     static constexpr unsigned contact = 27;
     const uint8_t *records = nullptr;
     unsigned pages() const { return records ? records[4] : 0; }
@@ -26,16 +26,16 @@ struct PageLayout {
     }
     unsigned controllers() const {
         unsigned count = 0;
-        for (unsigned i = 0; i < pages(); ++i) count += page(i)[0] == patch_chooser;
+        for (unsigned i = 0; i < pages(); ++i) count += page(i)[0] == browser;
         return count;
     }
     unsigned controller_page(unsigned slot) const {
-        for (unsigned i = 0; i < pages(); ++i) if (page(i)[0] == patch_chooser && !slot--) return i;
+        for (unsigned i = 0; i < pages(); ++i) if (page(i)[0] == browser && !slot--) return i;
         return pages();
     }
     unsigned controller_slot(unsigned index) const {
         unsigned slot = 0;
-        for (unsigned i = 0; i < index; ++i) slot += page(i)[0] == patch_chooser;
+        for (unsigned i = 0; i < index; ++i) slot += page(i)[0] == browser;
         return slot;
     }
     const uint8_t *region(unsigned index) const { return records + 12 + displays() * 32 + pages() * (34 + displays()) + index * 34; }
@@ -49,12 +49,12 @@ struct PageLayout {
         return regions();
     }
     static unsigned maximum_displays(unsigned type,unsigned available) {
-        return type == 10 ? 0 : type == patch_chooser ? available : type == banked || type == pong || type == memon ? std::min(3u, available) : std::min(type == language || type == time ? 2u : 1u,available);
+        return type == 10 ? 0 : type == browser ? available : type == banked || type == pong || type == memon ? std::min(3u, available) : std::min(type == language || type == time ? 2u : 1u,available);
     }
     unsigned minimum_displays(unsigned index) const {
         const auto *p = page(index);
         // Preserve stored records while overriding old tool-page display claims.
-        return p[0] == 10 ? 0 : p[0] == memon ? 3 : p[0] == language || p[0] == time ? 2 : p[0] == patch_chooser || p[0] == banked || p[0] == pong ? p[1] : 1;
+        return p[0] == 10 ? 0 : p[0] == memon ? 3 : p[0] == language || p[0] == time ? 2 : p[0] == browser || p[0] == banked || p[0] == pong ? p[1] : 1;
     }
     static bool valid_name(const uint8_t *name) {
         if (!name[0]) return false;
@@ -117,9 +117,9 @@ public:
             const bool two_display_tool = std::any_of(regions_.begin(), regions_.end(), [&](const Region &other) {
                 if (other.count != 2) return false;
                 const auto type = layout.page(other.selected)[0];
-                return type != PageLayout::patch_chooser && type != PageLayout::banked;
+                return type != PageLayout::browser && type != PageLayout::banked;
             });
-            // A two-display tool takes only the panes the chooser gives up.
+            // A two-display tool takes only the panes the browser gives up.
             if (!two_display_tool) return logical == 1 ? int(region.first) : -1;
         }
         if (logical >= layout.displays()) return -1;

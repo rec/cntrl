@@ -6,9 +6,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from cntrl.patch_chooser import transport
-from cntrl.patch_chooser.transport import SerialConnection, UsbProtocolError
-from cntrl.patch_chooser.usb_frames import MAGIC, Frame, Kind
+from cntrl.browser import transport
+from cntrl.browser.transport import SerialConnection, UsbProtocolError
+from cntrl.browser.usb_frames import MAGIC, Frame, Kind
 
 
 @pytest.mark.parametrize('reader', ['line', 'data'])

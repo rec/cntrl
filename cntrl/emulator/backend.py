@@ -21,12 +21,12 @@ import tomlkit
 from pydantic import BaseModel
 
 from .. import crashes, models
+from ..browser.models import Target
 from ..firmware import native_cache
 from ..firmware.build_info import commit_id
 from ..firmware.capabilities import header
 from ..fonts.catalogue import FONT_IDS
 from ..localization import catalogue
-from ..patch_chooser.models import Target
 from . import font_comparison
 from .corrections import TranslationRegion
 from .errors import EmulatorError, emulator_files

@@ -6,9 +6,9 @@ from unittest.mock import Mock
 
 import pytest
 
+from cntrl.browser import cli, devices
 from cntrl.localization import build
 from cntrl.maker.morningstar.mc import font_coverage
-from cntrl.patch_chooser import cli, devices
 
 
 def test_missing_language_pack_is_reported_before_usb(

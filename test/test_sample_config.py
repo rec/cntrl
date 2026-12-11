@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING
 
-from cntrl.patch_chooser import models
+from cntrl.browser import models
 
 if TYPE_CHECKING:
     from reccy.pytest_plugin import SampleConfigRegression
@@ -26,9 +26,9 @@ class ExamplePageSettings(models.PageSettings, frozen=True):
 class ExampleSetup(models.Setup, frozen=True):
     page_settings: models.PageSettings = ExamplePageSettings()
     regions: dict[str, models.PageRegion] = {
-        'performance': models.PageRegion(pages=['patch-chooser']),
+        'performance': models.PageRegion(pages=['browser']),
         'tools': models.PageRegion(
-            pages=[n for n in models.Setup().pages if n != 'patch-chooser']
+            pages=[n for n in models.Setup().pages if n != 'browser']
         ),
     }
     layout: models.PageLayout | None = models.PageLayout(

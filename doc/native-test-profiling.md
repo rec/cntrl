@@ -1,11 +1,11 @@
 # Profiling native tests
 
 Show the slowest test phases with `uv run --no-sync pytest -q --durations=25`.
-To time sections of the native chooser test, run:
+To time sections of the native browser test, run:
 
 ```sh
-uv run --no-sync pytest -q test/test_shared_native.py -k test_chooser --basetemp build/chooser-profile
-build/chooser-profile/native-programs0/test/test_chooser firmware/test/show.golden firmware/test/display.golden --profile
+uv run --no-sync pytest -q test/test_shared_native.py -k test_browser --basetemp build/browser-profile
+build/browser-profile/native-programs0/test/test_browser firmware/test/show.golden firmware/test/display.golden --profile
 ```
 
 On Windows, append `.exe` to the native executable name. On macOS, use

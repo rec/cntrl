@@ -3,7 +3,7 @@
 #include "message_format.h"
 namespace cntrl::ui::i18n {
 enum class Message : uint16_t {
-    patch_chooser,
+    browser,
     browse,
     ok,
     back,
@@ -385,8 +385,8 @@ inline constexpr unsigned message_count = 377;
 inline constexpr uint32_t catalogue_schema = 0x776e2f85u;
 inline const char *(*lookup)(Message, bool) = nullptr;
 inline bool translated_ui = false;
-inline const char patch_chooser_text[] CNTRL_I18N_STORAGE = "Patch Chooser";
-inline const char patch_chooser_short[] CNTRL_I18N_STORAGE = "";
+inline const char browser_text[] CNTRL_I18N_STORAGE = "Browser";
+inline const char browser_short[] CNTRL_I18N_STORAGE = "";
 inline const char browse_text[] CNTRL_I18N_STORAGE = "browse";
 inline const char browse_short[] CNTRL_I18N_STORAGE = "";
 inline const char ok_text[] CNTRL_I18N_STORAGE = "OK";
@@ -1570,7 +1570,7 @@ inline const char delete_character_short[] CNTRL_I18N_STORAGE = "";
 inline const char line_break_text[] CNTRL_I18N_STORAGE = "Line break";
 inline const char line_break_short[] CNTRL_I18N_STORAGE = "";
 inline const Definition definitions[] CNTRL_I18N_STORAGE = {
-    {patch_chooser_text, patch_chooser_short, nullptr, 0},
+    {browser_text, browser_short, nullptr, 0},
     {browse_text, browse_short, nullptr, 0},
     {ok_text, ok_short, nullptr, 0},
     {back_text, back_short, nullptr, 0},

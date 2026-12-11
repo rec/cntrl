@@ -9,11 +9,11 @@ import tomlkit
 import tyro
 from pydantic import BaseModel, ValidationError
 
+from .....browser import data_files, models, source_archive
 from .....emulator.backend import bind_target
 from .....emulator.errors import EmulatorError, emulator_files
 from .....emulator.layout import EmulatorLayout
 from .....fonts.catalogue import UI_FONTS
-from .....patch_chooser import data_files, models, source_archive
 from ..export_fonts import embedded_font
 
 
@@ -109,7 +109,7 @@ def export(
     doom_host: Path | None = None,
 ) -> Path:
     if target is None:
-        target = Path(__file__).parents[1] / 'patch-chooser-target.json'
+        target = Path(__file__).parents[1] / 'browser-target.json'
     errors: list[str] = []
     data = data_files.load_target(
         data_files.DataFile(name=target.stem, paths=[target]), True, errors
@@ -148,10 +148,7 @@ def export(
                         destination.write_bytes(content)
         else:
             source = (
-                Path(__file__).parents[1]
-                / 'firmware'
-                / 'patch_chooser'
-                / f'font_{n}.cpp'
+                Path(__file__).parents[1] / 'firmware' / 'browser' / f'font_{n}.cpp'
             )
             with emulator_files():
                 key = sha256(

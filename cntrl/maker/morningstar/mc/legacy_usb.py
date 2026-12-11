@@ -2,12 +2,12 @@
 
 import time
 
-from ....patch_chooser.transport import (
+from ....browser.transport import (
     SerialConnection,
     UsbConnectionError,
     UsbProtocolError,
 )
-from ....patch_chooser.usb_frames import Frame, Kind, Status
+from ....browser.usb_frames import Frame, Kind, Status
 
 
 class Connection(SerialConnection):

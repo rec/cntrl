@@ -9,7 +9,7 @@ loop_stop_neutral_values = [
 type = 'status'
 
 [pages.patches]
-type = 'patch-chooser'
+type = 'browser'
 
 [page_settings.looper]
 inputs = ['din']

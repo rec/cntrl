@@ -12,8 +12,7 @@ import tomlkit
 import tyro
 
 from cntrl.animation import asset
-from cntrl.localization import catalogue
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     backups,
     binary_format,
     cli,
@@ -32,6 +31,7 @@ from cntrl.patch_chooser import (
     storage_info,
     transport,
 )
+from cntrl.localization import catalogue
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def test_flash_backup_can_restore_setups_and_history_with_retired_looper_page(
                 'pages': {
                     'status': {'type': 'status'},
                     'looper': {'type': 'status'},
-                    'live': {'type': 'patch-chooser'},
+                    'live': {'type': 'browser'},
                 },
                 'regions': {'main': {'pages': ['status', 'looper', 'live']}},
             },
@@ -564,7 +564,7 @@ def test_backup_keeps_older_history_raw_and_collects_unreferenced_assets(
 
     import tomlkit
 
-    from cntrl.patch_chooser import songs, transport
+    from cntrl.browser import songs, transport
 
     old = bytearray(116)
     old[:4] = b'CSW1'
@@ -724,7 +724,7 @@ def test_restore_uploads_saved_data_before_restoring_selection(
 ) -> None:
     from contextlib import nullcontext
 
-    from cntrl.patch_chooser import global_overlay, models, songs, transport
+    from cntrl.browser import global_overlay, models, songs, transport
 
     target = models.Target.model_validate(
         compiler_inputs.read_document(
@@ -955,7 +955,7 @@ def test_installing_a_converted_collection_retains_an_unreadable_active_root(
     converted: bool,
     journal_ready: bool,
 ) -> None:
-    from cntrl.patch_chooser.setup_sync_store import write_record
+    from cntrl.browser.setup_sync_store import write_record
 
     original = tmp_path / 'original'
     (original / 'setups').mkdir(parents=True)

@@ -707,6 +707,11 @@ def _decode(data: bytes) -> dict[str, object]:
     # page authoring only when compiling it describes these exact page bytes.
     # Other source metadata remains untouched, including node IDs and assets.
     if 'pages' in source:
+        authored_pages = source['pages']
+        if isinstance(authored_pages, dict):
+            for page in authored_pages.values():
+                if isinstance(page, dict) and 'type' in page:
+                    page['type'] = models.parse_page_type(page['type'])
         displays = [
             _text(data, cursor + 12 + i * 32, 32) for i in range(data[cursor + 5])
         ]
@@ -728,14 +733,13 @@ def _decode(data: bytes) -> dict[str, object]:
         if not same_pages:
             # Geometry comes from the upgraded wire, but explicit per-page
             # memory allowances exist only in retained authoring metadata.
-            authored_pages = source.get('pages')
             actual_pages = cast(dict[str, dict[str, object]], result['pages'])
             if isinstance(authored_pages, dict):
                 # On-pedal layout edits preserve existing record indices and
                 # new pages are appended with no authored memory allowance.
                 # Legacy layout upgrades can also insert or remove records.
                 retained_records = len(authored_pages) <= len(actual_pages) and all(
-                    isinstance(a, dict) and a.get('type', 'patch-chooser') == b['type']
+                    isinstance(a, dict) and a.get('type', 'browser') == b['type']
                     for a, b in zip(
                         authored_pages.values(), actual_pages.values(), strict=False
                     )

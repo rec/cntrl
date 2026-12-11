@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import compiler, compiler_inputs, models, resolved, songs
+from cntrl.browser import compiler, compiler_inputs, models, resolved, songs
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def test_strings_in_every_patch_position_compile_and_round_trip(
     target: models.Target,
 ) -> None:
     source = compiler_inputs.read_document(
-        Path('examples/patch-chooser/string-references.toml')
+        Path('examples/browser/string-references.toml')
     )
     assert isinstance(source, dict)
     data = compiler.compile_show(source, {}, [], target)

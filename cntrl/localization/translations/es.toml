@@ -2,7 +2,7 @@ language = 'es'
 name = 'Español'
 
 [messages]
-patch_chooser = { text = 'Selector de sonidos' }
+browser = { text = 'Explorador de sonidos' }
 time = { text = 'Tiempo' }
 time_toggle_send = { text = '{send:s} alterna' }
 time_cycle_source = { text = '{source:s} cambia' }

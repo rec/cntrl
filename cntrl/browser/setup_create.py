@@ -143,9 +143,7 @@ def run(command: Create) -> None:
     generated[Path('doc/instrument-definitions.md')] = (
         guide.read_bytes()
         if guide.is_file()
-        else files('cntrl.patch_chooser')
-        .joinpath('instrument-definitions.md')
-        .read_bytes()
+        else files('cntrl.browser').joinpath('instrument-definitions.md').read_bytes()
     )
     message = (
         _ask_front_page_message() if device_globals.saved_contact() is None else None

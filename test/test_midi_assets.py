@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import data_files, midi_assets
-from cntrl.patch_chooser.setup_compiler import compile_inputs
+from cntrl.browser import data_files, midi_assets
+from cntrl.browser.setup_compiler import compile_inputs
 
 
 def test_referenced_files_use_the_declaring_document_not_the_working_directory(

@@ -9,7 +9,7 @@ import tyro
 from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel
 
-from .....patch_chooser.graphics import rgb565
+from .....browser.graphics import rgb565
 
 WIDTH, HEIGHT = 160, 128
 

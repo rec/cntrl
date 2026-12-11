@@ -54,13 +54,13 @@ reusable Scene definitions.
 In each definition, use a `scene` table to map switch names to named patches.
 Add `patches` to run actions when entering the Scene.
 Open Settings and select **Inspect Scene** to read the current state of the
-active Scene or the Scene selected in Patch Chooser. The view shows known
+active Scene or the Scene selected in Browser. The view shows known
 cycle positions and live loop and file-recording status. Back returns to
 the active view. Incoming MIDI continues to use the active Scene's bindings.
-The [worked song library](../examples/patch-chooser/scenes.toml) gives Verse
+The [worked song library](../examples/browser/scenes.toml) gives Verse
 and Chorus different sounds and different actions for the same button.
 
-The same Scene can appear in `patch_cycles`. Activating it from Patch Chooser
+The same Scene can appear in `patch_cycles`. Activating it from Browser
 opens the Scene across all displays. The browser reserves Back, which returns
 to the same cycle and selection. In songs and setlists, navigation controls
 take priority and the parent supplies the song and setlist display areas.
@@ -91,8 +91,8 @@ gestures. In Patch mode, press F to cycle utility pages.
 | Click, then press and hold | Page back |
 
 The F caption reads **Next**. C is available for scene bindings. To switch to
-Patch Chooser during performance, browse to Songs and setlists, press C, and
-choose **Patch Chooser**.
+Browser during performance, browse to Songs and setlists, press C, and
+choose **Browser**.
 
 You can supply explicit navigation chords in a setup. This example uses F and
 C for song navigation and two-button combinations for page navigation.

@@ -37,7 +37,7 @@ tags = []
 
 [regions.performance]
 
-pages = ["patch-chooser"]
+pages = ["browser"]
 
 [regions.tools]
 
@@ -297,9 +297,9 @@ min_displays = 3
 give_up_displays = []
 patch = "sample"
 
-[pages.patch-chooser]
+[pages.browser]
 
-type = "patch-chooser"
+type = "browser"
 ram2_bytes = 0
 min_displays = 0
 give_up_displays = []

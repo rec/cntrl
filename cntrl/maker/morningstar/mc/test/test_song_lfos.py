@@ -6,11 +6,11 @@ from zlib import crc32
 
 import pytest
 
+from cntrl.browser import compiler, device_globals, models, setup_bundle, songs
+from cntrl.browser.global_overlay import Overlay
 from cntrl.emulator import backend, cli
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.maker.morningstar.mc.emulator import profiles
-from cntrl.patch_chooser import compiler, device_globals, models, setup_bundle, songs
-from cntrl.patch_chooser.global_overlay import Overlay
 
 
 @pytest.mark.parametrize('rotation', ['custom', 'custom-with-blank', 'default'])
@@ -23,7 +23,7 @@ def test_utility_page_cycles_place_the_blank_stop(
         utilities = [
             p.type
             for p in models.Setup().pages.values()
-            if p.type not in ('patch-chooser', 'contact')
+            if p.type not in ('browser', 'contact')
         ]
     else:
         utilities = ['status', 'language']
@@ -90,7 +90,7 @@ def test_song_lfo_keeps_phase_across_steps_and_stops_at_boundary(
     source = {
         'pages': {
             'songs': {'type': 'songs-and-setlists'},
-            'patches': {'type': 'patch-chooser'},
+            'patches': {'type': 'browser'},
         },
         'regions': {'main': {'pages': ['songs', 'patches']}},
         'patches': {

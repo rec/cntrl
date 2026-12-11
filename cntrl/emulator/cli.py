@@ -15,12 +15,12 @@ from PIL import Image
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from tomlkit.exceptions import ParseError
 
+from ..browser import data_files, device_globals, languages, setup_compiler
+from ..browser.models import Target
+from ..browser.setup_bundle import SetupBundle
 from ..file_lock import writer_lock
 from ..localization import catalogue
 from ..maker.morningstar.mc.emulator.profiles import built_doom_host
-from ..patch_chooser import data_files, device_globals, languages, setup_compiler
-from ..patch_chooser.models import Target
-from ..patch_chooser.setup_bundle import SetupBundle
 from .backend import Session, bind_target, build
 from .errors import EmulatorError, emulator_files
 from .layout import EmulatorLayout

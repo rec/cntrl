@@ -8,10 +8,10 @@ from uuid import uuid4
 import pytest
 import tomlkit
 
+from cntrl.browser import compiler_inputs, transport
+from cntrl.browser.setup_sync_store import write_record
 from cntrl.firmware import distribution
 from cntrl.maker.morningstar.mc import firmware_upload, flash_target, release
-from cntrl.patch_chooser import compiler_inputs, transport
-from cntrl.patch_chooser.setup_sync_store import write_record
 
 
 @pytest.fixture(autouse=True)
@@ -122,7 +122,7 @@ def test_flash_recovers_silently_and_rolls_back_only_first_installs(
         prepared_images.append(image_path)
         return manifest
 
-    target_file = Path(release.__file__).with_name('patch-chooser-target.json')
+    target_file = Path(release.__file__).with_name('browser-target.json')
     monkeypatch.setattr(release, 'prepare', prepare)
     stock_image = Mock(return_value=stock)
     monkeypatch.setattr(release, 'stock_image', stock_image)
@@ -303,15 +303,13 @@ def test_manifest_paths_and_hashes_match_committed_payload() -> None:
 
 
 def test_starter_has_no_musical_actions() -> None:
-    from cntrl.patch_chooser import compiler, data_files, models
+    from cntrl.browser import compiler, data_files, models
 
     root = Path(release.__file__).parent
     errors: list[str] = []
     target = models.Target.model_validate(
         data_files.load_target(
-            data_files.DataFile(
-                name='target', paths=[root / 'patch-chooser-target.json']
-            ),
+            data_files.DataFile(name='target', paths=[root / 'browser-target.json']),
             True,
             errors,
         )

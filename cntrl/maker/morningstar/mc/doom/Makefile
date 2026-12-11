@@ -102,7 +102,7 @@ $(OUT)/doom-profile: $(SOURCES) $(HEADERS) $(SHARED) host.c demo.h Makefile
 $(FLASH_CACHE): flash_cache.py $(OUT)/doom-profile $(NOR)
 	$(UV) run --frozen --no-sync python flash_cache.py --profiler "$(OUT)/doom-profile" --image "$(NOR)" --output "$@"
 
-$(CONTROL_CARDS): ../emulator/doom_cards.py ../../../../fonts/metal-lord/MetalLord.otf ../../../../patch_chooser/graphics.py
+$(CONTROL_CARDS): ../emulator/doom_cards.py ../../../../fonts/metal-lord/MetalLord.otf ../../../../browser/graphics.py
 	mkdir -p "$(OUT)"
 	cd "$(ROOT)/../../../../.." && $(UV) run --frozen --no-sync python -m cntrl.maker.morningstar.mc.emulator.doom_cards --output "$(abspath $@)"
 

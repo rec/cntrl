@@ -19,11 +19,11 @@ public:
     bool open() const { return mode_ != closed || waiting_; }
     bool performing() const { return mode_ == performance; }
     bool editing_name() const { return mode_ == naming; }
-    bool patch_chooser_requested = false;
+    bool browser_requested = false;
     void refresh() { if (open()) { feedback_[0] = 0; render(); } }
     void leave() { mode_ = closed; waiting_ = managing_library_ = managing_setlists_ = false; }
     void perform() { managing_library_ = managing_setlists_ = false; mode_ = performance; cursor_ = 0; locked_ = true; ui::utf8::copy(feedback_, sizeof(feedback_), songs_.last_error()); render(); }
-    void enter() { managing_library_ = managing_setlists_ = false; mode_ = root; cursor_ = 0; locked_ = true; patch_chooser_requested = false; render(); }
+    void enter() { managing_library_ = managing_setlists_ = false; mode_ = root; cursor_ = 0; locked_ = true; browser_requested = false; render(); }
     void edit_library(bool setlists, bool shortcut_hint) {
         managing_library_ = true; managing_setlists_ = setlists; shortcut_hint_ = shortcut_hint;
         mode_ = setlists ? sets : library; cursor_ = set_index_ = 0; locked_ = true;
@@ -141,7 +141,7 @@ private:
             if (action == 0) mode_ = performance;
             else if (action == 1) mode_ = sets;
             else if (action == 2) mode_ = library;
-            else if (action == 5) { patch_chooser_requested = true; mode_ = closed; }
+            else if (action == 5) { browser_requested = true; mode_ = closed; }
             else {
                 Song item;
                 if (!capture_.capture(item, action == 4) || !songs_.save_song(item.name, item)) fail();
@@ -399,7 +399,7 @@ private:
             text(2, 0, ui::i18n::text(ui::i18n::Message::next_patch));
             text(2, 1, ui::i18n::text(ui::i18n::Message::empty_position));
         }
-        const char *roots[] = {ui::i18n::text(ui::i18n::Message::perform_setlist), ui::i18n::text(ui::i18n::Message::setlists), ui::i18n::text(ui::i18n::Message::songs), ui::i18n::text(ui::i18n::Message::save_as_song), ui::i18n::text(ui::i18n::Message::save_reference), ui::i18n::text(ui::i18n::Message::patch_chooser)};
+        const char *roots[] = {ui::i18n::text(ui::i18n::Message::perform_setlist), ui::i18n::text(ui::i18n::Message::setlists), ui::i18n::text(ui::i18n::Message::songs), ui::i18n::text(ui::i18n::Message::save_as_song), ui::i18n::text(ui::i18n::Message::save_reference), ui::i18n::text(ui::i18n::Message::browser)};
         const char *edits[] = {ui::i18n::text(ui::i18n::Message::add_next), ui::i18n::text(ui::i18n::Message::add_to_end), ui::i18n::text(ui::i18n::Message::remove_from_setlist), ui::i18n::text(ui::i18n::Message::move), ui::i18n::text(ui::i18n::Message::rename_setlist), ui::i18n::text(ui::i18n::Message::undo_edit), ui::i18n::text(ui::i18n::Message::restart_setlist), ui::i18n::text(ui::i18n::Message::startup_set), ui::i18n::text(ui::i18n::Message::done)};
         text(1, 0, mode_ == root ? ui::i18n::text(ui::i18n::Message::songs_and_setlists) : mode_ == naming ? ui::i18n::text(ui::i18n::Message::rename) : set ? set->name : ui::i18n::text(ui::i18n::Message::songs));
         if (mode_ == root) text(1, 1, roots[cursor_]);

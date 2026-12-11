@@ -16,9 +16,9 @@ from pydantic import BaseModel, Field, TypeAdapter
 from serial import Serial
 from serial.tools.list_ports import comports
 
+from ....browser.devices import connected
 from ....firmware.distribution import cache_directory
 from ....firmware.intel_hex import FirmwareImage, read_hex
-from ....patch_chooser.devices import connected
 from . import updater_provision
 
 
@@ -214,7 +214,7 @@ def _upload_image(request: Upload) -> UploadResult:
         )
     CACHE_DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='upload-', dir=CACHE_DIRECTORY) as directory:
-        snapshot = Path(directory) / 'patch-chooser.hex'
+        snapshot = Path(directory) / 'browser.hex'
         snapshot.write_bytes(source.read_bytes())
         image = read_hex(snapshot)
         if image.sha256 != request.sha256:

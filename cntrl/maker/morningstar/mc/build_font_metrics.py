@@ -8,12 +8,12 @@ import tomlkit
 import tyro
 from pydantic import BaseModel
 
+from ....browser import models
 from ....fonts.catalogue import FONT_IDS, UI_FONTS
-from ....patch_chooser import models
 
 
 class Options(BaseModel, frozen=True):
-    output: Path = Path(__file__).parent / 'patch-chooser-target.json'
+    output: Path = Path(__file__).parent / 'browser-target.json'
 
 
 def read_bits(data: bytes, offset: int, count: int, signed: bool = False) -> int:

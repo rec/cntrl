@@ -10,8 +10,8 @@ import tyro
 from pydantic import AfterValidator, BaseModel, Field
 from reccy.configuration import units
 
+from ....browser.models import millisecond_resolution
 from ....firmware.intel_hex import FirmwareImage, read_hex
-from ....patch_chooser.models import millisecond_resolution
 from ....source_files import write_if_changed
 from . import firmware_upload, toolchain
 

@@ -69,7 +69,7 @@ public:
         if (display == 0) for (unsigned i = 0; i < 4; ++i) result.circles[i] = content.circles[i];
         return result;
     }
-    enum class Page { status = 1, cable = 3, panic, none = 10, patch_chooser, midi_monitor, arpeggiator = PageLayout::arpeggiator, banked, pong, language, time = PageLayout::time, calibrate, doom, setups, songs, switches, settings, memon, contact = PageLayout::contact };
+    enum class Page { status = 1, cable = 3, panic, none = 10, browser, midi_monitor, arpeggiator = PageLayout::arpeggiator, banked, pong, language, time = PageLayout::time, calibrate, doom, setups, songs, switches, settings, memon, contact = PageLayout::contact };
     struct ViewState {
         unsigned index = 0;
         Picker language;

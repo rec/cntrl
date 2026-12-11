@@ -10,17 +10,17 @@ import tomlkit
 from PIL import Image
 from pytest_regressions.file_regression import FileRegressionFixture
 
-from cntrl.fonts import assets, status, ui
-from cntrl.fonts.bitmap import BitmapRaster
-from cntrl.fonts.catalogue import bundled_sources
-from cntrl.fonts.characters import printable_characters
-from cntrl.fonts.outline import Glyph, Outline
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler_inputs,
     data_files,
     models,
     page_settings,
 )
+from cntrl.fonts import assets, status, ui
+from cntrl.fonts.bitmap import BitmapRaster
+from cntrl.fonts.catalogue import bundled_sources
+from cntrl.fonts.characters import printable_characters
+from cntrl.fonts.outline import Glyph, Outline
 from scripts import native_tests
 
 

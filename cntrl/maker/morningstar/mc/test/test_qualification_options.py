@@ -5,6 +5,7 @@ import tomlkit
 import tyro
 from pytest_regressions.file_regression import FileRegressionFixture
 
+from cntrl.browser.core_midi import Midi
 from cntrl.maker.morningstar.mc import qualify_usb_midi
 from cntrl.maker.morningstar.mc.qualify_usb_midi import (
     Options,
@@ -13,7 +14,6 @@ from cntrl.maker.morningstar.mc.qualify_usb_midi import (
     save_report,
     watchdog_evidence,
 )
-from cntrl.patch_chooser.core_midi import Midi
 
 
 @pytest.mark.parametrize('value', ['0.5', '500 ms'])

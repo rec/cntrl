@@ -8,9 +8,7 @@ import pytest
 import tomlkit
 from native_peer import NativePeer
 
-from cntrl.fonts import assets
-from cntrl.fonts.outline import Outline
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     cli,
     compiler,
@@ -24,7 +22,9 @@ from cntrl.patch_chooser import (
     setup_bundle,
     transport,
 )
-from cntrl.patch_chooser.setup_compiler import compile_inputs
+from cntrl.browser.setup_compiler import compile_inputs
+from cntrl.fonts import assets
+from cntrl.fonts.outline import Outline
 from scripts import native_tests
 
 
@@ -380,7 +380,7 @@ def test_bundled_outline_fonts_use_sparse_unicode_assets() -> None:
     ],
 )
 def test_scaled_styles_fit_and_survive_export(family: str, tmp_path: Path) -> None:
-    target_path = ROOT / 'cntrl/maker/morningstar/mc/patch-chooser-target.json'
+    target_path = ROOT / 'cntrl/maker/morningstar/mc/browser-target.json'
     source = compiler_inputs.read_document(ROOT / 'firmware/test/show.json')
     assert isinstance(source, dict)
     source['fill_in_styles'] = False

@@ -6,7 +6,7 @@ from zlib import crc32
 
 import pytest
 
-from cntrl.patch_chooser import compiler_wire, resolved
+from cntrl.browser import compiler_wire, resolved
 from scripts.native_tests import NativePrograms
 
 

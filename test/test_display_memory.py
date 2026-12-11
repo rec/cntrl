@@ -8,7 +8,7 @@ import pytest
 import tomlkit
 from pydantic import ValidationError
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     compiler,
     compiler_inputs,

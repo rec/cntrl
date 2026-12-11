@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     compiler_inputs,
     compiler_wire,

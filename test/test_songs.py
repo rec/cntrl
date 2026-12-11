@@ -12,7 +12,7 @@ import pytest
 from native_peer import NativePeer
 from PIL import Image
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     cli,
     compiler_errors,
@@ -78,7 +78,7 @@ def test_new_song_reuses_scene_definitions(
 def test_repeated_scenes_keep_song_presentation_and_navigation(
     tmp_path: Path, target: models.Target
 ) -> None:
-    source = Path('examples/patch-chooser/scenes.toml')
+    source = Path('examples/browser/scenes.toml')
     values = compiler_inputs.read_document(source)
     values['songs'][0].update(
         display_name='Light',
@@ -667,7 +667,7 @@ def test_song_cli_preserves_unexpected_failures(
 def test_downloaded_song_source_preserves_unicode(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from cntrl.patch_chooser import cli
+    from cntrl.browser import cli
 
     monkeypatch.setattr(
         io, 'text_encoding', lambda encoding, *args: encoding or 'cp1252'

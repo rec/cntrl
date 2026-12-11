@@ -2,7 +2,7 @@ language = 'cs'
 name = 'Čeština'
 
 [messages]
-patch_chooser = { text = 'Výběr zvuků' }
+browser = { text = 'Prohlížeč zvuků' }
 time = { text = 'Čas' }
 time_toggle_send = { text = '{send:s} přepíná' }
 time_cycle_source = { text = '{source:s} mění' }

@@ -75,11 +75,11 @@ it is offered!
 * A really good setlist/song/scene manager which you can set up in advance
   or put together a set on the fly on the pedal iteself
 
-* A really good Patch Chooser to let you dial in patches from categories and then
+* A really good Browser to let you dial in patches from categories and then
   trigger them separately
 
 * Many pedal pages to choose from in your setup, add one, several or all:
-  * Patch Chooser (with undo)
+  * Browser (with undo)
   * Setlist Manager
   * MIDI
     * recorder

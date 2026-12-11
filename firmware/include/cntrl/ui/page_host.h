@@ -386,7 +386,7 @@ public:
                 const unsigned index = layout.ordered_page(cursor);
                 if (!layout.available(index, *documents_.name_and_contact())) continue;
                 const auto type = layout.page(index)[0];
-                if (type == PageLayout::patch_chooser || type == PageLayout::banked) continue;
+                if (type == PageLayout::browser || type == PageLayout::banked) continue;
 #if !CNTRL_CABLE_TEST
                 if (type == unsigned(Pages::Page::cable)) continue;
 #endif
@@ -598,7 +598,7 @@ public:
         if (!splash_visible_ && !application_.feature_open(platform_) && documents_.document().valid()) {
           for (unsigned r = 0; r < (application_.utility_visible() ? 1u : application_.layout.regions()); ++r) {
             const auto region = application_.utility_visible() ? PageAllocation::Region{application_.utility_page, 0, std::min(display_.count(), PageLayout::maximum_displays(application_.layout.page(application_.utility_page)[0], display_.count()))} : application_.allocation.region(r);
-            if (!region.count || application_.layout.page(region.selected)[0] == PageLayout::patch_chooser || application_.layout.page(region.selected)[0] == PageLayout::banked) continue;
+            if (!region.count || application_.layout.page(region.selected)[0] == PageLayout::browser || application_.layout.page(region.selected)[0] == PageLayout::banked) continue;
             load_view(region.selected);
             if (!pages_.due(now)) { save_view(); continue; }
             if (pages_.page() == Pages::Page::midi_monitor && !platform_.midi_monitor().active() && !monitor_unavailable_) enter_page();
@@ -764,7 +764,7 @@ private:
     midi::MidiFiles *looper_files_ = nullptr;
     midi::Sink *looper_sink_ = nullptr;
     void focus_controller() {
-        if (pages_.page() != Pages::Page::patch_chooser) return;
+        if (pages_.page() != Pages::Page::browser) return;
         application_.controller().cancel_gesture();
         application_.visible_index = application_.layout.controller_slot(pages_.index());
     }

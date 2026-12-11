@@ -8,9 +8,7 @@ from pydantic import BaseModel
 
 import cntrl
 from cntrl.animation import asset
-from cntrl.fonts import assets
-from cntrl.fonts.outline import Outline
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     compiler,
     compiler_inputs,
@@ -18,6 +16,8 @@ from cntrl.patch_chooser import (
     resolved,
     setup_bundle,
 )
+from cntrl.fonts import assets
+from cntrl.fonts.outline import Outline
 
 
 class Smoke(BaseModel, frozen=True):

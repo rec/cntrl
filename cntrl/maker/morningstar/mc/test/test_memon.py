@@ -6,10 +6,10 @@ from typing import cast
 
 import tomlkit
 
+from cntrl.browser import compiler, compiler_inputs, resolved, setup_bundle
 from cntrl.emulator import backend, cli
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.maker.morningstar.mc.emulator import profiles
-from cntrl.patch_chooser import compiler, compiler_inputs, resolved, setup_bundle
 
 
 def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> None:

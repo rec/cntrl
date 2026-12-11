@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from cntrl.browser import compiler_inputs, models
 from cntrl.firmware.capabilities import header
-from cntrl.patch_chooser import compiler_inputs, models
 from scripts import native_tests
 
 

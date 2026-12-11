@@ -287,7 +287,7 @@ static std::vector<uint8_t> read_fixture(const char *path) {
     for (unsigned i = 0; i < hex.size(); i += 2) bytes.push_back(uint8_t(std::stoul(hex.substr(i, 2), nullptr, 16)));
     return bytes;
 }
-static void legacy_single_patch_chooser_preserves_performance_while_cycling_tools(const char *path) {
+static void legacy_single_browser_preserves_performance_while_cycling_tools(const char *path) {
     struct InputHardware : Hardware {
         cntrl::ui::PageHost<PagePlatform> *presentation = nullptr;
         unsigned sent = 0, taps = 0;
@@ -658,7 +658,7 @@ static void selecting_pages_preserves_state_and_background_work(const char *path
     auto bytes = read_fixture(path);
     cntrl::Document document; assert(document.load(bytes.data(), unsigned(bytes.size()), hardware));
     auto *name = bytes.data() + (document.page_layout().page(5) - bytes.data()) - 32;
-    std::memset(name, 0, 32); std::strcpy(reinterpret_cast<char *>(name), "patch-chooser");
+    std::memset(name, 0, 32); std::strcpy(reinterpret_cast<char *>(name), "browser");
     cntrl::put32(bytes.data() + 20, cntrl::checksum(bytes.data() + 28, unsigned(bytes.size() - 28)));
     assert(document.load(bytes.data(), unsigned(bytes.size()), hardware));
     const unsigned monitor_page = unsigned(document.page_layout().page(1) - bytes.data());
@@ -792,7 +792,7 @@ static void doom_launches_only_from_its_utility_page(cntrl::Documents &documents
 
 int main(int argc, char **argv) {
     assert(argc == 2 || argc == 3); selecting_pages_preserves_state_and_background_work(argv[1]);
-    if (argc == 3) legacy_single_patch_chooser_preserves_performance_while_cycling_tools(argv[2]);
+    if (argc == 3) legacy_single_browser_preserves_performance_while_cycling_tools(argv[2]);
     Hardware hardware; TestStorage setup_storage, song_storage;
     cntrl::Controller primary(hardware, hardware, hardware);
     cntrl::Documents documents(setup_storage, hardware, primary, hardware);
@@ -828,7 +828,7 @@ int main(int argc, char **argv) {
         hardware.transfer_busy = false; cntrl::Document empty; app.configure(empty, hardware); assert(hardware.blanks == 1);
         assert(&app.controller() == &primary);
         uint8_t pages[12 + 2 * 34] = {};
-        pages[4] = 2; pages[12 + 32] = pages[12 + 34 + 32] = cntrl::PageLayout::patch_chooser;
+        pages[4] = 2; pages[12 + 32] = pages[12 + 34 + 32] = cntrl::PageLayout::browser;
         assert(app.prepare_layout({pages})); app.finish_pages(true); app.layout = {pages};
         app.processing_index = 1; assert(&app.controller() == &app.at(1)); app.tick(0); assert(app.processing_index == cntrl::PageLayout::max_controllers);
     }

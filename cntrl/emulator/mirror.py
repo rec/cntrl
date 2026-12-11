@@ -7,8 +7,8 @@ from uuid import uuid4
 
 import tomlkit
 
-from ..patch_chooser import binary_format, storage_info, transport
-from ..patch_chooser.backups import persistent_prefix
+from ..browser import binary_format, storage_info, transport
+from ..browser.backups import persistent_prefix
 from .errors import EmulatorError, emulator_files
 
 

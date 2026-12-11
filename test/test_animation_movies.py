@@ -9,7 +9,7 @@ import tomlkit
 from PIL import Image
 
 from cntrl.animation import asset
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     cli,
     compiler,
@@ -20,7 +20,7 @@ from cntrl.patch_chooser import (
     models,
     resolved,
 )
-from cntrl.patch_chooser.setup_compiler import compile_inputs
+from cntrl.browser.setup_compiler import compile_inputs
 from scripts import native_tests
 
 

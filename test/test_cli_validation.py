@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cntrl.patch_chooser import cli
+from cntrl.browser import cli
 
 
 @pytest.mark.parametrize('flags', [[], ['--verbose'], ['--verbose', '--no-verbose']])

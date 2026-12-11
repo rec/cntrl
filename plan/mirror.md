@@ -15,7 +15,7 @@ controls. Show when the session is live and when it loses contact. The physical
 pedal displays provide feedback for this phase.
 
 - Feed a bounded mask of held logical buttons into the
-  [target switch scan](../cntrl/maker/morningstar/mc/firmware/patch_chooser/target.cpp)
+  [target switch scan](../cntrl/maker/morningstar/mc/firmware/browser/target.cpp)
   just before it calls the shared [input coordinator](../firmware/include/cntrl/ui/input.h).
   Use the selected controller's button count and preserve the physical
   switches. The existing coordinator supplies debounce, holds, chords and

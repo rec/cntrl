@@ -3,7 +3,7 @@
 import subprocess
 from pathlib import Path
 
-from cntrl.patch_chooser import compiler, compiler_inputs, models, setup_bundle
+from cntrl.browser import compiler, compiler_inputs, models, setup_bundle
 from scripts import native_tests
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cntrl.patch_chooser import compiler, compiler_inputs, history, models, transport
+from cntrl.browser import compiler, compiler_inputs, history, models, transport
 from scripts import native_tests
 
 

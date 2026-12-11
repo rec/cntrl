@@ -7,11 +7,11 @@ import tomlkit
 import tyro
 from pydantic import BaseModel
 
+from ....browser.compiler_inputs import read_document
+from ....browser.models import Target
 from ....file_lock import writer_lock
 from ....firmware.capabilities import header
 from ....firmware.intel_hex import read_hex
-from ....patch_chooser.compiler_inputs import read_document
-from ....patch_chooser.models import Target
 from ....source_files import write_if_changed
 from . import boot_switch, export_fonts, release, toolchain
 
@@ -40,7 +40,7 @@ def build_export(command: Build, root: Path) -> None:
     doom = read_hex(command.doom_image) if command.doom_image else None
     toolchain.ensure(root / 'firmware')
     command.output.mkdir(parents=True, exist_ok=True)
-    data = read_document(root / 'patch-chooser-target.json')
+    data = read_document(root / 'browser-target.json')
     if not isinstance(data, dict):
         raise ValueError('target description must be a table')
     target = Target.model_validate(data)
@@ -57,7 +57,7 @@ def build_export(command: Build, root: Path) -> None:
     target = Target.model_validate(data)
     capabilities = header(target)
     write_if_changed(
-        root / 'firmware/patch_chooser/target_capabilities.h', capabilities.encode()
+        root / 'firmware/browser/target_capabilities.h', capabilities.encode()
     )
     if doom:
         target = target.model_copy(update={'functions': [*target.functions, 'doom']})
@@ -71,7 +71,7 @@ def build_export(command: Build, root: Path) -> None:
         source_root=command.source_root,
     )
     shutil.copyfile(
-        root / 'firmware/build/boot-switch/cntrl/patch_chooser.ino.elf',
+        root / 'firmware/build/boot-switch/cntrl/browser.ino.elf',
         command.output / 'firmware.elf',
     )
     shutil.copyfile(

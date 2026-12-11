@@ -6,7 +6,7 @@ from unittest.mock import DEFAULT, Mock
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     compiler,
     compiler_errors,
     compiler_inputs,
@@ -113,7 +113,7 @@ def test_default_tools_include_only_pages_that_fit_the_displays(
     pages = exported['pages']
     assert exported['layout']['focus'] == ('tools' if count >= 2 else 'main')
     assert not {'menu', 'trs-ports', 'expression'} & pages.keys()
-    assert pages['patch-chooser']['min_displays'] == 0
+    assert pages['browser']['min_displays'] == 0
     rotation = exported['regions']['tools' if count >= 2 else 'main']['pages']
     assert rotation[-1] == 'None'
     start = rotation.index('panic') + 1
@@ -284,7 +284,7 @@ def test_migrated_legacy_setup_keeps_live_patch_state_while_cycling_tools(
     legacy = models.Setup.model_validate(
         layout.unpack(original, original.index(b'CPAG'))
     )
-    assert sum(p.type == 'patch-chooser' for p in legacy.pages.values()) == 1
+    assert sum(p.type == 'browser' for p in legacy.pages.values()) == 1
     migrated = tmp_path / 'legacy.golden'
     migrated.write_text(resolved.upgrade(original).hex())
     program = native_programs.build('test/test_application.cpp')
@@ -338,7 +338,7 @@ def test_display_priority_requires_every_declared_id() -> None:
 
 
 @pytest.mark.parametrize('count', [5, 40, 255])
-def test_patch_chooser_instances_follow_encoded_page_count(count: int) -> None:
+def test_browser_instances_follow_encoded_page_count(count: int) -> None:
     data = layout.pack(
         models.Setup(pages={str(i): models.Page() for i in range(count)}), ['screen']
     )
@@ -351,8 +351,7 @@ def test_patch_chooser_instances_follow_encoded_page_count(count: int) -> None:
         t
         for t in layout.PAGE_TYPES
         if t
-        and t
-        not in ('None', 'patch-chooser', 'banked', 'pong', 'memon', 'language', 'time')
+        and t not in ('None', 'browser', 'banked', 'pong', 'memon', 'language', 'time')
     ],
 )
 @pytest.mark.parametrize('count', [0, 1, 3])

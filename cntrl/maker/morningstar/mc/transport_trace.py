@@ -6,8 +6,8 @@ from pathlib import Path
 import tomlkit
 from pydantic import BaseModel, Field
 
+from ....browser.transport import SerialConnection, SetupClient
 from ....build import read_artifacts
-from ....patch_chooser.transport import SerialConnection, SetupClient
 
 
 class TraceBuild(BaseModel, frozen=True):

@@ -3,7 +3,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from cntrl.patch_chooser import backups, zip_backup
+from cntrl.browser import backups, zip_backup
 
 
 def test_snapshot_round_trips_without_overwriting_an_archive(tmp_path: Path) -> None:

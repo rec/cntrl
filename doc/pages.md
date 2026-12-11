@@ -2,7 +2,7 @@
 
 A setup has a catalogue of named pages, arranged in independently cycling
 regions. Page types include
-`patch-chooser`, `status`, `time`, `cable-test`, `panic`,
+`browser`, `status`, `time`, `cable-test`, `panic`,
 `midi-monitor`, `arpeggiator`, `banked`, `language`,
 `setups`, `songs-and-setlists`, `switches`, `settings`, `pong`, `doom`,
 `memon`, `contact`, and `None`.
@@ -33,8 +33,10 @@ Setups using the default pages and automatically generated regions start with
 the tools region focused, so F browses this utility cycle. Explicit layout focus
 settings take precedence.
 
-Each patch-chooser page keeps its own navigation, sent-state and undo history.
-All configured patch-choosers continue executing queued patches and delays while
+Each browser page keeps its own navigation, sent-state and undo history.
+Existing setups using `type = 'patch-chooser'` load as `type = 'browser'`.
+The page name used in region lists stays the same.
+All configured browsers continue executing queued patches and delays while
 hidden. They share the setup's patch library, cycles and display templates.
 Shared hardware services, including the MIDI clock, remain shared across pages.
 
@@ -58,7 +60,7 @@ steps of 1 and 10. D clears the pedal override and shows the setup value.
 Press C or F to review before saving. Brightness explicitly authored in a
 setup file takes precedence over pedal brightness.
 
-In the startup set editor, choose **None** to start in the Patch Chooser.
+In the startup set editor, choose **None** to start in the Browser.
 In setlist mode, **Use at startup** opens the same editor with the current
 setlist selected.
 
@@ -129,16 +131,16 @@ visible displays. Changing focus preserves all page selections.
 Selecting a page also focuses its region. Held gestures are cancelled when
 focus changes. Management and emergency controls remain global.
 
-When regions are omitted or empty, multi-display targets put Patch Choosers and Banked pages in a
+When regions are omitted or empty, multi-display targets put Browsers and Banked pages in a
 `performance` region and other pages in a `tools` region, omitting empty groups.
 A single-display target uses one `main` region containing the entire catalogue.
 Omitting `pages` uses the built-in catalogue. An authored region list can
 pick from that catalogue by page name.
 
-Pong requires three displays. The default Patch Chooser can yield all its
+Pong requires three displays. The default Browser can yield all its
 displays while Pong is selected, preserving its state and background execution.
 Controllers with fewer than three displays omit Pong from the implicit
-catalogue. Selecting None returns all displays to the Patch Chooser.
+catalogue. Selecting None returns all displays to the Browser.
 
 The default tools rotation includes each game when the target supports it.
 Doom uses one display. Press C on that page to start the standalone game.
@@ -146,8 +148,8 @@ An explicit page catalogue can include `type = 'doom'` in its chosen rotation.
 [Doom build and launch](../cntrl/maker/morningstar/mc/doom/README.md)
 
 Setups, Songs and setlists, and Switches each use one utility display. Back from
-an editor returns to its page. To switch from a set to the Patch Chooser, open
-Songs and setlists and choose **Patch Chooser**. Replace references to the retired
+an editor returns to its page. To switch from a set to the Browser, open
+Songs and setlists and choose **Browser**. Replace references to the retired
 `menu` page with the individual pages you want, then recompile the setup.
 TRS roles and expression assignments remain setup configuration.
 
@@ -247,12 +249,12 @@ type = 'midi-monitor'
 min_displays = 1
 
 [pages.live]
-type = 'patch-chooser'
+type = 'browser'
 min_displays = 1
 give_up_displays = ['right', 'center', 'left']
 
 [pages.alternate]
-type = 'patch-chooser'
+type = 'browser'
 min_displays = 1
 give_up_displays = ['left', 'right', 'center']
 ```
@@ -271,7 +273,7 @@ an existing saved setup. They do not acquire spare displays. The blank `None`
 placeholder keeps minimum and maximum zero. Banked and Pong require three
 displays.
 
-For Patch Chooser, `min_displays` replaces the former page setting `windows`
+For Browser, `min_displays` replaces the former page setting `windows`
 and defaults to one for explicitly configured pages. The default catalogue
 sets it to zero so full-width tools can occupy all displays. Zero lets it receive no displays while its
 controls and background work remain available. It can acquire spare displays up
@@ -287,16 +289,16 @@ cannot meet its minimums, or a minimum exceeds its type's maximum.
 On a three-display pedal, the example gives Live two displays and Status one.
 Selecting Monitor also gives Live two displays and Monitor one. Reverse
 `layout.order` to move tools to the left. Allocation priority affects spare
-displays only where more than one selected Patch Chooser can use them.
+displays only where more than one selected Browser can use them.
 
-Patch Chooser's `give_up_displays` lists logical content slots to surrender
+Browser's `give_up_displays` lists logical content slots to surrender
 first, defaulting to the reverse target display order. Surviving slots keep
 their logical order and map into the region's physical span. These names do
 not anchor content to a physical side.
 
-When a two-display utility leaves Patch Chooser one display, its
+When a two-display utility leaves Browser one display, its
 `give_up_displays` order determines which pane remains. The default order keeps
-the candidate pane. In other one-display layouts, Patch Chooser shows the last
+the candidate pane. In other one-display layouts, Browser shows the last
 successfully sent patch using `displays.sent` and is blank until a patch is sent.
 
 The encoded layout supports up to 255 named pages, subject to available memory.
@@ -318,10 +320,10 @@ authored setups, rename `[windows.NAME]` to
 `[displays.NAME]`, `give_up_windows` to `give_up_displays`, and `min_windows` to
 `min_displays`.
 
-Upgrading an older layout with one Patch Chooser and multiple displays keeps
-Patch Chooser on the left and its original tool cycle on the right. The tools
+Upgrading an older layout with one Browser and multiple displays keeps
+Browser on the left and its original tool cycle on the right. The tools
 region starts focused, so F cycles tools while unused tool buttons continue to
-control the visible Patch Chooser. The old Patch Chooser position in that
-cycle becomes a blank `full-performance` page, giving Patch Chooser every
+control the visible Browser. The old Browser position in that
+cycle becomes a blank `full-performance` page, giving Browser every
 display without replacing its navigation or undo state. Existing page names
 and order are retained. Layouts already using regions retain their saved layout.

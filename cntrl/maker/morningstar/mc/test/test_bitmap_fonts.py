@@ -7,11 +7,11 @@ import freetype
 import pytest
 from PIL import ImageFont
 
+from cntrl.browser import compiler_inputs, models
 from cntrl.fonts.outline import Outline
 from cntrl.maker.morningstar.mc import build_bitmap_fonts
 from cntrl.maker.morningstar.mc.build_font_metrics import read_bits
 from cntrl.maker.morningstar.mc.export_fonts import FontExport, export_cached
-from cntrl.patch_chooser import compiler_inputs, models
 
 
 @pytest.mark.parametrize(
@@ -127,10 +127,10 @@ def test_generated_fonts_and_exported_metrics_are_current(
     options = FontExport(output=tmp_path / 'fonts', generated=tmp_path)
     sources, metrics = export_cached(options, cache)
     target = models.Target.model_validate(
-        compiler_inputs.read_document(root / 'patch-chooser-target.json')
+        compiler_inputs.read_document(root / 'browser-target.json')
     )
     assert (tmp_path / 'embedded_fonts.h').read_bytes() == (
-        root / 'firmware/patch_chooser/embedded_fonts.h'
+        root / 'firmware/browser/embedded_fonts.h'
     ).read_bytes()
     assert metrics == target.fonts
     header = tmp_path / 'embedded_fonts.h'

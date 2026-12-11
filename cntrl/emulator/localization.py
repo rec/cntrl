@@ -8,8 +8,8 @@ from string import Formatter
 import tomlkit
 from pydantic import TypeAdapter
 
+from ..browser.layout import PAGE_TYPES
 from ..localization import catalogue
-from ..patch_chooser.layout import PAGE_TYPES
 
 TOOLTIP_PAGES = PAGE_TYPES
 

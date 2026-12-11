@@ -9,7 +9,7 @@ import tomlkit
 from pydantic import BaseModel, ValidationError
 from tomlkit.exceptions import ParseError
 
-from ..patch_chooser import data_files, setup_compiler, source_archive
+from ..browser import data_files, setup_compiler, source_archive
 
 
 class PreviewRecord(BaseModel, frozen=True):

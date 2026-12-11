@@ -8,11 +8,11 @@ import pytest
 from PIL import Image
 from pytest_regressions.file_regression import FileRegressionFixture
 
+from cntrl.browser import compiler, device_globals, setup_bundle, songs
+from cntrl.browser.global_overlay import Overlay
 from cntrl.emulator import backend, cli
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.maker.morningstar.mc.emulator import profiles
-from cntrl.patch_chooser import compiler, device_globals, setup_bundle, songs
-from cntrl.patch_chooser.global_overlay import Overlay
 
 
 def test_scene_reads_tapped_tempo_in_switch_label_and_status(tmp_path: Path) -> None:
@@ -256,7 +256,7 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
         'pages': {
             'songs': {'type': 'songs-and-setlists'},
             'empty': {'type': 'None'},
-            'patches': {'type': 'patch-chooser'},
+            'patches': {'type': 'browser'},
         },
         'regions': {'main': {'pages': ['songs', 'empty', 'patches']}},
         'patch_cycles': {
@@ -491,9 +491,9 @@ def test_song_styles_supply_patch_defaults_and_preserve_overrides(
         midi_count = len([m for m in session.messages if m.kind == 'midi'])
         chord('b', 'e')  # Browse to Songs and setlists from the active scene.
         press('c')
-        press('a')  # The root wraps to Patch Chooser.
+        press('a')  # The root wraps to Browser.
         press('c')
-        press('a')  # Recall the chooser's patch using the pedal's physical label.
+        press('a')  # Recall the browser's patch using the pedal's physical label.
         snapshot(5)
         midi = [m.data for m in session.messages if m.kind == 'midi']
         assert len(midi) == midi_count + 1 and midi[-1] == b'\xc0\x62'

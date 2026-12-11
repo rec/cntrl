@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from cntrl import crashes, entrypoint
-from cntrl.patch_chooser import cli
+from cntrl.browser import cli
 
 
 def chained_error() -> RuntimeError:

@@ -16,8 +16,7 @@ import tomlkit
 import tyro
 from pydantic import BaseModel, Field
 
-from ....file_lock import WriterLockError, WriterLockHeld, writer_lock
-from ....patch_chooser import (
+from ....browser import (
     backups,
     data_files,
     devices,
@@ -26,7 +25,8 @@ from ....patch_chooser import (
     storage_info,
     transport,
 )
-from ....patch_chooser.setup_sync_store import write_record
+from ....browser.setup_sync_store import write_record
+from ....file_lock import WriterLockError, WriterLockHeld, writer_lock
 from . import firmware_upload, legacy_usb, release
 
 

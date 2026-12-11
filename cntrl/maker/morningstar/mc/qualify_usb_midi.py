@@ -20,9 +20,9 @@ from reccy.configuration.tyro import unit_spec
 from reccy.configuration.units import Seconds
 from serial.tools.list_ports import comports
 
-from ....patch_chooser import devices
-from ....patch_chooser.core_midi import Midi, exchange
-from ....patch_chooser.transport import SerialConnection, SetupClient
+from ....browser import devices
+from ....browser.core_midi import Midi, exchange
+from ....browser.transport import SerialConnection, SetupClient
 from . import firmware_upload, transport_trace
 
 

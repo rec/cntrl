@@ -28,10 +28,10 @@
 | **Restart setlist** | Returns playback to the opening empty position so the first entry is next. The first recall happens when you advance. |
 | **Toggle startup set** | Saves the active setlist as the one to open at power-on. Choosing the action again for that set clears the preference. Startup opens at the first empty position and waits for you to advance. |
 | **End of set** | There are no more steps or entries to recall. Pressing Next again sends no MIDI. |
-| **Save as song**, **inline patch** | **Save as song** creates a song from the patch highlighted in Patch Chooser. The song stores a copy of that patch with its own step. Later edits to the original patch leave the copy intact. References inside the copy can still resolve live. |
+| **Save as song**, **inline patch** | **Save as song** creates a song from the patch highlighted in Browser. The song stores a copy of that patch with its own step. Later edits to the original patch leave the copy intact. References inside the copy can still resolve live. |
 | **Save reference**, **live reference** | Creates a song step that looks up a saved patch each time you recall it. The reference uses the setup name and the patch's key. If either is missing, recall fails and playback stays in place. |
-| **Use selected patch** | Replaces the song's first step with an inline copy of the selection in Patch Chooser. The song keeps its other steps, name, and places in setlists. |
-| **Edit steps** | Opens the song's ordered steps. You can replace a step with the Patch Chooser selection, insert that selection after a step, remove a step, or move it earlier or later. |
+| **Use selected patch** | Replaces the song's first step with an inline copy of the selection in Browser. The song keeps its other steps, name, and places in setlists. |
+| **Edit steps** | Opens the song's ordered steps. You can replace a step with the Browser selection, insert that selection after a step, remove a step, or move it earlier or later. |
 | **Add next / Add to end** | Insert songs at the next entry position or append them to the end of the set. Successive additions in the picker keep the order in which you choose them. |
 | **Move** | Changes the position of the highlighted occurrence in the setlist. |
 | **Remove from setlist**, **Current (removed)** | Removal takes one occurrence out of the setlist. If it was the current occurrence, its sound stays active and the status reads **Current (removed)** until playback moves on. |
@@ -49,14 +49,14 @@
 | **Patch key / display name** | The key is the name used in a file to look up a named patch, for example `clean` in `[patches.clean]`. The display name is the label you see on the pedal. |
 | **Derived patch**, **parent patch** | A patch that starts with another patch's settings and overrides fields you specify. The patch named in `parent` supplies those starting settings. |
 | **Patch sequence** | An ordered list of actions run by a single patch. A delay can leave time between actions, for example while an instrument loads a sound. |
-| **Patch cycle** | A named list of patches you can browse in Patch Chooser. Browsing within a cycle selects another candidate. Changing cycles selects a different list. |
-| **Patch Chooser**, **patch mode** | The page for browsing and sending patches directly. It shows the next candidate, the last sent patch, and an Undo preview as space permits. Each Patch Chooser page keeps its own browsing and recall history. |
+| **Patch cycle** | A named list of patches you can browse in Browser. Browsing within a cycle selects another candidate. Changing cycles selects a different list. |
+| **Browser**, **patch mode** | The page for browsing and sending patches directly. It shows the next candidate, the last sent patch, and an Undo preview as space permits. Each Browser page keeps its own browsing and recall history. |
 | **Selected patch**, **candidate** | The highlighted patch ready to send. **Activate selection** runs it. **Save as song** and **Use selected patch** use this highlight even if you have sent a different patch. |
-| **Sent patch**, **current patch** | In Patch Chooser, the last patch that completed successfully. MIDI delivery here means CNTRL handed the messages to its output, with no confirmation expected from the receiving instrument. |
+| **Sent patch**, **current patch** | In Browser, the last patch that completed successfully. MIDI delivery here means CNTRL handed the messages to its output, with no confirmation expected from the receiving instrument. |
 | **Pending**, **unknown remote state** | Pending means CNTRL is still working on an action. Unknown remote state means CNTRL cannot tell which values the receiving instrument now has, for example after an output disconnects during a send. |
-| **Undo** | In Patch Chooser, recalls a previous known program selection when available. It cannot reverse arbitrary actions in a patch. The looper and setlist editor have their own Undo actions. |
+| **Undo** | In Browser, recalls a previous known program selection when available. It cannot reverse arbitrary actions in a patch. The looper and setlist editor have their own Undo actions. |
 | **Binding**, **assignment** | What a control does in a setup, song, or patch. A binding can run a patch on a switch gesture or send MIDI as an expression pedal moves. |
-| **Scene** | A patch with a `scene` table that maps switches to named patches. It can open from Patch Chooser or play as a song step. The parent retains its navigation controls and can supply parts of the display. |
+| **Scene** | A patch with a `scene` table that maps switches to named patches. It can open from Browser or play as a song step. The parent retains its navigation controls and can supply parts of the display. |
 | **Switch labels** | The top and bottom positions in each scene display. Each label shows what its corresponding switch does. A three-display pedal has six switch label positions. |
 | **Binding map** | The assignments that determine what the pedal's controls do while a scene is active. |
 | **Song forward / song backward** | The setup's reserved controls for stepping forward or backward directly from any scene in a song or set. The defaults are F click and F double-click. |
@@ -79,7 +79,7 @@
 
 | Term | Meaning |
 | --- | --- |
-| **Page**, **page type** | A named view in a setup. Its type determines what it does, for example Patch Chooser, Status, or Time. A setup can have more than one page of a type. |
+| **Page**, **page type** | A named view in a setup. Its type determines what it does, for example Browser, Status, or Time. A setup can have more than one page of a type. |
 | **Region** | A group of pages that you can browse independently. One page is selected per region. A multi-display setup can show a performance region and a tools region at the same time. |
 | **Focus** | The region currently receiving page-specific controls. A border marks its visible displays. Changing focus leaves the other regions on their selected pages. |
 | **Display** | One physical screen on the pedal, such as the left, center, or right screen. The layout determines which displays each page uses. |

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import tomlkit
 
-from cntrl.patch_chooser import (
+from cntrl.browser import (
     binary_format,
     cli,
     compiler,
@@ -990,7 +990,7 @@ def test_cli_reports_expected_compile_file_failures(
 def test_cli_preserves_repeated_table_inputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = FIXTURES.parents[1] / 'examples/patch-chooser'
+    root = FIXTURES.parents[1] / 'examples/browser'
     output = tmp_path / 'show.bin'
     monkeypatch.setattr(
         sys,

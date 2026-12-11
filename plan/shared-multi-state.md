@@ -10,7 +10,7 @@ cycles remember their last successful step while the setup is loaded. See
 
 ## Activating and inspecting a Scene
 
-**Activate** is the default when you select a Scene in Patch Chooser or reach
+**Activate** is the default when you select a Scene in Browser or reach
 it through song navigation. It runs the configured entry actions and installs
 the Scene's controls. Authors can use the entry actions to establish a known
 starting state, such as Clean with Boost off. Leaving an activated Scene follows
@@ -114,7 +114,7 @@ across page visits.
 4. Run optional Scene cleanup once on departure from an activated Scene.
    Merely observing or advancing a cycle creates no automatic Off action.
 5. Remove the authored and firmware latch mode. Represent toggles as two-step
-   cycles. Update [SwitchBinding](../cntrl/patch_chooser/models.py), the switch
+   cycles. Update [SwitchBinding](../cntrl/browser/models.py), the switch
    encoder and decoder, resolved setup export, examples and documentation
    together. There are no existing installations requiring migration.
 

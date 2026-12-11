@@ -1,6 +1,6 @@
 #include <usb_dev.h>
 #include <usb_midi.h>
-#include "patch_chooser/usb_forward_device.h"
+#include "browser/usb_forward_device.h"
 #include <cassert>
 #include <cstdio>
 

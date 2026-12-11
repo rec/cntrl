@@ -127,7 +127,7 @@ public:
     unsigned rendering() const { return processing_index < PageLayout::max_controllers ? processing_index : visible_index; }
     Controller &controller() { return at(rendering()); }
     bool visible() const { return allocation.controller_visible(rendering()); }
-    bool focused_controller() const { return allocation.selected() < layout.pages() && layout.page(allocation.selected())[0] == PageLayout::patch_chooser; }
+    bool focused_controller() const { return allocation.selected() < layout.pages() && layout.page(allocation.selected())[0] == PageLayout::browser; }
     bool busy() {
         for (unsigned i = 0; i < layout.controllers(); ++i) if (at(i).busy()) return true;
         return primary_.busy();
@@ -170,7 +170,7 @@ public:
         for (unsigned i = 1; i < layout.controllers(); ++i) at(i).stop();
         for (auto &bank : banked_) if (bank) bank->stop();
         songs_.stop_execution(); pending_song_step_ = 0; pending_operation = 0;
-        song_ui.patch_chooser_requested = false;
+        song_ui.browser_requested = false;
         song_ui.leave();
         settings_library_ = resume_settings_performance_ = false;
         pending_page = PageLayout::max_pages;
@@ -231,7 +231,7 @@ public:
         return open_tool(PageLayout::settings, services, true);
     }
     bool tool_editor_open(const ApplicationServices &services) const {
-        if (song_ui.patch_chooser_requested) return true;
+        if (song_ui.browser_requested) return true;
         if (editing_tool == PageLayout::settings) return setups.open() || settings_library_;
         if (editing_tool == PageLayout::setups) return setups.open();
         if (editing_tool == PageLayout::songs) return song_ui.open() && !song_ui.performing();
@@ -320,11 +320,11 @@ public:
         processing_index = PageLayout::max_controllers;
         for (unsigned i = 0; i < banked_.size(); ++i) if (banked_[i]) { processing_banked_ = i; banked_[i]->tick(now, uint32_t(held)); }
         processing_banked_ = PageLayout::max_pages;
-        if (song_ui.patch_chooser_requested && !patch_pending()) {
+        if (song_ui.browser_requested && !patch_pending()) {
             const auto cleanup = outputs_.prepare_leave(controller().executor());
             if (cleanup == midi::Bridge::Delivery::complete) pending_operation = 10;
             else if (cleanup == midi::Bridge::Delivery::cancelled) {
-                song_ui.patch_chooser_requested = false;
+                song_ui.browser_requested = false;
                 pending_operation = 0;
                 hardware_.error("Control cleanup failed");
             }
@@ -368,8 +368,8 @@ public:
         case Operation::performance_show:
             if (editing_tool == PageLayout::switches && song_ui.performing()) return true;
             controller().cancel_gesture(); song_ui.leave();
-            if (song_ui.patch_chooser_requested) {
-                song_ui.patch_chooser_requested = false;
+            if (song_ui.browser_requested) {
+                song_ui.browser_requested = false;
                 editing_tool = 0;
                 utility_page = PageLayout::max_pages;
                 binding_return_songs = false;
@@ -420,7 +420,7 @@ public:
             const unsigned button = operation == Operation::songs_previous ? 0 : operation == Operation::songs_next ? 1 : operation == Operation::songs_confirm ? 2 : operation == Operation::songs_previous_section ? 3 : operation == Operation::songs_next_section ? 4 : 5;
             song_ui.button(button, true);
             if (settings_library_) { finish_settings_library(); return true; }
-            if (!song_ui.open() && !song_ui.patch_chooser_requested) documents_.redraw();
+            if (!song_ui.open() && !song_ui.browser_requested) documents_.redraw();
             if (!song_ui.open()) controls_locked = true;
             return true;
         }

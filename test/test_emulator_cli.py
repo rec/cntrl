@@ -7,13 +7,13 @@ from unittest.mock import Mock
 import pytest
 import tyro
 
+from cntrl.browser import cli, transport
+from cntrl.browser.cli import compile_to_file
 from cntrl.emulator import mirror
 from cntrl.emulator.cli import Emulate, prepare
 from cntrl.emulator.errors import EmulatorError
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.emulator.replay import Scenario
-from cntrl.patch_chooser import cli, transport
-from cntrl.patch_chooser.cli import compile_to_file
 
 
 def test_short_invocation_parses_the_setup_as_a_positional_argument() -> None:
