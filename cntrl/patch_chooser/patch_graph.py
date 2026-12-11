@@ -736,6 +736,7 @@ class PatchCompiler:
         self, value: models.ConcretePatch, child: int, path: str, cleanup: int | None
     ) -> bytes:
         records: list[bytes] = []
+        triggers: list[bytes] = []
         visuals: list[bytes] = []
         scene_properties = {
             'name': value.name or self.labels[child],
@@ -849,6 +850,43 @@ class PatchCompiler:
             assignment = models.SwitchAssignment(
                 button=switch, **action.model_dump(exclude_unset=True)
             )
+            trigger = action.trigger
+            if trigger is None:
+                triggers.append(bytes((255, 0, 0, 0, 0)))
+            else:
+                endpoint = next(
+                    (
+                        e
+                        for e in self.target.midi_endpoints
+                        if e.input and e.name == trigger.input
+                    ),
+                    None,
+                )
+                if endpoint is None:
+                    self.errors.append(
+                        f'{context}.trigger: unavailable MIDI input {trigger.input!r}'
+                    )
+                status = {'note-on': 0x90, 'note-off': 0x80, 'control-change': 0xB0}[
+                    trigger.message
+                ]
+                encoded = bytes(
+                    (
+                        endpoint.route if endpoint is not None else 255,
+                        status + trigger.channel - 1,
+                        trigger.number,
+                        255 if trigger.value is None else trigger.value,
+                        trigger.consume,
+                    )
+                )
+                if endpoint is not None and any(
+                    t[:3] == encoded[:3] and (t[3] == 255 or encoded[3] in (255, t[3]))
+                    for t in triggers
+                ):
+                    self.errors.append(
+                        f'{context}.trigger: overlaps another MIDI trigger '
+                        'in this binding map'
+                    )
+                triggers.append(encoded)
             on = (
                 recorder
                 if recorder is not None
@@ -1012,6 +1050,7 @@ class PatchCompiler:
                 ).ljust(64, b'\0')
                 + b''.join(visuals)
             )
+        trigger_data = b''.join(triggers) if any(t[0] != 255 for t in triggers) else b''
         return (
             struct.pack(
                 '<H64sBB',
@@ -1029,6 +1068,7 @@ class PatchCompiler:
                 | (8 if status else 0)
                 | (16 if scene else 0)
                 | (64 if cleanup is not None else 0)
+                | (128 if trigger_data else 0)
                 | (
                     32
                     if isinstance(value, models.Scene) and not value.song_navigation
@@ -1051,6 +1091,7 @@ class PatchCompiler:
                 if value.style is not None
                 else b''
             )
+            + trigger_data
             + (struct.pack('<H', cleanup) if cleanup is not None else b'')
             + status
             + navigation

@@ -824,6 +824,9 @@ public:
     cntrl::ui::Pages &runtime_pages() { return ui_.pages_; }
     void midi_flush() { cntrl::device::flush_usb_midi(); }
 #if CNTRL_SWITCHES
+    bool midi_trigger(unsigned input, unsigned, const cntrl::midi::Packet &packet, uint32_t) {
+        return switches.midi_trigger(input, packet);
+    }
     void midi_switch_tick(uint32_t now) {
         switches.tick(now, uint32_t(application.held));
         if (switches.revision() == binding_revision_) return;

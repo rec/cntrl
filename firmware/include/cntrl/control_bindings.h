@@ -11,6 +11,13 @@ struct ControlBindings {
     unsigned count() const { return data[66]; }
     const char *title() const { return reinterpret_cast<const char *>(data + 2); }
     const uint8_t *record(unsigned slot) const { return data + 220 + slot * binding_record_size; }
+    const uint8_t *trigger(unsigned slot) const {
+        if (!(data[67] & 128)) return nullptr;
+        const auto *entry = data + u16(data - 2) - ((data[67] & 4) ? 2 : 0)
+            - ((data[67] & 8) ? 64 : 0) - ((data[67] & 64) ? 2 : 0)
+            - (count() - slot) * 5;
+        return entry[0] == 255 ? nullptr : entry;
+    }
     const uint8_t *view() const { return (data[67] & 3) == 1 ? record(count()) : nullptr; }
     const uint8_t *style() const { return (data[67] & 3) ? record(count()) : nullptr; }
     bool scene() const { return data && (data[67] & 16); }
@@ -48,6 +55,7 @@ struct ResolvedBindings : CheckedHeapAllocation {
         const Document *document = nullptr;
         const uint8_t *record = nullptr;
         const uint8_t *visual = nullptr;
+        const uint8_t *trigger = nullptr;
     };
     Switch switches[8] = {};
     ExpressionAssignment expressions[4] = {};
@@ -58,7 +66,7 @@ struct ResolvedBindings : CheckedHeapAllocation {
             unsigned at = 0;
             while (at < count && switches[at].record[0] != record[0]) ++at;
             if (at == count) { if (count == 8) return false; ++count; }
-            switches[at] = {&document, record, map.view() ? map.view() + binding_view_header_size + i * binding_view_record_size : nullptr};
+            switches[at] = {&document, record, map.view() ? map.view() + binding_view_header_size + i * binding_view_record_size : nullptr, map.trigger(i)};
         }
         if (expression) for (unsigned i = 0; i < 4; ++i) {
             auto assignment = map.expression(i);
@@ -72,7 +80,7 @@ struct ResolvedBindings : CheckedHeapAllocation {
     }
 };
 #if UINTPTR_MAX == UINT32_MAX
-static_assert(sizeof(ResolvedBindings) == 256, "Update banked.estimate_ram for resolved bindings");
+static_assert(sizeof(ResolvedBindings) == 288, "Update banked.estimate_ram for resolved bindings");
 #endif
 
 struct BindingDocument : CheckedHeapAllocation {

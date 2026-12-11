@@ -196,6 +196,10 @@ before optional navigation. Bit 4 marks a Scene patch, which uses scene
 presentation even when activated from Patch Chooser. A switch record value of 65534 at offset 70
 identifies an expanded switch label. Compiled labels and scene status represent
 the live tempo with U+F000. State operation 19 registers a tap on the shared clock.
+Bit 7 adds one five-byte MIDI trigger record per switch after display metadata
+and before Scene cleanup, status and navigation. Each record contains the input
+route, MIDI status including its channel, note or CC number, value, and consume
+flag. Route 255 marks an absent trigger. Value 255 matches any value.
 In binding
 graphics, byte 3 has bit 3 set when authored-property information is present;
 bits 0, 1 and 2 mark explicit foreground, background and font. Older zero bytes

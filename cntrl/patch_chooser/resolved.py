@@ -1399,7 +1399,7 @@ def _patch(
                 {
                     k: v
                     for k, v in authored.items()
-                    if k in ('name', 'switch_label', 'display_name', 'style')
+                    if k in ('name', 'switch_label', 'display_name', 'style', 'trigger')
                 }
                 if isinstance(authored, dict)
                 else {}

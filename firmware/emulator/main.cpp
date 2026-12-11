@@ -418,6 +418,9 @@ public:
     auto &runtime_midi_files() { return *files; }
     auto &runtime_pages() { return host->pages_; }
     unsigned midi_source_count() const { return unsigned(incoming.size()); }
+    bool midi_trigger(unsigned input, unsigned, const midi::Packet &packet, uint32_t) {
+        return switches && switches->midi_trigger(input, packet);
+    }
     void midi_switch_tick(uint32_t now) {
         switches->tick(now, uint32_t(app->held));
         if (switches->revision() == binding_revision) return;

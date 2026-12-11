@@ -352,6 +352,11 @@ def compile_show(
         except ValidationError as error:
             errors.extend(validation_errors(path, error))
             continue
+        if assignment.trigger is not None:
+            errors.append(
+                f'{path}.trigger: use a Scene or an inherited binding for MIDI triggers'
+            )
+            continue
         if assignment.button in buttons:
             errors.append(f'{path}.button: duplicate switch button {assignment.button}')
         try:

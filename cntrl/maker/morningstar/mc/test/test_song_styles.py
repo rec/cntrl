@@ -32,7 +32,18 @@ def test_scene_reads_tapped_tempo_in_switch_label_and_status(tmp_path: Path) -> 
                 'tap': {'operation': 'tap-tempo', 'name': 'Tap'},
                 'verse': {
                     'patches': [],
-                    'bindings': {'a': 'tap'},
+                    'bindings': {
+                        'a': {
+                            'on': 'tap',
+                            'trigger': {
+                                'input': 'din',
+                                'channel': 1,
+                                'message': 'note-on',
+                                'number': 60,
+                                'consume': True,
+                            },
+                        }
+                    },
                     'scene_status': '{a.name}: {tempo} BPM',
                 },
             },
@@ -67,7 +78,8 @@ def test_scene_reads_tapped_tempo_in_switch_label_and_status(tmp_path: Path) -> 
         session.advance(1_000_000)
         press('f', 750_000)
         first = dict(session.frames)
-        press('a', 750_000)
+        session.midi('din', b'\x90\x3c\x60')
+        session.advance(session.time_us + 750_000)
         assert session.frames == first
         press('a', 750_000)
         after = session.frames

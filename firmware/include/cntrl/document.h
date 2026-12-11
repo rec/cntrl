@@ -1109,9 +1109,9 @@ private:
             case 10: {
                 const unsigned style = length >= 220 ? p[67] & 3 : 0;
                 if (!hardware.switch_capacity() || n[1] > 3 || length < 220 || u16(p) >= count || !label_valid(p + 2, 64)
-                    || p[66] > 8 || p[66] > input_count || p[67] > 126 || style > 2
+                    || p[66] > 8 || p[66] > input_count || style > 2
                     || ((p[67] & 96) && !(p[67] & 16))
-                    || length != 220u + binding_record_size * p[66] + (style == 1 ? binding_view_header_size + binding_view_record_size * p[66] : style == 2 ? 16 : 0) + ((p[67] & 4) ? 2 : 0) + ((p[67] & 8) ? 64 : 0) + ((p[67] & 64) ? 2 : 0)) return false;
+                    || length != 220u + binding_record_size * p[66] + (style == 1 ? binding_view_header_size + binding_view_record_size * p[66] : style == 2 ? 16 : 0) + ((p[67] & 4) ? 2 : 0) + ((p[67] & 8) ? 64 : 0) + ((p[67] & 64) ? 2 : 0) + ((p[67] & 128) ? p[66] * 5 : 0)) return false;
                 if ((p[67] & 64) && u16(p + length - ((p[67] & 4) ? 2 : 0) - ((p[67] & 8) ? 64 : 0) - 2) >= count) return false;
                 if ((p[67] & 8) && !label_valid(p + length - ((p[67] & 4) ? 66 : 64), 64)) return false;
                 if (style == 2 && !graphics_valid(p + 220 + binding_record_size * p[66], hardware, true)) return false;
@@ -1133,8 +1133,21 @@ private:
                     if (e[37] >> 2 && !output_mask_valid(1u << ((e[37] >> 2) - 1), ports, flags, hardware)) return false;
                 }
                 unsigned assigned = 0;
+                const auto *triggers = p + length - ((p[67] & 4) ? 2 : 0)
+                    - ((p[67] & 8) ? 64 : 0) - ((p[67] & 64) ? 2 : 0)
+                    - ((p[67] & 128) ? p[66] * 5 : 0);
                 for (unsigned j = 0; j < p[66]; ++j) {
                     const uint8_t *s = p + 220 + j * binding_record_size;
+                    if (p[67] & 128) {
+                        const auto *t = triggers + j * 5;
+                        if (t[0] != 255 && (t[0] >= 16 || !(input_routes & (1u << t[0]))
+                            || ((t[1] >> 4) != 8 && (t[1] >> 4) != 9 && (t[1] >> 4) != 11)
+                            || t[2] >= 128 || (t[3] >= 128 && t[3] != 255) || t[4] > 1
+                            || (t[4] && (t[1] >> 4) == 8)
+                            || (s[1] && s[1] < switch_cycle_press)
+                            || u16(s + 72 + gesture_debounce_offset)
+                            || u16(s + binding_shifted_offset) != 65535)) return false;
+                    }
                     if (s[0] >= input_count || (assigned & (1u << s[0])) || !label_valid(s + 6, 64)
                         || !switch_actions_valid(g, size, count, s) || u16(s + 70) < 65534) return false;
                     assigned |= 1u << s[0];

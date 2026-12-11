@@ -237,6 +237,23 @@ gestures = {long_press = {controller = 7, value = 120}, long_delay = '500 ms'}
 The modes are `press` (default), `momentary`, `latched`, and `cycle`.
 Cycle bindings run successive entries from `steps` on press, release, or both.
 See [Multistate switches](momentary-latched.md#multistate-switches).
+
+Add a `trigger` to a Scene switch or inherited press or cycle binding to
+invoke the same action from incoming MIDI.
+
+```toml
+[patches.verse.scene.A]
+mode = 'cycle'
+steps = 'sounds'
+trigger = {input = 'din', channel = 1, message = 'note-on', number = 60}
+```
+
+`number` is the note or CC number. An optional `value` matches the velocity
+or CC value. The message names are `note-on`, `note-off` and `control-change`.
+A Note On with zero velocity matches a Note Off trigger. Matching input follows
+its configured MIDI route by default. Set `consume = true` to reserve a Note On
+or CC for the binding. Note Off messages keep their configured routing so
+previously forwarded notes can end.
 Momentary and latched bindings require `off`. Control Change and Pitch Bend
 patches default to zero when `value` is omitted. Press bindings support release,
 long-press, double-tap and repeat settings, plus entry/exit hooks and shifted

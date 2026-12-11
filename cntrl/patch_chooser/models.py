@@ -866,6 +866,23 @@ class ShiftedActions(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
+class MidiTrigger(BaseModel, frozen=True):
+    input: str
+    channel: Annotated[int, Field(strict=True, ge=1, le=16)]
+    message: Literal['note-on', 'note-off', 'control-change']
+    number: Annotated[int, Field(strict=True, ge=0, le=127)]
+    value: Annotated[int, Field(strict=True, ge=0, le=127)] | None = None
+    consume: bool = False
+
+    @model_validator(mode='after')
+    def release_forwarding(self) -> 'MidiTrigger':
+        if self.consume and self.message == 'note-off':
+            raise ValueError('Note Off triggers must forward the release')
+        return self
+
+    model_config = ConfigDict(extra='forbid')
+
+
 class SwitchBinding(BaseModel, frozen=True):
     name: str | None = None
     switch_label: str | None = None
@@ -876,6 +893,7 @@ class SwitchBinding(BaseModel, frozen=True):
     off: Patch | None = None
     steps: Annotated[list[Patch], Field(min_length=2)] | StrictStr | None = None
     advance: Literal['press', 'release', 'both'] | None = None
+    trigger: MidiTrigger | None = None
     gestures: SwitchGestures | None = None
     enter: SwitchEnter | None = None
     exit: Patch | None = None
@@ -883,6 +901,15 @@ class SwitchBinding(BaseModel, frozen=True):
 
     @model_validator(mode='after')
     def cleanup(self) -> 'SwitchBinding':
+        if self.trigger is not None and (
+            self.mode not in ('press', 'cycle')
+            or self.gestures is not None
+            or self.shifted is not None
+        ):
+            raise ValueError(
+                'MIDI triggers require a press or cycle '
+                'without gestures or shifted actions'
+            )
         if self.mode == 'cycle':
             if self.steps is None:
                 raise ValueError('cycle switches require at least two steps')
