@@ -345,6 +345,51 @@ void external_stop_restores_the_chord_but_clock_dropout_keeps_arpeggiating() {
     std::sort(restored.begin(),restored.end()); assert((restored == std::vector<uint8_t>{60,64,67}));
     before = unsigned(sink.sent.size()); clock.poll(2000000); arp.poll(clock.holdover_position(2000000),1,0,sink); assert(sink.sent.size() == before);
 }
+void imported_phrase_pairs_repeated_attacks_with_the_oldest_release() {
+    using cntrl::midi::MidiPhrase;
+    using cntrl::midi::Packet;
+    MidiPhrase phrase;
+    const Packet messages[] = {{9,{0x90,60,30}}, {9,{0x90,60,90}}, {8,{0x80,60,11}}, {8,{0x80,60,22}}};
+    for (unsigned row = 0; row < 4; ++row)
+        assert(phrase.append(&messages[row],1,row * beat / 8));
+    assert(phrase.finish(beat));
+    Sink sink;
+    cntrl::midi::MidiArpeggiator arp;
+    auto p = settings(true);
+    arp.configure(p.data()); arp.poll({0,1,true},1,0,sink);
+    assert(arp.begin_import({12,5}));
+    for (unsigned row = 0; row < phrase.count(); ++row) assert(arp.import_event(phrase,row));
+    assert(arp.finish_import({0,1,true}));
+    arp.poll({beat / 4,1,true},1,0,sink);
+    arp.poll({beat / 2,1,true},1,0,sink);
+    arp.poll({3 * beat / 4,1,true},1,0,sink);
+    assert(sink.sent.size() == 5);
+    for (const auto &packet : sink.sent) assert((packet.bytes[0] & 15) == 4 && packet.bytes[1] == 72);
+    assert(sink.sent[0].bytes[2] == 30 && sink.sent[1].bytes[2] == 11);
+    assert(sink.sent[2].bytes[2] == 90 && sink.sent[3].bytes[2] == 22);
+    arp.stop(); arp.poll({beat,1,true},1,0,sink);
+    assert(!arp.cleaning());
+}
+void mono_capture_keeps_note_order_across_the_compact_time_limit() {
+    Sink sink;
+    cntrl::midi::MidiArpeggiator arp;
+    auto p = settings(true);
+    arp.configure(p.data()); arp.poll({0,1,true},1,0,sink);
+    assert(arp.record({0,1,true}));
+    arp.poll({beat,1,true},1,0,sink);
+    arp.receive(0,0,{9,{0x90,60,30}},{beat,1,true});
+    arp.receive(0,0,{8,{0x80,60,11}},{2 * beat,1,true});
+    arp.receive(0,0,{9,{0x90,65,90}},{257 * beat,1,true});
+    arp.receive(0,0,{8,{0x80,65,22}},{257 * beat + beat / 8,1,true});
+    assert(arp.record({257 * beat + beat / 2,1,true}));
+    arp.poll({258 * beat,1,true},1,0,sink);
+    arp.poll({258 * beat + beat / 4,1,true},1,0,sink);
+    arp.poll({258 * beat + beat / 2,1,true},1,0,sink);
+    assert(sink.sent.size() == 3);
+    assert(sink.sent[0].bytes[1] == 60 && sink.sent[0].bytes[2] == 30);
+    assert(sink.sent[1].bytes[1] == 60 && sink.sent[1].bytes[2] == 11);
+    assert(sink.sent[2].bytes[1] == 65 && sink.sent[2].bytes[2] == 90);
+}
 int main() {
     cntrl::memory_budget = 524288;
     random_choice_repeats_a_seed_across_a_nontrivial_bank();
@@ -363,6 +408,8 @@ int main() {
     loop_and_arpeggiator_groups_cannot_share_an_output_lock();
     mono_finish_closes_the_final_note_and_plays_it();
     mono_reorders_complete_gestures_and_pairs_repeated_pitches();
+    imported_phrase_pairs_repeated_attacks_with_the_oldest_release();
+    mono_capture_keeps_note_order_across_the_compact_time_limit();
     tempo_changes_preserve_the_grid_and_external_start_can_be_armed();
     one_blocked_output_does_not_stall_the_other_output();
 }

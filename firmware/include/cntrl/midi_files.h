@@ -147,21 +147,11 @@ public:
         const auto *phrase = file ? &player.phrase() : looper.stopped_take();
         bool valid = phrase && (!file || player.status() == MidiFilePlayer::Status::playing);
         const unsigned count = valid ? phrase->count() : 0;
-        const bool beats = valid && phrase->time_base() == PhraseTimeBase::beats;
-        const auto elapsed = [beats](uint64_t time) {
-            return beats ? multiply_divide(time, 500000, MidiPhrase::beat) : time;
-        };
-        for (unsigned work = 0; valid && arp_position_ < count && work < 32; ++work, ++arp_position_) {
-            PhraseEvent event;
-            valid = phrase->event(arp_position_,event);
-            if (valid && event.status < 0xf0) {
-                valid = arp.import_event(elapsed(event.time),{uint8_t(event.status >> 4),{event.status,event.first,event.second}});
-            }
-        }
+        for (unsigned work = 0; valid && arp_position_ < count && work < 32; ++work, ++arp_position_)
+            valid = arp.import_event(*phrase,arp_position_);
         if (valid && arp_position_ < count) return true;
-        const uint64_t duration = valid ? elapsed(phrase->duration()) : 0;
         if (file) player.cancel();
-        if (!valid || !arp.finish_import(duration,clock)) {
+        if (!valid || !arp.finish_import(clock)) {
             arp.stop(); arp_source_ = ArpSource::none; arp_error_ = "Cannot prepare Mono Arp";
         }
         return true;

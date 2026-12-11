@@ -140,7 +140,7 @@ public:
     bool reserve(unsigned events, unsigned bytes) {
         const unsigned event_capacity = (events + 31) / 32 * 32;
         const unsigned byte_capacity = (bytes + 95) / 96 * 96;
-        return grow(times_,event_capacity * 4) && grow(bytes_,byte_capacity)
+        return grow(times_,event_capacity * time_width()) && grow(bytes_,byte_capacity)
             && grow(checkpoints_,((events + 31) / 32) * 4);
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -148,20 +148,22 @@ public:
 #endif
     bool append(const Packet *packets, unsigned count, uint64_t time, unsigned terminal = 0) {
         if (index_) return false;
+        const uint64_t tick = (time >> 8) + ((time & 255) >= 128 && time <= UINT64_MAX - 128);
+        if (tick > UINT32_MAX && !wide_times_ && !widen_times()) return false;
         unsigned bytes = 0;
         for (unsigned i = 0; i < count; ++i) bytes += packets[i].size();
         if (!reserve(count_ + count + terminal,used_ + bytes + terminal * 3)
             || (count > 1 && !grow(groups_,((groups_count_ + 8) / 8) * 8 * sizeof(Group)))) return false;
         unsigned row = count_;
-        const uint32_t tick = uint32_t((time + 128) >> 8);
-        while (row && times()[row - 1] > tick) --row;
+        while (row && tick_at(row - 1) > tick) --row;
         const unsigned offset = byte_offset(row);
         std::memmove(bytes_.data + offset + bytes,bytes_.data + offset,used_ - offset);
-        std::memmove(times() + row + count,times() + row,(count_ - row) * 4);
+        const unsigned width = time_width();
+        std::memmove(times_.data + (row + count) * width,times_.data + row * width,(count_ - row) * width);
         unsigned cursor = offset;
         for (unsigned i = 0; i < count; ++i) {
             std::memcpy(bytes_.data + cursor,packets[i].bytes,packets[i].size()); cursor += packets[i].size();
-            times()[row + i] = tick;
+            set_tick(row + i,tick);
         }
         for (unsigned i = 0; i < groups_count_; ++i) if (groups()[i].first >= row) groups()[i].first += uint16_t(count);
         if (count > 1) {
@@ -180,7 +182,7 @@ public:
         if (row >= count_) return false;
         if (index_) return read_event(*index_, row, event);
         event = {};
-        event.time = uint64_t(times()[row]) << 8;
+        event.time = tick_at(row) << 8;
         event.read_message(bytes_.data + byte_offset(row));
         if (reverse_.size) event.reverse_value = reverse_.data[row];
         unsigned first = 0, end = groups_count_;
@@ -237,7 +239,7 @@ public:
     CNTRL_FLASH_ROUTINE(compact_loop_trim)
 #endif
     bool trim() {
-        return times_.resize(count_ * 4) && bytes_.resize(used_)
+        return times_.resize(count_ * time_width()) && bytes_.resize(used_)
             && groups_.resize(groups_count_ * sizeof(Group)) && checkpoints_.resize(((count_ + 31) / 32) * 4);
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -248,6 +250,7 @@ public:
         count_ = used_ = groups_count_ = 0; length = 0;
         index_ = nullptr;
         time_base_ = PhraseTimeBase::beats;
+        wide_times_ = false;
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_phrase_swap)
@@ -257,9 +260,10 @@ public:
         checkpoints_.swap(other.checkpoints_); reverse_.swap(other.reverse_);
         std::swap(count_,other.count_); std::swap(used_,other.used_); std::swap(groups_count_,other.groups_count_); std::swap(length,other.length);
         std::swap(index_,other.index_); std::swap(time_base_,other.time_base_);
+        std::swap(wide_times_,other.wide_times_);
     }
     unsigned count() const { return count_; }
-    unsigned payload_bytes() const { return used_ + count_ * 4; }
+    unsigned payload_bytes() const { return used_ + count_ * time_width(); }
     unsigned storage_bytes() const {
         unsigned bytes = 0;
         for (const auto *buffer : {&times_,&bytes_,&groups_,&checkpoints_,&reverse_})
@@ -270,12 +274,32 @@ public:
 private:
     MidiFile *index_ = nullptr;
     PhraseTimeBase time_base_ = PhraseTimeBase::beats;
+    bool wide_times_ = false;
     // RAM stores short messages separately from their quantized beat positions.
     // Sparse checkpoints bound random access to at most 31 message lengths.
     MemoryBuffer times_, bytes_, groups_, checkpoints_, reverse_;
     unsigned count_ = 0, used_ = 0, groups_count_ = 0;
-    uint32_t *times() { return reinterpret_cast<uint32_t *>(times_.data); }
-    const uint32_t *times() const { return reinterpret_cast<const uint32_t *>(times_.data); }
+    unsigned time_width() const { return wide_times_ ? sizeof(uint64_t) : sizeof(uint32_t); }
+    uint64_t tick_at(unsigned row) const {
+        if (wide_times_) return reinterpret_cast<const uint64_t *>(times_.data)[row];
+        return reinterpret_cast<const uint32_t *>(times_.data)[row];
+    }
+    void set_tick(unsigned row, uint64_t tick) {
+        if (wide_times_) reinterpret_cast<uint64_t *>(times_.data)[row] = tick;
+        else reinterpret_cast<uint32_t *>(times_.data)[row] = uint32_t(tick);
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(midi_phrase_widen_times)
+#endif
+    bool widen_times() {
+        MemoryBuffer expanded;
+        if (!expanded.resize(times_.size * 2)) return false;
+        auto *ticks = reinterpret_cast<uint64_t *>(expanded.data);
+        for (unsigned row = 0; row < count_; ++row) ticks[row] = tick_at(row);
+        times_.swap(expanded);
+        wide_times_ = true;
+        return true;
+    }
     Group *groups() { return reinterpret_cast<Group *>(groups_.data); }
     const Group *groups() const { return reinterpret_cast<const Group *>(groups_.data); }
     static bool grow(MemoryBuffer &storage, unsigned size) { return size <= storage.size || allocate(storage,size); }

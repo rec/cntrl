@@ -42,8 +42,14 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(arp_import_event)
 #endif
-    bool import_event(uint64_t time, const Packet &packet) {
-        if (!importing_) return false;
+    bool import_event(const MidiPhrase &phrase, unsigned row) {
+        if (!importing_ || (imported_phrase_ && imported_phrase_ != &phrase)) return false;
+        imported_phrase_ = &phrase;
+        PhraseEvent event;
+        if (!phrase.event(row,event)) return false;
+        if (event.status >= 0xf0) return true;
+        const uint64_t time = import_time(event.time);
+        const Packet packet{uint8_t(event.status >> 4),{event.status,event.first,event.second}};
         const unsigned channel = packet.bytes[0] & 15, kind = packet.bytes[0] >> 4;
         if (kind < 8 || kind >= 15 || !(channels_ & (1u << channel))) return true;
         const bool on = kind == 9 && packet.bytes[2], off = kind == 8 || (kind == 9 && !on);
@@ -52,7 +58,7 @@ public:
         if (!file_capture_.flush(time,on || off,emit)) return false;
         if (on) {
             if (candidate_events_ + 2 > capacity_) return false;
-            Segment segment; segment.on = packet; segment.begin = time;
+            Segment segment; segment.attack = row; segment.key = note_key(packet); segment.begin = time;
             candidate_events_ += 2;
             for (const auto &group : file_snapshot_) {
                 if (!matches_expression(segment,group)) continue;
@@ -61,9 +67,10 @@ public:
             return file_bank_.append(std::move(segment)) != nullptr;
         }
         if (off) {
-            for (auto &segment : file_bank_) if (!segment.end && segment.on.bytes[1] == packet.bytes[1]
-                && (segment.on.bytes[0] & 15) == channel) {
-                finish_segment(segment,time,packet.bytes[2]); break;
+            for (auto &segment : file_bank_) if (!segment.end && segment.key == note_key(packet)) {
+                segment.release = row;
+                segment.end = std::max(time,segment.begin + 1);
+                break;
             }
         } else if (kind == 10 || kind == 11 || kind == 13 || kind == 14) {
             return file_capture_.receive(0,packet,time,emit);
@@ -73,11 +80,12 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(arp_finish_import)
 #endif
-    bool finish_import(uint64_t duration, BeatPosition clock) {
-        if (!importing_ || file_bank_.empty()) return false;
+    bool finish_import(BeatPosition clock) {
+        if (!importing_ || !imported_phrase_ || file_bank_.empty()) return false;
+        const uint64_t duration = import_time(imported_phrase_->duration());
         CaptureContext context{*this,true};
         if (!file_capture_.flush(duration,true,{&context,emit_capture})) return false;
-        for (auto &segment : file_bank_) if (!segment.end) finish_segment(segment,duration,0);
+        for (auto &segment : file_bank_) if (!segment.end) segment.end = std::max(duration,segment.begin + 1);
         importing_ = false; imported_ = true;
         file_snapshot_.release(); file_capture_.release();
         toggle(clock);
@@ -139,7 +147,9 @@ public:
         for (unsigned mask = outputs_; mask; mask &= mask - 1) ++outputs;
         const unsigned segments = candidate_.capacity(), groups = candidate_groups_.capacity();
         const unsigned retired = retired_.capacity(), snapshots = snapshot_.capacity();
-        if (!candidate_.reserve(capacity_ / 2) || !candidate_groups_.reserve(capacity_)
+        MidiPhrase capture_phrase;
+        if (!capture_phrase.reserve(capacity_,capacity_ * 3)
+            || !candidate_.reserve(capacity_ / 2) || !candidate_groups_.reserve(capacity_)
             || !retired_.reserve(retired_.size() + capacity_ / 2)
             || !snapshot_.reserve(snapshot_.size() + capacity_)
             || !capture_.reserve(sink_->capture_contexts(inputs_,channels_))
@@ -150,14 +160,15 @@ public:
             retired_.trim(retired_.capacity() - retired); snapshot_.trim(snapshot_.capacity() - snapshots);
             error_ = Error::capacity; return false;
         }
-        stop(); candidate_.clear(); candidate_groups_.clear(); candidate_events_ = 0;
+        stop(); candidate_phrase_.swap(capture_phrase); candidate_events_ = 0;
         begin_ = boundary(clock.value,beat); restart_ = clock.restart;
         state_ = State::armed; error_ = Error::none; return true;
     }
     void stop() {
         state_ = State::stopped; waiting_clock_ = false; selected_ = absent;
-        candidate_.clear(); candidate_groups_.clear(); finish_ = 0;
+        candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); finish_ = 0;
         importing_ = imported_ = false; file_capture_.release(); file_snapshot_.release();
+        imported_phrase_ = nullptr;
     }
     void suspend() { stop(); held_.clear(); routed_.clear(); }
     void discard_cleanup() { suspend(); voices_.clear(); batches_.clear(); }
@@ -224,9 +235,11 @@ public:
             if (retired != retired_.end()) { retired_.erase(retired); return; }
         }
         if (capturing && on) {
-            close_note(clock.value,0,true);
+            if (!close_note(clock.value,0,true)) return;
             if (candidate_events_ + 2 > capacity_) { abort(); return; }
-            Segment segment; segment.source = source; segment.on = p; segment.begin = clock.value;
+            Segment segment; segment.source = source; segment.begin = clock.value;
+            segment.key = note_key(p); segment.attack = candidate_phrase_.count();
+            if (!candidate_phrase_.append(&p,1,clock.value - begin_)) { abort(); return; }
             for (const auto &s : snapshot_) if (s.source == source && (s.packets[0].bytes[0] & 15) == (p.bytes[0] & 15)) {
                 if (s.packets[0].bytes[0] >> 4 == 10 && s.packets[0].bytes[1] != p.bytes[1]) continue;
                 Group copy = s; copy.time = 0;
@@ -239,7 +252,7 @@ public:
             candidate_events_ += 2;
         } else if (capturing && off && !candidate_.empty()) {
             auto &s = candidate_.back();
-            if (!s.end && s.source == source && (s.on.bytes[0] & 15) == (p.bytes[0] & 15) && s.on.bytes[1] == p.bytes[1]) close_note(clock.value,p.bytes[2]);
+            if (!s.end && s.source == source && s.key == note_key(p) && !close_note(clock.value,p.bytes[2])) return;
         }
         if (kind == 10 || kind == 11 || kind == 13 || kind == 14) {
             if (!capture_.receive(source,p,clock.value,{&context,emit_capture})) abort();
@@ -361,9 +374,10 @@ public:
         if (state_ == State::armed && clock.value >= begin_) { state_ = State::recording; }
         if (state_ == State::finishing && clock.value >= finish_ && !sounding()) {
             context.capturing = true;
-            capture_.flush(finish_,true,{&context,emit_capture});
-            close_note(finish_,0,true); bank_.swap(candidate_); bank_groups_.swap(candidate_groups_);
-            candidate_.clear(); candidate_groups_.clear(); finish_ = 0;
+            if (!capture_.flush(finish_,true,{&context,emit_capture}) || !close_note(finish_,0,true)) return;
+            candidate_phrase_.finish(finish_ - begin_);
+            bank_.swap(candidate_); bank_groups_.swap(candidate_groups_); bank_phrase_.swap(candidate_phrase_);
+            candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); finish_ = 0;
             order_.reset(selection_); next_ = boundary(clock.value,step_); state_ = State::waiting;
         }
         expression_playback(clock,available,busy,sink);
@@ -374,7 +388,15 @@ public:
         unsigned handoff = 0;
         for (const auto &r : routed_) if (muted() && r.sounding) handoff |= 1u << r.output;
         unsigned rank = order_.next(size()); Packet attack, release; const Segment *segment = nullptr;
-        if (mono_) { segment = &playback_bank()[rank]; attack = segment->on; release = segment->off; }
+        if (mono_) {
+            segment = &playback_bank()[rank];
+            const auto &phrase = imported_ ? *imported_phrase_ : bank_phrase_;
+            if (!note_packet(phrase,segment->attack,attack)) { error_ = Error::output; stop(); return; }
+            if (segment->release != absent) {
+                if (!note_packet(phrase,segment->release,release)) { error_ = Error::output; stop(); return; }
+                release.cin = 8; release.bytes[0] = uint8_t(0x80 | (release.bytes[0] & 15));
+            } else release = {8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],0}};
+        }
         else {
             const auto &h = held_[rank]; attack = h.packet; selected_ = h.identity;
             release = {8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],0}};
@@ -439,7 +461,11 @@ private:
     static constexpr unsigned absent = ~0u;
     struct Held { unsigned source, identity; Packet packet; };
     struct Group { unsigned source = 0, key = 0, count = 0; uint64_t time = 0; std::array<Packet,6> packets{}; Group *next = nullptr; };
-    struct Segment { unsigned source = 0; Packet on{}, off{}; uint64_t begin = 0, end = 0; Group *expression = nullptr, *last_expression = nullptr; };
+    struct Segment {
+        unsigned source = 0, attack = absent, release = absent, key = 0;
+        uint64_t begin = 0, end = 0;
+        Group *expression = nullptr, *last_expression = nullptr;
+    };
     struct Voice { bool active = false, attacked = false; unsigned output = 0; uint64_t begin = 0, end = 0, token = 0; Packet off{}, attack{}; const Segment *segment = nullptr; const Group *group = nullptr; unsigned packet = 0; };
     struct Routed { unsigned output; Packet packet; bool sounding; };
     struct Batch { unsigned owner, remaining; };
@@ -470,6 +496,8 @@ private:
     LoopCapture file_capture_;
     CheckedList<Held> held_;
     CheckedList<Segment> bank_, candidate_;
+    MidiPhrase bank_phrase_, candidate_phrase_;
+    const MidiPhrase *imported_phrase_ = nullptr;
     CheckedList<Group> snapshot_, bank_groups_, candidate_groups_;
     CheckedList<Segment> file_bank_;
     CheckedList<Group> file_groups_, file_snapshot_;
@@ -532,21 +560,36 @@ private:
         for (unsigned i = 0; i < held_.size(); ++i) if (held_[i].identity == selected_) { order_.retain(i); return; }
         order_.reset(selection_); selected_ = absent;
     }
-    void abort() { candidate_.clear(); candidate_groups_.clear(); candidate_events_ = 0; finish_ = 0; state_ = State::stopped; error_ = Error::capacity; }
-    void close_note(uint64_t at,uint8_t velocity,bool synthetic = false) {
-        if (candidate_.empty() || candidate_.back().end) return;
+    void abort() { stop(); candidate_events_ = 0; error_ = Error::capacity; }
+    bool close_note(uint64_t at,uint8_t velocity,bool synthetic = false) {
+        if (candidate_.empty() || candidate_.back().end) return true;
         auto &s = candidate_.back();
-        if (synthetic && retired_.size() < capacity_ && !retired_.append(s.on)) { error_ = Error::capacity; }
-        finish_segment(s,at,velocity);
+        Packet attack;
+        if (!note_packet(candidate_phrase_,s.attack,attack)) { abort(); return false; }
+        attack.source = uint16_t(s.source);
+        const Packet release{8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],velocity}};
+        s.release = candidate_phrase_.count();
+        if (!candidate_phrase_.append(&release,1,at - begin_)) { abort(); return false; }
+        if (synthetic && retired_.size() < capacity_ && !retired_.append(attack)) error_ = Error::capacity;
+        s.end = std::max(at,s.begin + 1);
+        return true;
     }
-    static void finish_segment(Segment &segment,uint64_t time,uint8_t velocity) {
-        segment.end = std::max(time,segment.begin + 1);
-        segment.off = {8,{uint8_t(0x80 | (segment.on.bytes[0] & 15)),segment.on.bytes[1],velocity}};
+    uint64_t import_time(uint64_t time) const {
+        return imported_phrase_->time_base() == PhraseTimeBase::beats ? multiply_divide(time,500000,MidiPhrase::beat) : time;
+    }
+    static unsigned note_key(const Packet &packet) {
+        return (packet.bytes[0] & 15) * 128 + packet.bytes[1];
+    }
+    static bool note_packet(const MidiPhrase &phrase, unsigned row, Packet &packet) {
+        PhraseEvent event;
+        if (!phrase.event(row,event)) return false;
+        packet = {uint8_t(event.status >> 4),{event.status,event.first,event.second}};
+        return true;
     }
     static bool matches_expression(const Segment &segment,const Group &group) {
         const auto &packet = group.packets[0];
-        return (segment.on.bytes[0] & 15) == (packet.bytes[0] & 15)
-            && (packet.cin != 10 || segment.on.bytes[1] == packet.bytes[1]);
+        return segment.key / 128 == (packet.bytes[0] & 15)
+            && (packet.cin != 10 || segment.key % 128 == packet.bytes[1]);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(arp_import_expression)
@@ -593,8 +636,7 @@ private:
         else if (!snapshot_.append(group)) { error_ = Error::capacity; return false; }
         if (capturing && !candidate_.empty()) {
             auto &s = candidate_.back();
-            if (!s.end && time >= s.begin && s.source == source && (s.on.bytes[0] & 15) == (packets[0].bytes[0] & 15)) {
-                if (kind == 10 && address != s.on.bytes[1]) return true;
+            if (!s.end && time >= s.begin && s.source == source && matches_expression(s,group)) {
                 if (candidate_events_ + count > capacity_) { abort(); return false; }
                 group.time = time > s.begin ? time - s.begin : 0;
                 auto *copy = candidate_groups_.append(group);
@@ -612,6 +654,7 @@ private:
         held_ = std::move(prepared_resources_.held); routed_ = std::move(prepared_resources_.routed);
         voices_ = std::move(prepared_resources_.voices); order_ = std::move(prepared_resources_.order);
         bank_.release(); candidate_.release(); bank_groups_.release(); candidate_groups_.release();
+        bank_phrase_.clear(); candidate_phrase_.clear();
         snapshot_.release(); retired_.release();
         prepared_ = false;
         reconfigure_ = false; configured_ = enable_pending_;
