@@ -27,6 +27,7 @@ def test_switches_round_trip_and_native_fixture() -> None:
     [
         ('button', 'unknown'),
         ('mode', 'toggle'),
+        ('mode', 'latched'),
         ('name', ''),
         (
             'on',
@@ -59,8 +60,7 @@ def test_invalid_assignment_is_rejected(field: str, value: object) -> None:
 
 
 def test_shared_controls_compile_and_unsupported_build_is_rejected() -> None:
-    second = regenerate_fixtures.assignment('latched')
-    second['button'] = 'B'
+    second = regenerate_fixtures.assignment() | {'button': 'B'}
     assert regenerate_fixtures.compile_switches(
         {'first': regenerate_fixtures.assignment(), 'second': second}
     )

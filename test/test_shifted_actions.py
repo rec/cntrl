@@ -27,7 +27,6 @@ def test_shifted_actions_round_trip_and_execute(
 ) -> None:
     root = Path(__file__).parents[1]
     source = {
-        'patches': {'higher': {'controller': 21, 'value': 100}},
         'instruments': {'synth': {'output': 'din', 'channel': 1}},
         'switches': {
             'shift': {
@@ -45,13 +44,6 @@ def test_shifted_actions_round_trip_and_execute(
                     'on': {'controller': 11, 'value': 100},
                     'off': {'type': 'control-change', 'controller': 11},
                 },
-            },
-            'latched': {
-                'button': 'C',
-                'mode': 'latched',
-                'on': {'controller': 20, 'value': 127},
-                'off': {'controller': 20, 'value': 0},
-                'shifted': {'on': 'higher', 'off': {'controller': 21, 'value': 0}},
             },
             'gestures': {
                 'button': 'D',

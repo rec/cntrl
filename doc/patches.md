@@ -528,8 +528,8 @@ the instrument, so other patches that use it share that change.
 
 Switches use A through E; F remains the context's Back control. `mode` defaults to
 `press`, which requires `on` and forbids `off`. `momentary` requires both and
-requests On at press, Off at release. `latched` requires both and alternates on
-successive presses. On and Off may use different Patch types, outputs and channels.
+requests On at press, Off at release. On and Off may use different Patch types,
+outputs and channels. Use a two-step `cycle` to alternate between values.
 
 Press assignments also accept a `gestures` table for release, long press,
 double and triple taps, held second or third taps, and repetition, with matching
@@ -539,16 +539,16 @@ exclusivity and cancellation rules.
 
 The full reachable graph identifies controls, including both branches and
 referenced sequences. Instrument and direct program selections, Control Change,
-Pitch Bend and NRPN use shared parameter state. Their indicators and latched
-actions follow the recorded values, so aliases stay synchronized automatically.
+Pitch Bend and NRPN use shared parameter state. Indicators and observable
+cycles follow the recorded values, so aliases stay synchronized automatically.
 Opaque MIDI operations such as SysEx reserve the entire output through Off cleanup or
 explicit abandonment. Other assignments cannot share that output. There is no
 automatic note ownership or inferred inverse. Accepted work completes before the
 required Off patch runs. A held entry switch must be released before it rearms.
 
 Stock visits and context-leaving operations are allowed in press assignments and
-song positions. Either branch of a momentary or latched assignment must stay in
-its context. Other active assignments finish their explicit cleanup before a
+song positions. Momentary actions and cycle steps must stay in their context.
+Other active assignments finish their explicit cleanup before a
 press assignment leaves. See [switch controls](momentary-latched.md).
 
 Assignments can define `enter = { action = <Patch>, override = false }` and
@@ -652,7 +652,7 @@ other invocations, input handling, display updates and MIDI scheduling continue.
 The invocation reserves the controls in its complete patch graph throughout
 the wait. A delay itself reserves no additional MIDI controls. Canceling an
 invocation discards its pending delay and following operations. Releasing a
-momentary switch, toggling a latched switch off, or leaving Switches during an
+momentary switch or leaving Switches during an
 On delay cancels that On sequence and runs its explicit Off patch. Off cleanup
 may contain its own delays. An unavailable output follows the existing switch
 unknown-state and explicit cleanup policy. Setup sources stay pinned while

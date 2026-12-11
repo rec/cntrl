@@ -126,7 +126,7 @@ def test_selected_importer_creates_the_requested_initial_bank(tmp_path: Path) ->
     assert imported.initial_bank == 1 and imported.bank_count == 128
 
 
-def test_latched_switch_cannot_enter_a_banked_patch(tmp_path: Path) -> None:
+def test_momentary_switch_cannot_enter_a_banked_patch(tmp_path: Path) -> None:
     target = cli.load_target(
         profiles.export(
             BASE / 'patch-chooser-target.json', 'mc6_pro', tmp_path / 'profile'
@@ -136,7 +136,7 @@ def test_latched_switch_cannot_enter_a_banked_patch(tmp_path: Path) -> None:
     show['switches'] = {
         'open': {
             'button': 'b',
-            'mode': 'latched',
+            'mode': 'momentary',
             'on': {'patch': 'Banked'},
             'off': {'patches': []},
         }

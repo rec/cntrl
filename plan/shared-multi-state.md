@@ -4,11 +4,9 @@ Replace authored latches with two-step cycles once cycles can follow a change
 made elsewhere on the pedal. A player who turns Boost on in a Scene should be
 able to open Switches, see Boost on, and turn it off with one press.
 
-Today a latch can match its On and Off patches against MIDI values submitted by
-the output scheduler. A cycle keeps a position in the open binding, advances
-after successful execution, and starts again at step one when reopened.
-The existing semantics are documented in [Multistate switches and shared
-parameter state](../doc/momentary-latched.md#multistate-switches).
+Observable cycles follow MIDI values submitted by the output scheduler. Opaque
+cycles remember their last successful step while the setup is loaded. See
+[Multistate switches](../doc/momentary-latched.md#multistate-switches).
 
 ## Activating and inspecting a Scene
 
@@ -105,14 +103,14 @@ across page visits.
    execution position and re-evaluate observable state, since part of a compound
    patch may already have reached the output. The existing cycle record already
    supplies the ordered nodes required for MIDI matching.
-3. Keep opaque cycles local by default. For deliberate sharing, propose a named
-   cycle definition referenced from each participating binding. The definition
+3. Keep opaque cycles local by default. For deliberate sharing, define a named
+   cycle under the setup's `multistates` table and reference its name in each
+   participating binding's `steps` field. The definition
    owns one ordered step list and one execution position for the loaded setup.
    A Scene can close and reopen without losing that shared position. A setup
    reload starts it at step one. Resolve references in the compiler and encode a
    setup-local ID for the runtime. Serialize advances through the same shared
-   position so two accepted edges execute consecutive steps. Confirm the
-   authoring syntax and lifetime before adding this wire-format change.
+   position so two accepted edges execute consecutive steps.
 4. Run optional Scene cleanup once on departure from an activated Scene.
    Merely observing or advancing a cycle creates no automatic Off action.
 5. Remove the authored and firmware latch mode. Represent toggles as two-step
@@ -126,7 +124,7 @@ the same matcher. Enter the inspection view before the activation path would
 run entry actions or install a control map. Keep the active Scene and song
 position live while the inspection is open. Route inspection inputs to viewing
 and closing the inspection, so the displayed Scene's switches cannot dispatch
-actions. The exact button or menu entry for Inspect is a UI decision.
+actions. Open it through the explicit **Inspect Scene** entry in Settings.
 
 ## Acceptance tests
 
@@ -160,13 +158,10 @@ actions. The exact button or menu entry for Inspect is a UI decision.
   Boost Off cleanup patch. Expect zero and one Off messages respectively.
   Opening and closing Inspect sends neither entry nor cleanup messages.
 
-## Open design issues
+The recorder exposes separate `finish-take` and `finish-midi-file` operations.
+They check the transport at dispatch. With no matching take or file recording
+to finish, they leave the transport as it is.
 
-- **Recorder commands need identities independent of the UI.** The current
-  press handler interprets a slot according to the open menu and selected job.
-  Resolve that context at the footswitch, then expose the underlying command to
-  MIDI. Specify what a command reports when its required transport state has
-  changed before dispatch.
 ## Additional work beyond the prompt
 
 None.

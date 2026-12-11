@@ -31,10 +31,10 @@ def compile_switches(assignments: dict[str, object], capacity: int = 5) -> bytes
     )
 
 
-def assignment(mode: str = 'momentary') -> dict[str, object]:
+def assignment() -> dict[str, object]:
     return {
         'button': 'A',
-        'mode': mode,
+        'mode': 'momentary',
         'on': {
             'type': 'control-change',
             'output': 'din',
@@ -53,25 +53,16 @@ def assignment(mode: str = 'momentary') -> dict[str, object]:
 
 
 def fixture_assignments() -> dict[str, object]:
-    solo = assignment('latched')
-    solo['button'] = 'B'
-    solo['on'] = {
-        'type': 'control-change',
-        'output': 'din',
-        'channel': 1,
-        'controller': 7,
-        'value': 110,
-    }
-    solo['off'] = {
-        'type': 'control-change',
-        'output': 'din',
-        'channel': 1,
-        'controller': 7,
-        'value': 85,
-    }
     return {
         'sustain': assignment(),
-        'solo': solo,
+        'solo': {
+            'button': 'B',
+            'mode': 'cycle',
+            'steps': [
+                {'output': 'din', 'channel': 1, 'controller': 7, 'value': v}
+                for v in (110, 85)
+            ],
+        },
         'alternate': {
             'button': 'C',
             'mode': 'momentary',

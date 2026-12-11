@@ -431,7 +431,6 @@ public:
                 if (!disarmed && (s.record[1] == switch_cycle_both || down == (s.record[1] == switch_cycle_press)))
                     action(i, cycle_edge, 0);
             } else if (s.record[1] == switch_press) { if (down) action(i, u16(actions), 0); }
-            else if (s.record[1] == switch_latched) { if (down) action(i, 0, 3); }
             else action(i, 0, down ? 1 : 2);
             dirty_ = true;
         }
@@ -854,8 +853,7 @@ private:
         auto &s = states_[event.index]; synchronize(s);
         if (event.kind == 0) {
             if (!queue_node(s, event.node)) return;
-        } else if (event.kind == 3) s.requested = !s.requested;
-        else s.requested = event.kind == 1;
+        } else s.requested = event.kind == 1;
         dirty_ = true;
     }
     void action(unsigned index, unsigned node, unsigned kind) {
@@ -953,7 +951,7 @@ private:
             if (position.document == document && position.node == node) return &position;
         return nullptr;
     }
-    unsigned cycle_position(const State &state) const {
+    unsigned cycle_position(const State &state, int *feedback = nullptr) const {
         if (state.cycle_offsets.empty()) {
             const auto *position = saved_cycle(state);
             return position ? position->step : 0;
@@ -961,11 +959,21 @@ private:
         unsigned matched = 0;
         for (unsigned i = 1; i < state.cycle_offsets.size(); ++i) {
             const unsigned start = state.cycle_offsets[i - 1];
-            if (match(state.cycle_values.data() + start, state.cycle_offsets[i] - start) != 1) continue;
+            const int result = match(state.cycle_values.data() + start, state.cycle_offsets[i] - start);
+            if (feedback && (result == 2 || (*feedback != 2 && result == -1))) *feedback = result;
+            if (result != 1) continue;
             if (matched) return 0;
             matched = i;
         }
         return matched;
+    }
+    const char *cycle_caption(const State &state, char *text, unsigned length) const {
+        int feedback = 0;
+        const unsigned position = cycle_position(state, &feedback);
+        if (position) std::snprintf(text, length, "%u/%u", position, u16(state.cycle_steps()));
+        else if (feedback == 2) return ui::i18n::text(ui::i18n::Message::partial_match);
+        else if (feedback == -1) return ui::i18n::text(ui::i18n::Message::unknown_remote_state);
+        return text;
     }
     void synchronize(State &s) {
         if (closing_ || !s.record[1] || s.is_cycle() || s.executor.busy() || s.requested != s.active || s.unknown || s.queued) return;
@@ -1064,9 +1072,7 @@ private:
                 auto &pane = panes[i % 3];
                 const unsigned row = 2 + i / 3;
                 char cycle[16] = {};
-                const unsigned position = s.is_cycle() ? cycle_position(s) : 0;
-                if (position) std::snprintf(cycle, sizeof(cycle), "%u/%u", position, u16(s.cycle_steps()));
-                const char *state = s.unknown ? ui::i18n::text(ui::i18n::Message::unknown_title) : s.executor.busy() || s.queued ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle : s.record[1] ? (s.active ? ui::i18n::text(ui::i18n::Message::on) : ui::i18n::text(ui::i18n::Message::off)) : "";
+                const char *state = s.unknown ? ui::i18n::text(ui::i18n::Message::unknown_title) : s.executor.busy() || s.queued ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle_caption(s, cycle, sizeof(cycle)) : s.record[1] ? (s.active ? ui::i18n::text(ui::i18n::Message::on) : ui::i18n::text(ui::i18n::Message::off)) : "";
                 char label[64];
                 switch_text(s, label, sizeof(label), reinterpret_cast<const char *>(s.record + 6));
                 const char *input = s.record[0] < hardware_.input_count() ? hardware_.input_label(s.record[0]) : s.document->input_label(s.record[0]);
@@ -1084,10 +1090,8 @@ private:
             for (unsigned e = 0; e < event_count_; ++e) if (events_[e].index == i) pending = true;
             int on = match(s.on[s.layer]), off = match(s.off[s.layer]);
             char cycle[16] = {};
-            const unsigned position = s.is_cycle() ? cycle_position(s) : 0;
-            if (position) std::snprintf(cycle, sizeof(cycle), "%u/%u", position, u16(s.cycle_steps()));
             const char *state = s.failed ? ui::i18n::text(ui::i18n::Message::failed_unknown) : s.unknown ? ui::i18n::text(ui::i18n::Message::unknown_remote_state) : pending || s.executor.busy() || s.presses || s.queued || s.requested != s.active
-                ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle : on == 1 ? ui::i18n::text(ui::i18n::Message::on) : off == 1 ? ui::i18n::text(ui::i18n::Message::off) : on == 2 || off == 2 ? ui::i18n::text(ui::i18n::Message::partial_match)
+                ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle_caption(s, cycle, sizeof(cycle)) : on == 1 ? ui::i18n::text(ui::i18n::Message::on) : off == 1 ? ui::i18n::text(ui::i18n::Message::off) : on == 2 || off == 2 ? ui::i18n::text(ui::i18n::Message::partial_match)
                 : on == -1 || off == -1 ? ui::i18n::text(ui::i18n::Message::unknown_remote_state) : on == 0 ? ui::i18n::text(ui::i18n::Message::other_values)
                 : s.record[1] == 0 ? ui::i18n::text(ui::i18n::Message::completed_locally) : s.active ? ui::i18n::text(ui::i18n::Message::on) : ui::i18n::text(ui::i18n::Message::off);
             document_.page_record(view, u16(s.record + 70), 0, false, state, &hardware_.counters);
@@ -1182,10 +1186,14 @@ private:
                 if (view && (view[32] & 2)) std::snprintf(line.text, sizeof(line.text), "%s: %.56s", hardware_.input_label(input), label);
                 else std::snprintf(line.text, sizeof(line.text), "%s", label);
                 if (!state.recorder && state.is_cycle()) {
-                    const unsigned position = cycle_position(state);
+                    bool pending = state.executor.busy() || state.queued;
+                    for (unsigned e = 0; e < event_count_ && !pending; ++e)
+                        pending = events_[e].index == i;
+                    char cycle[16] = {};
+                    const char *status = pending ? ui::i18n::text(ui::i18n::Message::pending)
+                        : cycle_caption(state, cycle, sizeof(cycle));
                     const auto length = std::strlen(line.text);
-                    if (position) std::snprintf(line.text + length, sizeof(line.text) - length,
-                        " | %u/%u", position, u16(state.cycle_steps()));
+                    if (*status) std::snprintf(line.text + length, sizeof(line.text) - length, " | %s", status);
                 }
             }
             recorder_window(pane, w, columns, displays, song_active);

@@ -103,7 +103,7 @@ def test_scene_reads_tapped_tempo_in_switch_label_and_status(tmp_path: Path) -> 
         press(target.controls.previous, 180_000)
         assert session.frames == inspected
         press(target.controls.back, 180_000)
-        assert session.frames == settings
+        assert session.frames == after
         assert not [m for m in session.messages if m.kind in ('midi', 'error')]
 
 
@@ -228,7 +228,6 @@ def test_scene_recorder_records_and_plays_latest(tmp_path: Path, switches: int) 
             session.midi('din', b'\xb0\x77\x7f')
             session.advance(session.time_us + 150_000)
             assert session.frames['lcd-1'] != recording['lcd-1']
-            tap(target.controls.back)
             tap(target.controls.back)
         else:
             primary()

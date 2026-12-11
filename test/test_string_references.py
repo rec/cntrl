@@ -33,8 +33,7 @@ def test_strings_in_every_patch_position_compile_and_round_trip(
         'intro',
     ]
     switches = exported['switches']
-    assert switches['lead']['on']['patch'] == 'lead'
-    assert switches['lead']['off']['patch'] == 'clean'
+    assert [s['patch'] for s in switches['lead']['steps']] == ['lead', 'clean']
     assert switches['lead']['enter']['action']['patch'] == 'prepare-lead'
     assert switches['lead']['exit']['patch'] == 'finish-lead'
     assert switches['gestures']['gestures']['double_tap']['patch'] == 'intro'

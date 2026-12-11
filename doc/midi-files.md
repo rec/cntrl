@@ -148,7 +148,7 @@ Playback occupies its invoking patch until all passes and delays finish. Normal
 patch cancellation releases its outstanding notes, turns off CC 64–69 switches
 held by the file, and terminates any open SysEx. Held notes and
 pedals are also released at each pass end.
-A momentary or latched switch provides cancellation for an indefinitely looping
+A momentary switch or a cycle with a stop step provides cancellation for an indefinitely looping
 On patch through its usual release or Off action, for example:
 
 ```toml

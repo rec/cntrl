@@ -23,9 +23,13 @@ struct Board : TestPatchHardware, cntrl::midi::Sink, cntrl::Replies {
     bool supports_font(unsigned, unsigned) const override { return true; }
     bool send(const char *, const uint8_t *, unsigned) override { return false; }
     bool available(const char *) const override { return connected; }
-    bool send_patch(unsigned owner, const char *, const uint8_t *bytes, unsigned n) override { return bridge.owned_send(owner, 0, bytes, n); }
+    bool send_patch(unsigned owner, const char *output, const uint8_t *bytes, unsigned n) override {
+        const auto *connection = midi_outputs().find(output);
+        return connection && bridge.owned_send(owner, connection->route, bytes, n);
+    }
     cntrl::midi::Bridge::Delivery patch_delivery(unsigned owner) const override { return bridge.delivery(owner); }
     void cancel_patch(unsigned owner) override { bridge.cancel_owner(owner); }
+    const cntrl::midi::MidiState *midi_state() const override { return &cntrl::midi::Sink::state(); }
     bool write_packet(unsigned route, const cntrl::midi::Packet &p) override { if (!writable || route == blocked_route) return false; sent.push_back(p); return true; }
     unsigned display_width() const override { return 160; }
     unsigned display_height() const override { return 128; }
@@ -57,9 +61,11 @@ int main(int argc, char **argv) {
     actions.button(0, false); tick(); assert(board.sent.size() == 2 && board.sent.back().bytes[2] == 0);
     actions.button(1, true); tick(); actions.button(1, false); tick(); assert(board.sent.size() == 3);
     actions.button(1, true); tick(); assert(board.sent.size() == 4 && board.sent.back().bytes[2] == 85);
-    actions.button(0, true); actions.button(0, false); tick(); assert(board.sent.size() == 4);
+    actions.button(0, true); actions.button(0, false); tick();
+    assert(board.sent.size() == 6 && board.sent[4].bytes[2] == 127 && board.sent[5].bytes[2] == 0);
     board.writable = false; actions.button(0, true); tick(); actions.button(0, false); tick();
-    board.writable = true; tick(); tick(); assert(board.sent.size() == 6); assert(board.sent[4].bytes[2] == 127 && board.sent[5].bytes[2] == 0);
+    board.writable = true; tick(); tick();
+    assert(board.sent.size() == 8 && board.sent[6].bytes[2] == 127 && board.sent[7].bytes[2] == 0);
     actions.button(0, true); tick(); board.connected = false; tick(); assert(!std::strcmp(board.views[0].lines[2].text, "Unknown remote state"));
     unsigned before = unsigned(board.sent.size()); board.connected = true; tick(); assert(board.sent.size() == before);
     actions.button(0, false); actions.button(0, true); tick(); tick(); assert(board.sent.size() == before + 2); // Explicit Off baseline, then On.
@@ -72,7 +78,7 @@ int main(int argc, char **argv) {
     assert(!board.bridge.pedal(0, cc, 3)); assert(board.bridge.owned_send(0, 0, cc, 3)); board.bridge.cancel_owner(0);
     cntrl::memory_fail_after = -1;
     // Decoder rejects malformed assignment commands before activation.
-    auto invalid = bytes; unsigned offset = unsigned(doc.switch_assignment(0) - bytes.data()); invalid[offset + 1] = 3;
+    auto invalid = bytes; unsigned offset = unsigned(doc.switch_assignment(0) - bytes.data()); invalid[offset + 1] = 2;
     cntrl::put32(invalid.data() + 20, cntrl::checksum(invalid.data() + 28, unsigned(invalid.size()) - 28));
     cntrl::Document bad; assert(!bad.load(invalid.data(), unsigned(invalid.size()), board));
     // Patch commands resolve the current document and preserve MIDI encoding.

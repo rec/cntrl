@@ -1,6 +1,6 @@
 # Switch assignments
 
-Switches is an optional module for press, momentary, latched and cycle Patch
+Switches is an optional module for press, momentary and cycle Patch
 assignments. Press C on the Switches page to open the editor. Opening the page
 sends no MIDI. Indicators can show the current cycle position or reflect the
 shared known MIDI state, including writes made before opening the page.
@@ -17,9 +17,11 @@ off = { type = 'control-change', output = 'din', channel = 1, controller = 64, v
 
 [switches.solo]
 button = 'B'
-mode = 'latched'
-on = { type = 'control-change', output = 'trs', channel = 2, controller = 7, value = 110 }
-off = { type = 'control-change', output = 'trs', channel = 2, controller = 7, value = 85 }
+mode = 'cycle'
+steps = [
+    { type = 'control-change', output = 'trs', channel = 2, controller = 7, value = 110 },
+    { type = 'control-change', output = 'trs', channel = 2, controller = 7, value = 85 },
+]
 
 [switches.start]
 button = 'C'
@@ -28,8 +30,7 @@ on = { type = 'start', output = 'din' }
 
 `press` is the default mode and requires only `on`; it forbids `off`. Each new
 press invokes the Patch once. A momentary switch requests On when pressed and
-Off when released. A latched switch alternates states on successive presses.
-Both persistent modes require an explicit `off` Patch. On and Off may have
+Off when released. Momentary switches require an explicit `off` Patch. On and Off may have
 different Patch types, outputs and channels.
 
 Each branch accepts the common [Patch representation](patches.md), including
@@ -86,21 +87,21 @@ to the same controls share that information, including named references,
 derived patches and sequences. Names and button labels do not define identity.
 Program bank selectors are captured when the Program Change is submitted.
 
-For example, if A and B both use CC 7 value 127 for `on` and value 0 for `off`,
-turning it on through A makes both indicators show On. Pressing a latched B
-then requests value 0. A separate toggle group is unnecessary. A program
+For example, if A and B both cycle between CC 7 value 127 and value 0,
+selecting 127 through A updates both indicators. Pressing B then requests
+value 0. A program
 selection updates every matching program indicator on that output and channel.
 
-An indicator becoming On through a shared value does not acquire an additional
-Off cleanup obligation. Explicit Off cleanup belongs to assignments that
-actually ran their On action during this visit.
+Momentary Off cleanup belongs to assignments that actually ran their On
+action during this visit. A cycle leaves the last value in place. A Scene can
+define a cleanup patch to change it on departure.
 
 A compound patch matches when all its specified final parameter values match.
 Repeated writes to a parameter use the last value in the sequence. The page
 shows On for an `on` match, Off for an `off` match, Partial match when some
 specified values match, Other values when known values differ, and Unknown
 remote state when values are unavailable. Pending work has its own indication.
-Latched presses request Off when their On values match and otherwise request On.
+Cycles display the matching step number.
 
 These values record local submissions. Instrument controls and traffic from
 another controller can change an instrument without cntrl observing it. Incoming
@@ -192,7 +193,7 @@ off = { controller = 66, value = 0, output = 'din', channel = 1 }
 
 Assignments without `shifted` retain their normal actions. The alternate set
 uses the assignment's existing mode and accepts `on`, `off` and `gestures`.
-The same mode rules apply: press forbids Off, persistent modes require Off,
+The same mode rules apply. Press forbids Off, momentary requires Off,
 and gestures require press mode. Alternate actions cannot leave Switches.
 Names, styles and selection hooks belong to the assignment and are shared by
 both layers.
@@ -200,10 +201,7 @@ both layers.
 The layer is captured on press. Momentary and gesture releases stay paired
 with that layer even if Shift is released first. Accepted actions retain their
 chosen layer while queued. A repeated activation uses the currently requested
-layer. When changing the layer of a latched assignment that owns an active On,
-its old Off finishes before the new layer is activated; shared MIDI matches
-alone do not acquire cleanup obligations. Backpressure delays this transition
-without dropping its queued action. Changing shift cancels unrecognized
+layer. Changing shift cancels unrecognized
 gestures on released assignments with alternate actions; held gestures retain
 their original recognition and release actions.
 

@@ -111,7 +111,7 @@ def test_triple_actions_round_trip_and_execute(
 @pytest.mark.parametrize(
     'changes',
     [
-        {'mode': 'latched', 'off': {'operation': 'brightness', 'value': 3}},
+        {'mode': 'momentary', 'off': {'operation': 'brightness', 'value': 3}},
         {'gestures': {'long_release': {'operation': 'brightness', 'value': 3}}},
         {'gestures': {'double_release': {'operation': 'brightness', 'value': 3}}},
         {'gestures': {'long_double_release': {'operation': 'brightness', 'value': 3}}},

@@ -49,13 +49,14 @@ def optional_byte(value: int | None) -> int:
 
 GRAPH = struct.Struct('<4sIHHHH')
 SWITCH = struct.Struct('<BBHH64sH')
-SWITCH_MODES = ('press', 'momentary', 'latched')
+SWITCH_MODES = ('press', 'momentary')
+SWITCH_CYCLE_BASE = 3  # Mode 2 is reserved.
 SWITCH_ADVANCES = ('press', 'release', 'both')
 
 
 def switch_mode(binding: models.SwitchBinding) -> int:
     if binding.mode == 'cycle':
-        return len(SWITCH_MODES) + SWITCH_ADVANCES.index(binding.advance or 'press')
+        return SWITCH_CYCLE_BASE + SWITCH_ADVANCES.index(binding.advance or 'press')
     return SWITCH_MODES.index(binding.mode)
 
 

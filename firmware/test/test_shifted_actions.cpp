@@ -66,21 +66,6 @@ int main(int argc, char **argv) {
     press(1); last(11, 100);
     release(0); assert(!shifted()); release(1); last(11, 0);
     press(1); last(10, 127); release(1); last(10, 0);
-    press(2); last(20, 127); release(2);
-    press(0);
-    unsigned before = unsigned(board.sent.size());
-    press(2); assert(board.sent.size() == before + 2);
-    assert(board.sent[before].bytes[1] == 20 && board.sent[before].bytes[2] == 0);
-    last(21, 100); release(2); release(0);
-    // A layer transition waits for the previous layer's cleanup under pressure.
-    board.writable = false; before = unsigned(board.sent.size());
-    press(2); release(2); assert(board.sent.size() == before);
-    board.writable = true; step();
-    assert(board.sent.size() == before + 2);
-    assert(board.sent[before].bytes[1] == 21 && board.sent[before].bytes[2] == 0);
-    last(20, 127);
-    press(2); last(20, 0); release(2);
-    press(2); last(20, 127); release(2);
     // A long-release action stays paired with its shifted long press.
     press(0);
     switches.button(3, true, 1000); step(1010); step(1040); last(30, 3);
@@ -93,7 +78,7 @@ int main(int argc, char **argv) {
     press(4); release(4); assert(!shifted());
     assert(board.operations == operations + 5);
     press(0); assert(shifted());
-    switches.close(); step(); assert(!switches.open()); last(20, 0);
+    switches.close(); step(); assert(!switches.open());
     switches.enter(document, 0); assert(!shifted());
     press(1); last(10, 127); release(1); last(10, 0);
     // Held entry controls do not establish a shifted layer until rearmed.
@@ -107,7 +92,7 @@ int main(int argc, char **argv) {
     press(0); press(1); last(11, 100);
     board.connected = false; step();
     assert(!std::strcmp(board.views[1].lines[2].text, "Unknown remote state"));
-    before = unsigned(board.sent.size());
+    unsigned before = unsigned(board.sent.size());
     board.connected = true; step(); assert(board.sent.size() == before);
     release(0); release(1); switches.close(); step(); assert(!switches.open());
     // Bad alternate nodes and gesture timing are rejected before activation.

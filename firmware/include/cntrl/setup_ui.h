@@ -162,7 +162,7 @@ public:
             return;
         }
         if (mode_ == Mode::inspect) {
-            if (button == 5) { mode_ = Mode::current; render(); }
+            if (button == 5) close();
             return;
         }
         if (mode_ == Mode::current) {

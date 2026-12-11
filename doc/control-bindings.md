@@ -56,7 +56,7 @@ Add `patches` to run actions when entering the Scene.
 Open Settings and select **Inspect Scene** to read the current state of the
 active Scene or the Scene selected in Patch Chooser. The view shows known
 cycle positions and live loop and file-recording status. Back returns to
-Settings. Incoming MIDI continues to use the active Scene's bindings.
+the active view. Incoming MIDI continues to use the active Scene's bindings.
 The [worked song library](../examples/patch-chooser/scenes.toml) gives Verse
 and Chorus different sounds and different actions for the same button.
 
@@ -238,7 +238,7 @@ on = 'boost'
 gestures = {long_press = {controller = 7, value = 120}, long_delay = '500 ms'}
 ```
 
-The modes are `press` (default), `momentary`, `latched`, and `cycle`.
+The modes are `press` (default), `momentary`, and `cycle`.
 Cycle bindings run successive entries from `steps` on press, release, or both.
 See [Multistate switches](momentary-latched.md#multistate-switches).
 
@@ -259,7 +259,7 @@ A Note On with zero velocity matches a Note Off trigger. Matching input follows
 its configured MIDI route by default. Set `consume = true` to reserve a Note On
 or CC for the binding. Note Off messages keep their configured routing so
 previously forwarded notes can end.
-Momentary and latched bindings require `off`. Control Change and Pitch Bend
+Momentary bindings require `off`. Control Change and Pitch Bend
 patches default to zero when `value` is omitted. Press bindings support release,
 long-press, double-tap and repeat settings, plus entry/exit hooks and shifted
 actions. `name` supplies a display label. MIDI routing uses the same explicit
@@ -272,7 +272,7 @@ Put `verse_louder` directly on a switch to enter that map. Gesture actions can
 use MIDI-only patches. This restriction lets release and momentary actions
 finish in the context that owns them.
 
-When replacing a map, active momentary/latched controls send their cleanup
+When replacing a map, active momentary controls send their cleanup
 actions, and recognized gestures finish their matching releases. Undecided
 taps and queued gestures are cancelled. Held switches are disarmed in the new
 map until released. Background MIDI, clocks, playback and recording continue.

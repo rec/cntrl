@@ -186,6 +186,7 @@ class PatchCompiler:
         self.children: dict[int, list[int]] = {}
         self.named: dict[str, int] = {}
         self.multistates: dict[str, int] = {}
+        self.inline_cycles: list[int] = []
         self.programs: dict[
             int, tuple[bytes, int, str | None, str | None, display.DisplayPatch]
         ] = {}
@@ -218,7 +219,9 @@ class PatchCompiler:
         if isinstance(binding.steps, str):
             return self.multistate_node(binding.steps, path + '.steps')
         if binding.steps is not None:
-            return self.add(models.Sequence(patches=binding.steps), path + '.steps')
+            index = self.add(models.Sequence(patches=binding.steps), path + '.steps')
+            self.inline_cycles.append(index)
+            return index
         assert binding.on is not None
         return self.add(binding.on, path + '.on')
 
@@ -1659,18 +1662,14 @@ class PatchCompiler:
                 if index is None:
                     index = context.add(value, path)
                 resolved[id(value)] = context, index
-        cycle_roots = dict.fromkeys(self.multistates.values())
-        cycle_roots.update(
-            (on, None) for _, a, on, _ in assignments if a.steps is not None
-        )
-        for on in cycle_roots:
+        for on in (*self.multistates.values(), *self.inline_cycles):
             steps = [leaves[i] for i in self.children[on]]
             actions = [[v for v, _, _ in step] for step in steps]
             patterns = [self.cycle_pattern(s, resolved) for s in steps]
             observable = all(p is not None for p in patterns)
             for i, pattern in enumerate(patterns):
                 for j, previous in enumerate(patterns[:i]):
-                    if actions[i] and actions[i] == actions[j]:
+                    if actions[i] == actions[j]:
                         reason = 'duplicate resolved actions'
                     elif (
                         observable

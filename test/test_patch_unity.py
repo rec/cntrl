@@ -312,7 +312,7 @@ def test_persistent_switch_reserves_entire_raw_output_through_references(
         compiler.compile_show(show, {}, [], target)
 
 
-def test_momentary_and_latched_off_can_target_different_controls(
+def test_momentary_off_can_target_different_controls(
     target: models.Target,
 ) -> None:
     show = {

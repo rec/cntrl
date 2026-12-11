@@ -106,6 +106,11 @@ void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl
     tick();
     if (bindings) {
         board.sent.clear();
+        const auto cleanup = unsigned(document.named_patch("cleanup_scene"));
+        assert(switches.inspect(document, cleanup));
+        assert(std::strstr(switches.inspection_pane(0, 3).lines[1].text, "3/3"));
+        switches.finish_inspection();
+        assert(switches.scene_active() && board.sent.empty());
         assert(switches.inspect_active());
         assert(board.sent.empty());
         assert(std::strstr(switches.inspection_pane(0, 3).lines[1].text, "3/3"));
@@ -118,6 +123,15 @@ void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl
         assert(board.submit(0, {11, {0xb0, 23, 9}}));
     }
     edge(0, true, {0xb01701});
+    if (bindings) {
+        board.sent.clear();
+        switches.close(); tick();
+        assert(!switches.open() && board.sent.empty());
+        const auto cleanup = unsigned(document.named_patch("cleanup_scene"));
+        assert(switches.enter(document, 0, {document.node(cleanup) + 4}));
+        switches.close(); tick();
+        assert(!switches.open() && (board.sent == std::vector<unsigned>{0xb01700}));
+    }
     switches.stop();
     assert(switches.enter(document, 0, bindings));
     edge(3, true, {});
@@ -137,36 +151,35 @@ int main(int argc, char **argv) {
     switches.enter(document, 0); assert(board.sent.empty());
     assert(!std::strcmp(board.status(0), "Unknown remote state"));
     press(0); assert((board.sent == std::vector<unsigned>{0xb01401, 0xb0077f}));
-    assert(!std::strcmp(board.status(0), "On") && !std::strcmp(board.status(1), "On"));
+    assert(!std::strcmp(board.status(0), "1/2") && !std::strcmp(board.status(1), "1/2"));
     board.sent.clear(); press(1);
     assert((board.sent == std::vector<unsigned>{0xb01400, 0xb01501})); // Override keeps shared On.
-    assert(!std::strcmp(board.status(0), "On") && !std::strcmp(board.status(1), "On"));
+    assert(!std::strcmp(board.status(0), "1/2") && !std::strcmp(board.status(1), "1/2"));
     board.sent.clear(); press(1); assert((board.sent == std::vector<unsigned>{0xb00700}));
-    assert(!std::strcmp(board.status(0), "Off") && !std::strcmp(board.status(1), "Off"));
+    assert(!std::strcmp(board.status(0), "2/2") && !std::strcmp(board.status(1), "2/2"));
     board.sent.clear(); press(2);
     assert((board.sent == std::vector<unsigned>{0xb01500, 0xc00400}));
     assert(!std::strcmp(board.status(2), "On"));
     assert(!std::strcmp(board.status(0), "Unknown remote state")); // Program invalidates old parameters.
-    press(3); assert(!std::strcmp(board.status(0), "On") && !std::strcmp(board.status(3), "On"));
-    press(4); assert(!std::strcmp(board.status(4), "On"));
+    press(3); assert(!std::strcmp(board.status(0), "1/2") && !std::strcmp(board.status(3), "On"));
+    press(4); assert(!std::strcmp(board.status(4), "1/2"));
     assert(!std::strcmp(board.status(3), "Partial match"));
     // Exit must be delivered before enter and the selecting action under pressure.
     board.sent.clear(); board.writable = false; switches.button(0, true, now); tick();
     assert(board.sent.empty());
     board.writable = true; tick(); switches.button(0, false, now); tick();
     assert((board.sent == std::vector<unsigned>{0xb01600, 0xb01401, 0xb0077f}));
-    // Closing runs the selected exit once, after explicit Off cleanup.
+    // Closing runs the selected exit once and leaves the cycle's value alone.
     board.sent.clear(); switches.close(); tick(); assert(!switches.open());
     unsigned exits = 0; for (auto p : board.sent) if (p == 0xb01400) ++exits;
     assert(exits == 1);
-    unsigned offs = 0; for (auto p : board.sent) if (p == 0xb00700) ++offs;
-    assert(offs == 1); // An uninvoked alias does not acquire duplicate Off cleanup.
+    assert((board.sent == std::vector<unsigned>{0xb01400}));
     // Browser/external invocations establish the same state before entering Switches.
     cntrl::PatchExecutor browser(board, board, board, 5);
     assert(browser.start(document, unsigned(document.named_patch("loud"))));
     for (unsigned i = 0; i < 20; ++i) { browser.tick(now); board.bridge.service(board, now++); }
     board.sent.clear(); switches.enter(document, 0); tick();
-    assert(board.sent.empty() && !std::strcmp(board.status(0), "On") && !std::strcmp(board.status(1), "On"));
+    assert(board.sent.empty() && !std::strcmp(board.status(0), "1/2") && !std::strcmp(board.status(1), "1/2"));
     switches.close(); tick(); assert(board.sent.empty()); // Visiting leaves previously established values alone.
     switches.enter(document, 0); tick();
     // A disconnected route loses known state and pending work is not replayed.

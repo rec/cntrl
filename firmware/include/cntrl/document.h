@@ -26,8 +26,8 @@ constexpr unsigned shifted_action_size = 4 + gesture_record_size;
 constexpr unsigned binding_hooks_offset = 72 + gesture_record_size;
 constexpr unsigned binding_shifted_offset = binding_hooks_offset + 5;
 constexpr unsigned binding_record_size = binding_shifted_offset + shifted_action_size;
-enum SwitchMode : uint8_t { switch_press, switch_momentary, switch_latched,
-                            switch_cycle_press, switch_cycle_release, switch_cycle_both };
+enum SwitchMode : uint8_t { switch_press, switch_momentary,
+                            switch_cycle_press = 3, switch_cycle_release, switch_cycle_both };
 // Optional binding view: title/status graphics, flags and status text;
 // then short/detail graphics and detail text for each switch.
 constexpr unsigned binding_view_header_size = 2 * 16 + 1 + 64;
@@ -994,9 +994,10 @@ private:
     static bool switch_actions_valid(const uint8_t *graph, unsigned size, unsigned count, const uint8_t *record) {
         const unsigned mode = record[1], on = u16(record + 2), off = u16(record + 4);
         if (mode > switch_cycle_both || on >= count) return false;
-        if (mode == switch_momentary || mode == switch_latched) return off < count;
+        if (mode == switch_momentary) return off < count;
         if (off != 65535) return false;
         if (mode == switch_press) return true;
+        if (mode < switch_cycle_press) return false;
         const unsigned offset = u32(graph + 16 + on * 4);
         return offset <= size && size - offset >= 6 && graph[offset] == 5 && u16(graph + offset + 4) >= 2;
     }

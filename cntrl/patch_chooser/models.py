@@ -888,7 +888,7 @@ class SwitchBinding(BaseModel, frozen=True):
     switch_label: str | None = None
     display_name: str | None = None
     style: Style | None = None
-    mode: Literal['press', 'momentary', 'latched', 'cycle'] = 'press'
+    mode: Literal['press', 'momentary', 'cycle'] = 'press'
     on: Patch | None = None
     off: Patch | None = None
     steps: Annotated[list[Patch], Field(min_length=2)] | StrictStr | None = None
@@ -932,7 +932,7 @@ class SwitchBinding(BaseModel, frozen=True):
             if self.mode == 'press' and actions.off is not None:
                 raise ValueError('press switches forbid off')
             if self.mode != 'press' and actions.off is None:
-                raise ValueError('momentary and latched switches require off')
+                raise ValueError('momentary switches require off')
         return self
 
     model_config = ConfigDict(extra='forbid')

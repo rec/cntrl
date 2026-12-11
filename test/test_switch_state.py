@@ -61,17 +61,15 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
         'switches': {
             'first': {
                 'button': 'A',
-                'mode': 'latched',
-                'on': {'patch': 'loud'},
-                'off': cc(7, 0),
+                'mode': 'cycle',
+                'steps': [{'patch': 'loud'}, cc(7, 0)],
                 'enter': {'action': cc(20, 1)},
                 'exit': cc(20, 0),
             },
             'alias': {
                 'button': 'B',
-                'mode': 'latched',
-                'on': {'patch': 'loud'},
-                'off': cc(7, 0),
+                'mode': 'cycle',
+                'steps': [{'patch': 'loud'}, cc(7, 0)],
                 'enter': {'action': cc(21, 1), 'override': True},
                 'exit': cc(21, 0),
             },
@@ -85,9 +83,8 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
             },
             'derived': {
                 'button': 'E',
-                'mode': 'latched',
-                'on': {'parent': 'loud', 'value': 32},
-                'off': cc(7, 0),
+                'mode': 'cycle',
+                'steps': [{'parent': 'loud', 'value': 32}, cc(7, 0)],
                 'enter': {'action': cc(22, 1)},
                 'exit': cc(22, 0),
             },
@@ -145,7 +142,12 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
             'cycle_scene': {
                 'scene': cycles,
                 'patches': [cc(23, 5)],
-            }
+            },
+            'cleanup_scene': {
+                'scene': {'A': cycles['A']},
+                'patches': [cc(23, 5)],
+                'cleanup': cc(23, 0),
+            },
         },
         'patch_cycles': {'Live': ['cycle_scene']},
     }

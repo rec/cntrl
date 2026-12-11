@@ -50,6 +50,7 @@ from .compiler_wire import (
     STATE_OPERATIONS,
     SWITCH,
     SWITCH_ADVANCES,
+    SWITCH_CYCLE_BASE,
     SWITCH_HOOKS,
     SWITCH_MODES,
     TRS_MODES,
@@ -1066,9 +1067,9 @@ def switch_actions(
 ) -> dict[str, object]:
     if mode < len(SWITCH_MODES):
         return {'mode': SWITCH_MODES[mode], 'on': action} if mode else {'on': action}
-    advance = mode - len(SWITCH_MODES)
+    advance = mode - SWITCH_CYCLE_BASE
     if (
-        advance >= len(SWITCH_ADVANCES)
+        not 0 <= advance < len(SWITCH_ADVANCES)
         or not isinstance(steps := action.get('patches'), list)
         or len(steps) < 2
     ):

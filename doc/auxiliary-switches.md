@@ -41,15 +41,14 @@ on that socket. This delay applies even with `fast_debounce = true`, preventing
 an intermediate tip or ring contact from generating an unintended action.
 
 Assignments run in the same active switch context as built-in assignments:
-the Switches module or an active patch binding map. Press, momentary, latched,
+the Switches module or an active patch binding map. Press, momentary, cycles,
 gestures and cleanup retain their existing semantics. Held contacts are
 disarmed on entry until released. The existing display uses the assignment's
 name; the full input identifier remains available as `switch.button`.
 
 Unplugging a passive switch appears as open contacts. It releases momentary
-actions after debounce. A passive socket cannot distinguish an unplugged cable
-from released switches, so latched actions remain latched until toggled or
-the context exits. Removing the socket role releases recognized held inputs
+actions after debounce. A cycle configured to advance on release also advances.
+Removing the socket role releases recognized held inputs
 immediately. Changing a socket away from `aux` clears its combined setting.
 
 Target adapters supply contact readings; decoding and debounce are portable.

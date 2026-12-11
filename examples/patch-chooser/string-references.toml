@@ -16,9 +16,8 @@ on = 'intro'
 
 [switches.lead]
 button = 'B'
-mode = 'latched'
-on = 'lead'
-off = 'clean'
+mode = 'cycle'
+steps = ['lead', 'clean']
 enter = {action = 'prepare-lead', override = false}
 exit = 'finish-lead'
 
