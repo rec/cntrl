@@ -373,6 +373,33 @@ void test_source_counts_ignore_orphan_releases_and_pedals_are_switches() {
     assert(!sink.source_cleaning(8));
 }
 
+void test_large_phrase_indexes_and_plays_with_bounded_checked_memory() {
+    constexpr unsigned pairs = 8192;
+    Bytes track;
+    for (unsigned i = 0; i < pairs; ++i)
+        track.insert(track.end(),{0,0x90,60,90,1,0x80,60,0});
+    track.insert(track.end(),{0,0xff,0x2f,0});
+    auto source = smf({track});
+    File index; Sink sink; cntrl::midi::MidiFilePlayer player(source,index);
+    const unsigned original_budget = cntrl::memory_budget;
+    assert(cntrl::memory_used == 0);
+    cntrl::memory_budget = 4096;
+    cntrl::memory_peak = 0;
+    cntrl::midi::PlayMidiFilePatch settings;
+    assert(player.start(settings));
+    for (unsigned i = 0; i <= pairs && player.status() == cntrl::midi::MidiFilePlayer::Status::indexing; ++i) {
+        const unsigned before = index.writes;
+        player.poll(0,1,sink);
+        assert(index.writes - before <= 32);
+    }
+    assert(player.status() == cntrl::midi::MidiFilePlayer::Status::playing);
+    assert(player.phrase().count() == pairs * 2);
+    player.poll(0,1,sink);
+    for (unsigned i = 0; i <= pairs * 4 && player.active(); ++i) player.poll(10000000,1,sink);
+    assert(player.status() == cntrl::midi::MidiFilePlayer::Status::complete);
+    assert(sink.sent[0].size() == pairs * 6 && cntrl::memory_peak <= 4096);
+    cntrl::memory_budget = original_budget;
+}
 int main() {
     test_source_counts_ignore_orphan_releases_and_pedals_are_switches();
     test_fractional_speed_keeps_microsecond_precision_after_an_hour();
@@ -392,6 +419,7 @@ int main() {
     test_tempo_changes_multitrack_and_speed();
     test_reverse_preserves_velocity_and_transposes();
     test_reverse_pairs_first_release_with_oldest_matching_attack();
+    test_large_phrase_indexes_and_plays_with_bounded_checked_memory();
     test_loop_delays_rollover_and_independent_outputs();
     test_recording_filters_and_playback_round_trip();
     test_cancel_releases_notes_and_bad_files_fail();

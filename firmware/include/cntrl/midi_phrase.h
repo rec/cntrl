@@ -185,7 +185,7 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(midi_phrase_capture)
 #endif
-    bool append(const Packet *packets, unsigned count, uint64_t time, unsigned terminal = 0) {
+    bool append(const Packet *packets, unsigned count, uint64_t time, unsigned terminal = 0, unsigned *first_row = nullptr) {
         if (index_) return false;
         const uint64_t tick = (time >> 8) + ((time & 255) >= 128 && time <= UINT64_MAX - 128);
         if (tick > UINT32_MAX && !wide_times_ && !widen_times()) return false;
@@ -221,6 +221,7 @@ public:
         count_ += count; used_ += total;
         if (!at_end) rebuild_checkpoints(row / 32);
         reverse_.clear();
+        if (first_row) *first_row = row;
         return true;
     }
     bool event(unsigned row, PhraseEvent &event) const {

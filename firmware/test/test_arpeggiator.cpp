@@ -470,6 +470,31 @@ void mono_arp_reverses_the_same_loop_and_file_phrase() {
         assert(sink.sent[3].bytes[0] == 0xe4 && sink.sent[4].bytes[2] == 30);
     }
 }
+void live_phrase_keeps_expression_references_when_a_controller_arrives_late() {
+    Sink sink;
+    cntrl::midi::MidiArpeggiator arp;
+    auto p = settings(true);
+    arp.configure(p.data()); arp.poll({0,1,true},1,0,sink);
+    assert(arp.record({0,1,true}));
+    arp.poll({beat,1,true},1,0,sink);
+    arp.receive(0,0,{9,{0x90,60,90}},{beat,1,true});
+    arp.receive(0,0,{11,{0xb0,1,65}},{beat + beat / 16,1,true});
+    arp.receive(0,0,{14,{0xe0,0,72}},{beat + beat / 16 + 1024,1,true});
+    arp.poll({beat + beat / 8,1,true},1,0,sink);
+    arp.receive(0,0,{8,{0x80,60,19}},{beat + beat / 4,1,true});
+    assert(arp.record({beat + beat / 2,1,true}));
+    arp.poll({2 * beat,1,true},1,0,sink);
+    const uint64_t step = 2 * beat + beat / 4;
+    const uint64_t gate = beat / 5;
+    arp.poll({step,1,true},1,0,sink);
+    arp.poll({step + gate / 2,1,true},1,0,sink);
+    arp.poll({step + gate,1,true},1,0,sink);
+    assert(sink.sent.size() == 4);
+    assert(sink.sent[0].bytes[0] == 0x90 && sink.sent[0].bytes[2] == 90);
+    assert(sink.sent[1].bytes[0] == 0xb0 && sink.sent[1].bytes[1] == 1 && sink.sent[1].bytes[2] == 65);
+    assert(sink.sent[2].bytes[0] == 0xe0 && sink.sent[2].bytes[2] == 72);
+    assert(sink.sent[3].bytes[0] == 0x80 && sink.sent[3].bytes[2] == 19);
+}
 int main() {
     cntrl::memory_budget = 524288;
     random_choice_repeats_a_seed_across_a_nontrivial_bank();
@@ -492,6 +517,7 @@ int main() {
     mono_capture_keeps_note_order_across_the_compact_time_limit();
     imported_overlapping_notes_share_expression_and_keep_group_order();
     mono_arp_reverses_the_same_loop_and_file_phrase();
+    live_phrase_keeps_expression_references_when_a_controller_arrives_late();
     tempo_changes_preserve_the_grid_and_external_start_can_be_armed();
     one_blocked_output_does_not_stall_the_other_output();
 }

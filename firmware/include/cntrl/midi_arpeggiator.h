@@ -159,9 +159,8 @@ public:
         for (unsigned mask = outputs_; mask; mask &= mask - 1) ++outputs;
         const unsigned segments = candidate_.capacity(), groups = candidate_groups_.capacity();
         const unsigned retired = retired_.capacity(), snapshots = snapshot_.capacity();
-        MidiPhrase capture_phrase, capture_expression;
-        if (!capture_phrase.reserve(capacity_,capacity_ * 3)
-            || !capture_expression.reserve(capacity_,capacity_ * 3,capacity_ / 2)
+        MidiPhrase capture_phrase;
+        if (!capture_phrase.reserve(capacity_,capacity_ * 3,capacity_ / 2)
             || !candidate_.reserve(capacity_ / 2) || !candidate_groups_.reserve(capacity_)
             || !retired_.reserve(retired_.size() + capacity_ / 2)
             || !snapshot_.reserve(snapshot_.size() + capacity_)
@@ -173,14 +172,14 @@ public:
             retired_.trim(retired_.capacity() - retired); snapshot_.trim(snapshot_.capacity() - snapshots);
             error_ = Error::capacity; return false;
         }
-        stop(); candidate_phrase_.swap(capture_phrase); candidate_expression_.swap(capture_expression); candidate_events_ = 0;
+        stop(); candidate_phrase_.swap(capture_phrase); candidate_events_ = 0;
         for (auto &entry : snapshot_) entry.row = absent;
         begin_ = boundary(clock.value,beat); restart_ = clock.restart;
         state_ = State::armed; error_ = Error::none; return true;
     }
     void stop() {
         state_ = State::stopped; waiting_clock_ = false; selected_ = absent;
-        candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); candidate_expression_.clear(); finish_ = 0;
+        candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); finish_ = 0;
         importing_ = imported_ = false; file_capture_.release(); file_snapshot_.release();
         imported_phrase_ = nullptr;
     }
@@ -252,13 +251,14 @@ public:
             if (!close_note(clock.value,0,true)) return;
             if (candidate_events_ + 2 > capacity_) { abort(); return; }
             Segment segment; segment.source = source; segment.begin = clock.value;
-            segment.key = note_key(p); segment.attack = candidate_phrase_.count();
-            if (!candidate_phrase_.append(&p,1,clock.value - begin_)) { abort(); return; }
+            segment.key = note_key(p);
+            if (!append_capture(&p,1,clock.value,segment.attack)) { abort(); return; }
+            auto *note = candidate_.append(segment);
+            if (!note) { abort(); return; }
             candidate_events_ += 2;
-            for (auto &s : snapshot_) if (s.source == source && matches_expression(segment,s.key)) {
-                if (!add_capture_expression(segment,s,0)) { abort(); return; }
+            for (auto &s : snapshot_) if (s.source == source && matches_expression(*note,s.key)) {
+                if (!add_capture_expression(*note,s,0)) { abort(); return; }
             }
-            if (!candidate_.append(std::move(segment))) { abort(); return; }
         } else if (capturing && off && !candidate_.empty()) {
             auto &s = candidate_.back();
             if (!s.end && s.source == source && s.key == note_key(p) && !close_note(clock.value,p.bytes[2])) return;
@@ -386,8 +386,7 @@ public:
             if (!capture_.flush(finish_,true,{&context,emit_capture}) || !close_note(finish_,0,true)) return;
             candidate_phrase_.finish(finish_ - begin_);
             bank_.swap(candidate_); bank_groups_.swap(candidate_groups_); bank_phrase_.swap(candidate_phrase_);
-            bank_expression_.swap(candidate_expression_);
-            candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); candidate_expression_.clear(); finish_ = 0;
+            candidate_.clear(); candidate_groups_.clear(); candidate_phrase_.clear(); finish_ = 0;
             order_.reset(selection_); next_ = boundary(clock.value,step_); state_ = State::waiting;
         }
         expression_playback(clock,available,busy,sink);
@@ -443,7 +442,7 @@ public:
                 uint64_t duration = std::max(uint64_t(1),segment.end - segment.begin);
                 uint64_t due = voice.begin + multiply_divide(group.time,gate_,duration);
                 if (clock.value < due || clock.value >= voice.end) break;
-                const auto &phrase = group.borrowed ? *imported_phrase_ : imported_ ? file_expression_ : bank_expression_;
+                const auto &phrase = group.borrowed ? *imported_phrase_ : imported_ ? file_expression_ : bank_phrase_;
                 const auto direction = group.borrowed ? import_direction_ : PhraseDirection::forward;
                 Packet packet;
                 if (!phrase_packet(phrase,group.row + voice.packet,packet,direction)) { error_ = Error::output; stop(); return; }
@@ -529,9 +528,9 @@ private:
     CheckedList<Held> held_;
     CheckedList<Segment> bank_, candidate_;
     MidiPhrase bank_phrase_, candidate_phrase_;
-    // Expression offsets belong to note references. Keep materialized packets
-    // at a common timestamp so later writes never renumber an existing row.
-    MidiPhrase bank_expression_, candidate_expression_, file_expression_;
+    // SMF controller messages can require normalization into complete writes.
+    // Their offsets belong to note references, so this pool uses one timestamp.
+    MidiPhrase file_expression_;
     const MidiPhrase *imported_phrase_ = nullptr;
     CheckedList<Snapshot> snapshot_;
     CheckedList<Expression> bank_groups_, candidate_groups_, file_groups_;
@@ -604,8 +603,9 @@ private:
         if (!phrase_packet(candidate_phrase_,s.attack,attack)) { abort(); return false; }
         attack.source = uint16_t(s.source);
         const Packet release{8,{uint8_t(0x80 | (attack.bytes[0] & 15)),attack.bytes[1],velocity}};
-        s.release = candidate_phrase_.count();
-        if (!candidate_phrase_.append(&release,1,at - begin_)) { abort(); return false; }
+        unsigned release_row;
+        if (!append_capture(&release,1,at,release_row)) { abort(); return false; }
+        s.release = release_row;
         if (synthetic && retired_.size() < capacity_ && !retired_.append(attack)) error_ = Error::capacity;
         s.end = std::max(at,s.begin + 1);
         return true;
@@ -644,13 +644,32 @@ private:
         return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(arp_append_capture)
+#endif
+    bool append_capture(const Packet *packets,unsigned count,uint64_t time,unsigned &row) {
+        const unsigned previous_end = candidate_phrase_.count();
+        if (!candidate_phrase_.append(packets,count,time - begin_,0,&row)) return false;
+        if (row == previous_end) return true;
+
+        // A decoded controller write can arrive after newer events. Its
+        // insertion moves the rows already referenced by notes and snapshots.
+        const auto shift = [row,count](unsigned &ref) {
+            if (ref != absent && ref >= row) ref += count;
+        };
+        for (auto &note : candidate_) { shift(note.attack); shift(note.release); }
+        for (auto &expression : candidate_groups_) shift(expression.row);
+        for (auto &entry : snapshot_) shift(entry.row);
+        return true;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(arp_capture_expression)
 #endif
     bool add_capture_expression(Segment &segment,Snapshot &entry,uint64_t offset) {
         if (candidate_events_ + entry.count > capacity_) return false;
         if (entry.row == absent) {
-            entry.row = candidate_expression_.count();
-            if (!candidate_expression_.append(entry.packets.data(),entry.count,0)) return false;
+            unsigned row;
+            if (!append_capture(entry.packets.data(),entry.count,segment.begin + offset,row)) return false;
+            entry.row = row;
         }
         return attach_expression(segment,candidate_groups_,{0,entry.row,entry.count},offset);
     }
@@ -727,7 +746,6 @@ private:
         voices_ = std::move(prepared_resources_.voices); order_ = std::move(prepared_resources_.order);
         bank_.release(); candidate_.release(); bank_groups_.release(); candidate_groups_.release();
         bank_phrase_.clear(); candidate_phrase_.clear();
-        bank_expression_.clear(); candidate_expression_.clear();
         snapshot_.release(); retired_.release();
         prepared_ = false;
         reconfigure_ = false; configured_ = enable_pending_;
