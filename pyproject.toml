@@ -12,7 +12,7 @@ dependencies = [
     "pydantic>=2,<3",
     "pyserial>=3.5",
     "python-bidi>=0.6.12",
-    "reccy",
+    "reccy>=0.2.2",
     "tomlkit>=0.15.1",
     "tqdm>=4.70.1",
     "tyro>=1.0.16",
@@ -81,9 +81,9 @@ quote-style = "single"
 extra-paths = ["typings"]
 
 [tool.uv.sources]
-reccy = { git = "https://github.com/rec/reccy.git", rev = "56b5cf8ad4922d197fe160e9ee9522126c72a8e5" }
+reccy = { git = "https://github.com/rec/reccy.git", rev = "7aef624ab633d3086e42a1a998a4808eea06a61d" }
 middy = { git = "https://github.com/rec/middy.git", rev = "a78ac236d1849a43fc6018c3410674ad6e47c2e9" }
 
 [tool.uv]
 # middy's declared Git source is replaced by the same root-pinned reccy source.
-override-dependencies = ["reccy>=0.2.0"]
+override-dependencies = ["reccy>=0.2.2"]
