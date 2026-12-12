@@ -525,6 +525,13 @@ def test_recording_high_water_uses_valid_sectors_and_preserves_newer_recordings(
 
 def test_deployment_budget_includes_allocation_and_retained_recovery_space() -> None:
     report = storage_info.parse_storage_info('CNTRL STORAGE 65536 65536 8192 4096')
+    from reccy.checks import Outcome
+
+    assert backups.deployment_space_result(report, [4097], 1).outcome == Outcome.failed
+    missing = report.model_copy(update={'free_bytes': None})
+    assert (
+        backups.deployment_space_result(missing, [4097], 1).outcome == Outcome.unknown
+    )
     backups.check_deployment_space(report, [4096], 1)
     with pytest.raises(ValueError, match='needs 12288 free bytes'):
         backups.check_deployment_space(report, [4097], 1)

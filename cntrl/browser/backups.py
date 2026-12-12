@@ -15,6 +15,7 @@ from uuid import uuid4
 import tomlkit
 import tyro
 from pydantic import BaseModel, Field, ValidationError
+from reccy.checks import Outcome, Result
 from tomlkit.exceptions import ParseError
 
 from ..localization import catalogue
@@ -1261,15 +1262,31 @@ def check_deployment_space(
     report: storage_info.StorageInfo, lengths: list[int], directories: int
 ) -> None:
     """Budget staging without counting retained committed files as reclaimable."""
+    result = deployment_space_result(report, lengths, directories)
+    if result.outcome != Outcome.passed:
+        raise BackupError(result.detail)
+
+
+def deployment_space_result(
+    report: storage_info.StorageInfo, lengths: list[int], directories: int
+) -> Result:
+    key = 'deployment.fits'
     if report.free_bytes is None:
-        raise BackupError('deployment requires a storage scan with free space')
+        return Result(
+            key=key,
+            outcome=Outcome.unknown,
+            detail='deployment requires a storage scan with free space',
+        )
     unit = report.allocation_unit_bytes
     required = (directories + sum((n + unit - 1) // unit for n in lengths)) * unit
-    if required > report.free_bytes:
-        raise BackupError(
-            f'deployment needs {required} free bytes including staging; '
-            f'only {report.free_bytes} are available'
-        )
+    fits = required <= report.free_bytes
+    return Result(
+        key=key,
+        outcome=Outcome.passed if fits else Outcome.failed,
+        detail=f'deployment needs {required} free bytes including staging; '
+        + ('' if fits else 'only ')
+        + f'{report.free_bytes} are available',
+    )
 
 
 def replacement_languages(directory: Path, packaged: Path) -> dict[str, bytes]:

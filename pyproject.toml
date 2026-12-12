@@ -81,7 +81,7 @@ quote-style = "single"
 extra-paths = ["typings"]
 
 [tool.uv.sources]
-reccy = { git = "https://github.com/rec/reccy.git", rev = "a2bbdc5daadcbf18660f2f184e2a38ea1903c6a0" }
+reccy = { git = "https://github.com/rec/reccy.git", rev = "56b5cf8ad4922d197fe160e9ee9522126c72a8e5" }
 middy = { git = "https://github.com/rec/middy.git", rev = "a78ac236d1849a43fc6018c3410674ad6e47c2e9" }
 
 [tool.uv]
