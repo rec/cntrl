@@ -1,28 +1,16 @@
-# Host development and qualification
+# Try your first setup
 
-Use Python 3.13, Git, CMake and a native C++ compiler. Install Xcode command-line
-tools on macOS, GCC/G++ on Linux, or Visual Studio C++ build tools on Windows.
-Run Windows commands from the developer environment.
+Install [uv](https://docs.astral.sh/uv/), Git and a C++17 compiler. Use Xcode Command Line Tools on macOS, G++ on Linux or a Visual Studio developer shell on Windows. On Linux, install the ALSA and udev development packages and pkg-config.
 
 ```sh
-uv sync --frozen --group dev --extra emulator --no-editable
-uv run --no-sync python -m cntrl.fonts.provision
-uv run --no-sync python -m scripts.ci --profile core
+git clone git@github.com:rec/cntrl.git
+cd cntrl
+uv sync --frozen --extra emulator --no-editable
+uv run --no-sync cntrl emulate examples/browser/program-changes.toml
 ```
 
-The emulator extra supplies desktop and host MIDI dependencies. On Linux,
-install `libasound2-dev`, `libudev-dev` and `pkg-config`, plus `libegl1` and
-`libopengl0` for offscreen GUI tests. Provision FreeType after replacing
-the environment to reproduce the committed font pixels.
+In Browser, select Piano, then Flute. Watch the MIDI log for a Program Change on channel 1. No pedal or synthesizer is required.
 
-Use `--profile full --target-dir PATH` for installed-wheel, target build,
-and relocated export checks. Reports go in `reports/`. The
-[manual CI workflow](../.github/workflows/cross-platform.yml) runs both
-profiles on macOS, Linux and Windows. Enable `native_backtrace` to collect
-GDB backtraces on Linux failures. See [native test commands](native-test-profiling.md)
-and the [Morningstar build guide](../cntrl/maker/morningstar/mc/cross-platform.md).
+The guides use `cntrl` for brevity. Run commands from the checkout with `uv run --no-sync` before `cntrl`, or activate the environment first. Use `source .venv/bin/activate` in Bash or Zsh, or `.venv\Scripts\Activate.ps1` in PowerShell.
 
-For USB serial, use the appropriate `/dev/…` or `COM…` port. On Linux,
-grant your account access through the serial device group or a device-specific
-udev rule. Windows requires the USB serial driver and an available port.
-Physical USB, reboot and MIDI timing need a connected pedal.
+Next, [try the controls](emulator.md), [write your own setup](patches.md) or [install the firmware](firmware.md).

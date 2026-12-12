@@ -122,8 +122,7 @@ retains a recovery backup of the pedal, then stages the merged setup bundle,
 history, song library and selection for one journaled activation. Referenced
 assets must be present, space for staging is checked, unrelated setups and
 history are retained, and recording-name collisions with different bytes fail.
-See [Persistent binary formats](../doc/binary-format.md) for recovery commands
-and compatibility limits.
+See [Restore a directory backup](../doc/recovery.md) for recovery commands.
 
 After flashing, `setup verify` requires a READY response for the document version
 used by the installed host code, the same selection and catalogue, and identical
@@ -459,7 +458,7 @@ values do not determine vertical spacing.
 Persistent setups, bundles and song libraries use the d46 envelope; setups retain
 the indexed schema-47 core. d44 and d45 remain supported envelope inputs, with
 older setup cores upgraded explicitly before activation.
-See [Persistent binary formats](../doc/binary-format.md) for its byte layout,
+See [Persistent binary formats](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/doc/binary-format.md) for its byte layout,
 development importers, editing rules, conversion and recovery commands. The
 development format is not a public f0 release. Historical versions below describe
 the inner setup schema rather than the envelope's release identifier.

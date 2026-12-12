@@ -136,7 +136,7 @@ current/next previews and full-pedal patch displays share these defaults;
 explicit patch styling wins per property. Library-level `fill_in_styles = true`
 uses the existing seeded color and font generator for missing properties.
 Set `seed` and `background_color` at the library root, or turn automatic styling
-off with `fill_in_styles = false`. See [song styles](../../../../doc/patches.md#automatic-song-styles).
+off with `fill_in_styles = false`.
 
 Songs have unique names, as do setlists. Setlists contain ordered song names,
 including repeated names. Playback tracks a zero-based setlist entry index and

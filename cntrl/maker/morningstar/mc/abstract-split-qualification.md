@@ -8,7 +8,7 @@ This is a historical deployment record. Format migration and the
 only the current formats.
 
 The portable application extraction is implemented; its maintained contract is
-in the [porting guide](../../../../doc/porting.md).
+in the [porting guide](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/doc/porting.md).
 The final image has also been flashed and the converted backup restored and
 verified on the pedal. Host and hardware evidence are distinguished below.
 
@@ -26,7 +26,7 @@ verified on the pedal. Host and hardware evidence are distinguished below.
 | Memory planning | Explicit target capacity/runtime values drive the host planner and firmware validator. Static/LRU tests vary residency budgets; app/page demand uses the largest active setup. The same linked runtime allowance is required on load. Image measurements are listed below. |
 | Capability-dependent records | CLAY v2, CEND and CINP carry display IDs, MIDI endpoints and input IDs in document format 35. Tests vary input labels/positions, MIDI topology, display counts and memory. An adapter regression permutes all nine MIDI routes and verifies physical bindings independently of route numbers. Wire limits are documented in the porting guide. |
 | Existing data recovery | `setup upgrade-backup` converts saved compiled graphs, editable exports, historical records, embedded songs and movie references. Tests preserve an edited volume byte and its authoritative graph across historical formats. All 17 actual converted setup/history images pass the native decoder using the exported capabilities. |
-| Published API | `doc/porting.md` covers build artifacts, capabilities, services, buffer lifetime, work bounds, input phases, file operations, optional features, memory and formats. A port implements the core interfaces and executable convention without maker registration. |
+| Published API | The archived porting guide covers build artifacts, capabilities, services, buffer lifetime, work bounds, input phases, file operations, optional features, memory and formats. A port implements the core interfaces and executable convention without maker registration. |
 | Hardware deployment and checks | The existing approved shell-form bootloader command succeeded. The existing uploader flashed the final digest. Restore and independent verification pass; both saved setups load, and the startup counter reports ready. Physical appearance, feel and external MIDI wiring were not observed. |
 
 ## Image and memory comparison

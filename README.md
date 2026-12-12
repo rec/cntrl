@@ -13,9 +13,10 @@ today.
 
 * [Preview a setup in the desktop emulator](doc/emulator.md)
 * [Install MC6 Pro firmware](cntrl/maker/morningstar/mc/firmware-distribution.md)
-* [Back up or restore your setups](doc/setup-sync.md)
+* [Back up or restore your setups](doc/backup.md)
 * [Return to Morningstar firmware](cntrl/maker/morningstar/mc/firmware-distribution.md#return-to-morningstar-firmware)
-* [Set up a development environment](doc/cross-platform.md)
+* [User guides](doc/index.md)
+* [Install CNTRL and try two sounds](doc/cross-platform.md)
 
 ## Why?
 

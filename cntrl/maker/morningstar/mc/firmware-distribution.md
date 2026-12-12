@@ -105,7 +105,7 @@ After those attempts, it can make up to five attempts to restore the pinned
 Morningstar image. It confirms rollback when the stock upload finishes and
 the same pedal returns in Morningstar mode. If recovery fails, the terminal
 shows instructions for the internal PROGRAM button. Upload errors and retries
-are recorded in [the flash log](../../../../doc/flash-record.md).
+are recorded in `~/.cntrl/doc/flash-record.md`.
 
 ## Updating cntrl
 
