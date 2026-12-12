@@ -8,7 +8,7 @@ import tomlkit
 import tyro
 from pydantic import BaseModel, Field
 
-from .transport import SerialConnection, UsbReplyError
+from .transport import SerialConnection, SetupClient, UsbReplyError
 
 
 class Options(BaseModel, frozen=True):
@@ -142,17 +142,21 @@ def read_storage_report(read_line: Callable[[], str]) -> StorageInfo:
     )
 
 
+def scan(client: SetupClient) -> StorageInfo:
+    command = 'CNTRL STORAGE SCAN'
+
+    def next_line() -> str:
+        nonlocal command
+        response = client.request(command)
+        command = 'CNTRL STORAGE NEXT'
+        return response
+
+    return read_storage_report(next_line)
+
+
 def query_storage_info(port: Path) -> StorageInfo:
     with SerialConnection(port) as connection:
-        connection.write(b'CNTRL STORAGE SCAN\n')
-
-        def next_line() -> str:
-            response = connection.line(limit=1024)
-            if not response.startswith(('CNTRL STORAGE END', 'CNTRL ERROR')):
-                connection.write(b'CNTRL STORAGE NEXT\n')
-            return response
-
-        return read_storage_report(next_line)
+        return scan(SetupClient(connection))
 
 
 def main() -> None:

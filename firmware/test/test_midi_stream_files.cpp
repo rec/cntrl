@@ -161,7 +161,7 @@ void independent_file_generators_do_not_share_position_or_indexes() {
     assert(!files.open_stream(settings, 2));
     assert(!storage.exists("/index.stream-2"));
 }
-void file_generator_runs_through_finite_reverse(bool defer_completion = false, bool panic_stop = false) {
+void file_generator_runs_through_finite_reverse(bool defer_completion = false, bool panic_stop = false, unsigned generators = 1) {
     Storage storage;
     storage.files["/midi/a.mid"] = {'M','T','h','d',0,0,0,6,0,0,0,1,1,0xe0,
         'M','T','r','k',0,0,0,13,0,0x90,60,97,0x83,0x60,0x80,60,0,0,0xff,0x2f,0};
@@ -177,11 +177,32 @@ void file_generator_runs_through_finite_reverse(bool defer_completion = false, b
     double speed = 1; const auto *bytes = reinterpret_cast<const uint8_t *>(&speed);
     section.insert(section.end(), bytes, bytes + sizeof(speed));
     section.insert(section.end(), {0,0,7,0,8,0}); section.insert(section.end(), 8, 0);
+    if (generators > 1) {
+        Bytes route(section.begin() + 12, section.end());
+        section[8] = uint8_t(generators);
+        for (unsigned i = 1; i < generators; ++i) {
+            std::snprintf(reinterpret_cast<char *>(route.data() + 8), 64, "route%u", i);
+            char name[16];
+            std::snprintf(name, sizeof(name), "%u.mid", i);
+            std::strcpy(reinterpret_cast<char *>(route.data() + 76), name);
+            auto &clip = storage.files[std::string("/midi/") + name];
+            clip = storage.files["/midi/a.mid"];
+            clip[24] = clip[29] = uint8_t(60 + i);
+            section.insert(section.end(), route.begin(), route.end());
+        }
+    }
     for (unsigned i = 0; i < 4; ++i) section[4 + i] = uint8_t(section.size() >> (i * 8));
     const cntrl::midi::OutputConnection endpoint{"din", "DIN", 0, cntrl::midi::OutputTransport::physical, false, true};
     cntrl::midi::Streams streams; Sink sink;
     streams.file_provider(&files);
     assert(streams.load(section.data(), unsigned(section.size()), {&endpoint,1}, 0));
+    if (generators > 1) {
+        for (unsigned i = 0; i < 512; ++i) streams.service(sink, (i / 128) * 500000, ~0u, 0, generators);
+        assert(unsigned(std::count(sink.bytes.begin(), sink.bytes.end(), uint8_t(0x90))) == generators);
+        assert(unsigned(std::count(sink.bytes.begin(), sink.bytes.end(), uint8_t(0x80))) == generators);
+        assert(!streams.voices());
+        return;
+    }
     for (unsigned i = 0; i < 32; ++i) streams.service(sink, 0);
     assert(sink.bytes.empty());
     if (defer_completion) {
@@ -309,12 +330,52 @@ void finish_recording_only_closes_an_active_file() {
     assert(!files.recorder.active() && storage.exists("/midi/12-1.mid"));
     assert(files.play(9, {}));
 }
+void failed_refill_never_publishes_stale_bytes() {
+    Storage storage;
+    storage.files["/clip"] = Bytes(514, 1);
+    storage.files["/clip"][512] = 2;
+    File file(storage);
+    cntrl::midi::CachedMidiFile cache(file);
+    assert(cache.open("/clip", cntrl::files::Mode::read));
+    uint8_t bytes[2];
+    assert(cache.read(511, bytes, 1));
+    file.readable = false;
+    assert(!cache.read(511, bytes, 2));
+    file.readable = true;
+    assert(cache.read(512, bytes, 1) && bytes[0] == 2);
+    assert(cache.read(511, bytes, 2) && bytes[0] == 1 && bytes[1] == 2);
+}
+void playback_releases_idle_handles() {
+    Storage storage;
+    File source(storage), index(storage), recording(storage); Directory directory;
+    cntrl::midi::MidiFiles files(storage, source, index, recording, directory, 1, "/midi", "/index");
+    cntrl::midi::PlayMidiFilePatch settings;
+    std::strcpy(settings.filename, "clip.mid");
+    assert(!files.play(1, settings) && !index.opened());
+    storage.files["/midi/clip.mid"] = {1};
+    assert(!files.play(1, settings) && !index.opened() && !source.opened());
+    storage.files["/midi/clip.mid"] = {'M','T','h','d',0,0,0,6,0,0,0,1,1,0xe0,
+        'M','T','r','k',0,0,0,7,0,0xc0,12,0,0xff,0x2f,0};
+    Sink sink;
+    assert(files.play(1, settings));
+    files.player.cancel();
+    files.loop_storage_poll();
+    assert(!source.opened() && !index.opened());
+    assert(files.play(1, settings));
+    for (unsigned i = 0; i < 32; ++i) files.player.poll(i * 50000, 1, sink);
+    files.loop_storage_poll();
+    assert(!source.opened() && !index.opened() && !sink.bytes.empty());
+}
 int main() {
     cntrl::memory_budget = 524288;
+    failed_refill_never_publishes_stale_bytes();
+    playback_releases_idle_handles();
     a_file_arpeggiates_overlapping_notes_on_the_shared_grid();
     independent_file_generators_do_not_share_position_or_indexes();
     file_generator_runs_through_finite_reverse();
     file_generator_runs_through_finite_reverse(true);
+    file_generator_runs_through_finite_reverse(false, false, 2);
+    file_generator_runs_through_finite_reverse(false, false, 64);
     file_generator_runs_through_finite_reverse(false, true);
     loop_save_is_exclusive_bounded_and_load_never_autoplays();
     loop_capture_keeps_running_status_and_usb_cables_separate();

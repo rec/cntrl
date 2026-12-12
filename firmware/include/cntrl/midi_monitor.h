@@ -22,7 +22,7 @@ public:
     bool open(uint32_t now) {
         close();
         active_ = true; previous_ = now;
-        elapsed_ = next_ = cursor_ = 0; scan_ = 0; frozen_ = advanced_ = false;
+        elapsed_ = next_ = cursor_ = 0; scan_ = decoders_.end(); frozen_ = advanced_ = false;
         dropped_ = 0;
         return true;
     }
@@ -98,7 +98,11 @@ public:
                 auto &d = context.decoder;
                 if (d.used || d.parser.sysex()) flush(d, context.direction, route, context.cable);
             }
-            decoders_.erase_if([route](const Context &context) { return context.route == route; });
+            for (auto i = decoders_.begin(); i != decoders_.end();) {
+                if (i->route != route) { ++i; continue; }
+                if (i == scan_) ++scan_;
+                i = decoders_.erase(i);
+            }
             append(Direction::both, route, 0, present ? connected : disconnected, nullptr, 0);
         }
         c = {route, identity, generation, true, present};
@@ -108,7 +112,8 @@ public:
         time(now);
         // Bound maintenance independently of message rates and endpoint count.
         for (unsigned i = 0; i < std::min(8u, decoders_.size()); ++i) {
-            auto &context = decoders_[scan_++ % decoders_.size()];
+            if (scan_ == decoders_.end()) scan_ = decoders_.begin();
+            auto &context = *scan_++;
             auto &d = context.decoder;
             if ((d.used || d.parser.sysex()) && uint32_t(now - d.last) >= 250000) {
                 flush(d, context.direction, context.route, context.cable);
@@ -155,7 +160,8 @@ private:
     bool active_ = false;
     uint64_t elapsed_ = 0, next_ = 0, cursor_ = 0;
     uint32_t previous_ = 0;
-    unsigned scan_ = 0, dropped_ = 0;
+    CheckedList<Context>::iterator scan_;
+    unsigned dropped_ = 0;
     bool frozen_ = false, advanced_ = false;
     void time(uint32_t now) { elapsed_ += uint32_t(now - previous_); previous_ = now; }
     void flush(Decoder &d, Direction direction, unsigned route, unsigned cable) {

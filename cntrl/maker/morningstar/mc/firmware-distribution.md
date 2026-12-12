@@ -34,14 +34,29 @@ pinned stock image before removing the CNTRL directory, then uploads stock
 firmware and waits for that pedal to return in Morningstar mode. Morningstar's
 presets and files outside the CNTRL directory are retained.
 
-Use `cntrl factory archive pedal.zip` to take a backup first. It reopens the ZIP
-and checks the manifest and file checksums before requesting disk cleanup.
-Omit the ZIP path to choose it in a file dialog. Canceling the dialog aborts
-the operation. Add `--copy` to include original setup source files.
+Use `cntrl factory archive pedal.zip` to take a backup first. Add `--copy`
+to include original setup files, which the default backup omits. Leave out
+the path to choose a new ZIP in a dialog. Canceling stops the command.
 
-`cntrl factory info`, `enable`, and `disable` read or change the boot default.
-They use the same one-time USB return from Morningstar mode. Installations made
-with an older boot hook need an update to support that return.
+Finish saving edits and stop recording before you start. CNTRL checks the
+saved ZIP and prepares its contents for restore before erasing the card's
+CNTRL directory. If another save changes the pedal during capture, start
+again with a new ZIP name.
+
+If the stock upload fails after cleanup, **keep the verified ZIP**. When
+CNTRL still answers over USB, retry `cntrl factory reset`. If the pedal stays
+in its bootloader, follow [Morningstar's recovery instructions](https://help.morningstar.io/en/article/firmware-upload-failure-controller-does-not-boot-up-1b7h2fe/).
+Reinstall CNTRL before restoring saved settings with `cntrl backup --restore pedal.zip`.
+
+To change what boots without uninstalling CNTRL, use these commands.
+
+- `cntrl factory info` shows the installation and boot default.
+- `cntrl factory enable` selects Morningstar firmware.
+- `cntrl factory disable` selects CNTRL.
+
+Starting in Morningstar mode causes a one-time restart into CNTRL. Update
+older installations first if the pedal cannot switch over USB or verify that
+storage stayed unchanged.
 
 ## First installation from Morningstar firmware
 

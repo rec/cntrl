@@ -58,6 +58,8 @@ def test_linker_places_only_cold_container_methods_in_flash() -> None:
         '_ZN5cntrl11CheckedListI*7reserveEj*',
         '_ZN5cntrl11CheckedListI*4trimEj*',
         '_ZN5cntrl11CheckedListI*7releaseEv*',
+        '_ZN5cntrl11CheckedListI*ED[12]Ev*',
+        '_ZN5cntrl11CheckedListI*E4swapE*',
         '_ZN5cntrl12CheckedArrayI*7reserveEj*',
         '_ZN5cntrl4midi16reverse_sequenceI*',
         '_ZN5cntrl4midi7RoutingI*EC[12]E*',

@@ -16,14 +16,16 @@ from cntrl.animation import asset
 from cntrl.browser import (
     compiler,
     compiler_inputs,
+    data_files,
     device_globals,
     languages,
     models,
     setup_bundle,
+    setup_compiler,
 )
 from cntrl.browser.cli import compile_to_file
 from cntrl.browser.global_overlay import Overlay
-from cntrl.emulator import backend, cli
+from cntrl.emulator import backend, cli, preview_cache
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.emulator.replay import Scenario
 from cntrl.fonts import assets, catalogue, ui
@@ -1211,3 +1213,48 @@ def test_cleanup_preserves_the_clock_and_allows_further_input(
         session.advance(41000)
         assert not [e.message for e in session.messages if e.kind == 'error']
         assert any(e.kind == 'midi' and e.endpoint == 'din' for e in session.messages)
+
+
+def test_long_replay_preserves_framing_across_spooled_chunks() -> None:
+    from cntrl.emulator.midi_history import MidiHistory
+
+    history = MidiHistory()
+    with history.stream:
+        for i in range(22000):
+            history.record(i, b'\xf8')
+        history.record(22000, b'\x90\x3c')
+        history.record(22001, b'\x40')
+        for _ in range(2):
+            events = history.events('din')
+            for i in range(22000):
+                timestamp, event = next(events)
+                assert timestamp == i and event.data == [0xF8]
+            timestamp, event = next(events)
+            assert timestamp == 22001 and event.data == [0x90, 60, 64]
+            assert next(events, None) is None
+
+
+def test_preview_key_tracks_compiler_but_ignores_gui_changes(
+    backend_files: BackendFiles, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    inputs = setup_compiler.SetupInputs(
+        sources={},
+        paths={},
+        target=backend_files.target,
+        definitions={},
+        tables=[],
+        memory_margin=0,
+        errors=[],
+    )
+    trace = data_files.Trace()
+    original = preview_cache.key_for(inputs, trace)
+    read_bytes = Path.read_bytes
+    changed = Path(backend.__file__)
+
+    def read_changed(path: Path) -> bytes:
+        return read_bytes(path) + (b' ' if path == changed else b'')
+
+    monkeypatch.setattr(Path, 'read_bytes', read_changed)
+    assert preview_cache.key_for(inputs, trace) == original
+    changed = Path(setup_compiler.__file__)
+    assert preview_cache.key_for(inputs, trace) != original

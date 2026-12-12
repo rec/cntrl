@@ -1,5 +1,6 @@
 """ZIP snapshots of user-managed settings and performance data."""
 
+import os
 from pathlib import Path, PurePosixPath
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
@@ -14,17 +15,22 @@ from . import backups, devices, source_archive, transport
 from .setup_sync_store import parse_record, read_sync_file
 
 
-class ZipBackup(BaseModel, frozen=True):
-    """Save user settings and performance data to a new ZIP or restore a snapshot."""
+class BackupOptions(BaseModel, frozen=True):
+    """Options shared by backup creation and factory archive."""
 
     file: Annotated[Path | None, tyro.conf.Positional] = None
     """ZIP file. Omit to open a file dialog."""
     port: Path | None = None
     """Select the pedal automatically unless a serial port is supplied."""
-    restore: bool = False
-    """Restore the snapshot from an existing ZIP."""
     include_sources: Annotated[bool, tyro.conf.arg(name='copy')] = False
     """Include original source files captured when copying setups."""
+
+
+class ZipBackup(BackupOptions, frozen=True):
+    """Save user settings and performance data to a new ZIP or restore a snapshot."""
+
+    restore: bool = False
+    """Restore the snapshot from an existing ZIP."""
     set_starts: bool = False
     """Restore the archived startup count explicitly."""
 
@@ -106,7 +112,11 @@ def save_backup(
 def verify_archive(path: Path) -> None:
     try:
         with TemporaryDirectory(prefix='cntrl-verify-backup-') as working:
-            read_archive(path, Path(working))
+            directory = Path(working)
+            read_archive(path, directory)
+            model = controller(read_sync_file(directory / 'status.txt').decode())
+            target = backups.read_target(controller_directory(model) / 'target.toml')
+            backups.load_restore_data(directory, target, zip_snapshot=True)
     except (OSError, BadZipFile) as error:
         raise backups.BackupError(str(error)) from error
 
@@ -147,7 +157,7 @@ def controller(status: str) -> str:
 
 
 def write_archive(path: Path, directory: Path) -> None:
-    backups.check_conversion(directory)
+    backups.validate_manifest(directory)
     with path.open('xb') as output:
         complete = False
         try:
@@ -160,6 +170,14 @@ def write_archive(path: Path, directory: Path) -> None:
                                 f'{name}: unexpected snapshot file'
                             )
                         archive.write(file, name)
+            output.flush()
+            os.fsync(output.fileno())
+            if os.name == 'posix':
+                parent = os.open(path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(parent)
+                finally:
+                    os.close(parent)
             complete = True
         finally:
             if not complete:
@@ -185,6 +203,8 @@ def read_archive(path: Path, directory: Path) -> None:
                     raise backups.BackupError(
                         f'{name}: source archive contains a .hex file'
                     )
+    # Empty setup collections have no file entries in the ZIP.
+    (directory / 'setups').mkdir(exist_ok=True)
     if 'backup.toml' not in seen or not (directory / 'backup.toml').is_file():
         raise backups.BackupError('missing ZIP backup manifest')
     record = directory / 'backup.toml'
@@ -193,7 +213,7 @@ def read_archive(path: Path, directory: Path) -> None:
     )
     if {r.path for r in manifest.files} != set(archive.namelist()) - {'backup.toml'}:
         raise backups.BackupError('ZIP contents differ from the backup manifest')
-    backups.check_conversion(directory)
+    backups.validate_manifest(directory)
 
 
 def archive_member(name: str) -> bool:

@@ -1,13 +1,11 @@
 """Compile data files and manage named performance setups on the pedal."""
 
-import os
 import subprocess
 import sys
 import time
 from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import Annotated
 
 import tomlkit
@@ -614,47 +612,13 @@ def publish_download(
         destination = output / relative
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
-            stream = NamedTemporaryFile(
-                dir=destination.parent, prefix='.cntrl-', delete=False
-            )
-            temporary = Path(stream.name)
-            try:
-                with stream:
-                    stream.write(data)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                if force:
-                    temporary.replace(destination)
-                else:
-                    destination.hardlink_to(temporary)
-            finally:
-                temporary.unlink(missing_ok=True)
+            with setup_sync_store.atomic_output(
+                destination, exclusive=not force
+            ) as temporary:
+                temporary.write_bytes(data)
         except OSError as error:
             raise DownloadOutputError(f'{destination}: {error}') from error
         print(destination)
-
-
-def save_asset(destination: Path, data: bytes) -> None:
-    try:
-        destination.parent.mkdir(exist_ok=True)
-        if destination.exists():
-            if destination.read_bytes() != data:
-                raise CompileOutputError(f'{destination}: asset checksum collision')
-            return
-        output = NamedTemporaryFile(
-            dir=destination.parent, prefix='.cntrl-', delete=False
-        )
-        temporary = Path(output.name)
-        try:
-            with output:
-                output.write(data)
-                output.flush()
-                os.fsync(output.fileno())
-            destination.hardlink_to(temporary)
-        finally:
-            temporary.unlink(missing_ok=True)
-    except OSError as error:
-        raise CompileOutputError(f'{destination}: {error}') from error
 
 
 def report_bundle(bundle: setup_bundle.SetupBundle) -> None:
@@ -713,16 +677,16 @@ def compile_to_file(
                 if loaded is not None and path.is_file() and path.read_bytes() != font:
                     setup_sync_store.replace(path, font)
                 else:
-                    save_asset(path, font)
+                    setup_sync_store.save_asset(path, font)
         for key, movie in movies.items():
             path = output.parent / 'movies' / f'{key:08x}.cnsa'
             if loaded is not None and path.is_file() and path.read_bytes() != movie:
                 setup_sync_store.replace(path, movie)
             else:
-                save_asset(path, movie)
-        output.write_bytes(data)
+                setup_sync_store.save_asset(path, movie)
+        setup_sync_store.replace(output, data)
     except OSError as error:
-        raise CompileOutputError(str(error)) from error
+        raise CompileOutputError(f'{output}: {error}') from error
     return bundle
 
 

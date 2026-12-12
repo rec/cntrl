@@ -30,6 +30,7 @@ from cntrl.browser import (
     songs,
     storage_info,
     transport,
+    zip_backup,
 )
 from cntrl.localization import catalogue
 
@@ -432,10 +433,10 @@ def test_restore_preparation_upgrades_setups_and_history_without_changing_backup
     assert (prepared / 'songs-undo.bin').read_bytes() == songs.upgrade(
         undo, {}, target=target
     )
-    backups.check_conversion(prepared)
+    backups.validate_manifest(prepared)
     (prepared / 'setups/fonts/12345678.cfont').write_bytes(b'changed')
     with pytest.raises(ValueError, match='checksum differs'):
-        backups.check_conversion(prepared)
+        backups.validate_manifest(prepared)
     with pytest.raises(FileExistsError):
         backups.prepare_restore(original, prepared, target)
 
@@ -502,7 +503,7 @@ def test_conversion_preserves_container_metadata_and_keeps_original_bytes(
             binary_format.unpack((converted / name).read_bytes(), kind).records[1:]
             == metadata
         )
-    backups.check_conversion(converted)
+    backups.validate_manifest(converted)
 
 
 def test_recording_high_water_uses_valid_sectors_and_preserves_newer_recordings(
@@ -705,7 +706,7 @@ def test_failed_startup_still_allows_an_incomplete_raw_recovery_backup(
     assert (saved / 'raw/cntrl/setups/0.bin').read_bytes() == b'original'
     assert (saved / 'raw/cntrl/calibration.toml').read_bytes() == calibration
     with pytest.raises(ValueError, match='incomplete'):
-        backups.check_conversion(saved)
+        backups.validate_manifest(saved)
     assert not (saved / 'backup-pending.toml').exists()
 
 
@@ -1042,12 +1043,12 @@ def test_installing_a_converted_collection_retains_an_unreadable_active_root(
     assert operations == ['backup', 'begin', 'bundle', 'songs', 'select', 'commit']
     backup = recovery_backups[0]
     assert (backup / 'original.raw').read_bytes() == b'unsupported original journal'
-    backups.check_conversion(backup, raw_recovery=True)
+    backups.validate_manifest(backup, raw_recovery=True)
     with pytest.raises(ValueError, match='incomplete backup'):
-        backups.check_conversion(backup)
+        backups.validate_manifest(backup)
     (backup / 'original.raw').write_bytes(b'damaged')
     with pytest.raises(ValueError, match='checksum differs'):
-        backups.check_conversion(backup, raw_recovery=True)
+        backups.validate_manifest(backup, raw_recovery=True)
 
 
 class SavedPedal(transport.SetupClient):
@@ -1234,10 +1235,10 @@ def test_unreadable_movies_block_backup_only_when_referenced(
         with pytest.raises(FileNotFoundError, match='cannot read the stored movie'):
             backups.backup_pedal(directory, Path('/unused'))
         with pytest.raises(ValueError, match='interrupted backup'):
-            backups.check_conversion(directory)
+            backups.validate_manifest(directory)
     else:
         backups.backup_pedal(directory, Path('/unused'))
-        backups.check_conversion(directory)
+        backups.validate_manifest(directory)
         backups.prepare_restore(directory, tmp_path / 'converted', target)
     assert (
         directory / 'unavailable-assets.txt'
@@ -1317,7 +1318,7 @@ def test_pre_flash_backup_keeps_previous_development_bytes_and_can_convert_them(
     backups.backup_pedal(directory, Path('/unused'))
     assert (directory / 'setups/Evening.bin').read_bytes() == original
     assert (directory / 'history/Evening/3.bin').read_bytes() == original
-    backups.check_conversion(directory)
+    backups.validate_manifest(directory)
     manifest = tomlkit.parse((directory / 'history.toml').read_text()).unwrap()
     assert manifest['revisions'][0]['version'] == version
     converted = backups.prepare_restore(directory, tmp_path / 'converted', target)
@@ -1366,3 +1367,77 @@ def test_post_flash_verification_identifies_each_isolated_mismatch(
         saved_pedal.blobs[mismatch] += b'changed'
     with pytest.raises(ValueError, match=expected):
         backups.verify_after_flashing(tmp_path, Path('/unused'), target)
+
+
+@pytest.mark.parametrize('undo_only', [False, True])
+@pytest.mark.parametrize('include_sources', [False, True])
+def test_snapshot_includes_song_only_midi(
+    tmp_path: Path,
+    target: models.Target,
+    monkeypatch: pytest.MonkeyPatch,
+    undo_only: bool,
+    include_sources: bool,
+) -> None:
+    clip = songs.encode(
+        songs.Library(
+            patches={'p': {'operation': 'play-midi-file', 'filename': 'intro.midi'}}
+        ),
+        target,
+    )
+    empty = songs.encode(songs.Library())
+    client = Mock(spec=transport.SetupClient)
+    client.request.side_effect = [
+        'CNTRL READY',
+        'CNTRL STORAGE 65536 65536 - 4096',
+        'CNTRL STORAGE END 0',
+    ]
+    client.current.return_value = ''
+    client.catalogue.return_value = []
+    client.download_bundle.return_value = b''
+    client.download_midi.return_value = b'clip'
+    monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
+    monkeypatch.setattr(
+        songs,
+        'download',
+        lambda client, undo=False: clip if undo == undo_only else empty,
+    )
+    folder = tmp_path / 'snapshot'
+    backups.backup_pedal(
+        folder, Path('/unused'), Mock(), snapshot=True, include_sources=include_sources
+    )
+    assert (folder / 'setups/midi/intro.midi').read_bytes() == b'clip'
+    backups.load_restore_data(folder, target, zip_snapshot=True)
+
+    (folder / 'setups/midi/intro.midi').rename(tmp_path / 'omitted.midi')
+    (folder / 'backup-pending.toml').touch()
+    backups.write_backup_manifest(folder, complete=True, raw_state=False)
+    with pytest.raises(backups.BackupError, match='intro.midi: required asset'):
+        backups.load_restore_data(folder, target, zip_snapshot=True)
+
+
+def test_history_only_zip_preserves_deleted_setup(
+    tmp_path: Path, target: models.Target, legacy_setups: dict[int, bytes]
+) -> None:
+    source = tmp_path / 'before'
+    (source / 'history/Evening').mkdir(parents=True)
+    data = legacy_setups[36]
+    (source / 'history/Evening/3.bin').write_bytes(data)
+    revision = history.Revision(
+        number=3, modified=12345, length=len(data), label='Take'
+    )
+    (source / 'history.toml').write_text(
+        tomlkit.dumps({'revisions': [dict(revision.model_dump(), name='Evening')]})
+    )
+    (source / 'selected.txt').touch()
+    (source / 'songs.bin').write_bytes(songs.encode(songs.Library()))
+    (source / 'backup-pending.toml').touch()
+    backups.write_backup_manifest(source, complete=True, raw_state=False)
+    archive = tmp_path / 'history.zip'
+    zip_backup.write_archive(archive, source)
+    destination = tmp_path / 'after'
+    zip_backup.read_archive(archive, destination)
+    prepared = backups.load_restore_data(destination, target, zip_snapshot=True)
+    assert prepared.setups == {}
+    assert len(prepared.revisions) == 1
+    assert prepared.revisions[0].revision == revision
+    assert prepared.revisions[0].name == 'Evening'

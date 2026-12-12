@@ -65,6 +65,8 @@ public:
         CheckedList<Visit>::iterator release_visit_cursor_;
         CheckedList<Capture>::iterator release_capture_cursor_;
         CheckedList<Capture>::iterator pressure_capture_cursor_;
+        unsigned generator_route = 0, generator_step = 0;
+        bool delivery_turn = false;
         StreamFileProvider *file_provider_ = nullptr;
     };
     template<class Core> static size_t retained_bytes(const Core &core) {
@@ -603,52 +605,70 @@ public:
         using Work = typename Core::Work;
         using Reader = typename Core::Reader;
         constexpr auto system_scope = Core::system_scope;
-        for (unsigned i = 0; i < core.routes_.size(); ++i) if (core.active(i) && !core.routes_[i].steps.empty() && core.routes_[i].steps[0].kind == 8) {
-            auto &route = core.routes_[i];
-            if (!route.started) { route.clock.start(now, route.steps[0].bpm_milli); route.started = true; }
-            if (route.clock.poll(now) && used < work_budget) {
-                Work work{{15, {0xf8, 0, 0}}, now, 0, system_scope, 0};
-                core.process(i, 1, work); ++used;
-            }
+        auto &state = core.extension_;
+        // Resume at the first unvisited step. Leave one slot for output,
+        // alternating generation and delivery when only one slot is available.
+        if (work_budget > used && core.queued_events()) {
+            if (work_budget - used > 1 || state.delivery_turn) --work_budget;
+            state.delivery_turn = !state.delivery_turn;
         }
-        for (unsigned i = 0; i < core.routes_.size() && used < work_budget; ++i) if (core.active(i) && !core.routes_[i].steps.empty() && core.routes_[i].steps[0].kind == 9) {
+        const unsigned count = core.routes_.size();
+        const unsigned first = state.generator_route < count ? state.generator_route : 0;
+        const unsigned start = std::min(state.generator_step, count ? core.routes_[first].steps.size() : 0u);
+        for (unsigned visit = 0; visit < count + unsigned(start != 0); ++visit) {
+            unsigned i = (first + visit) % count;
             auto &route = core.routes_[i];
-            if (!route.started) {
-                route.started = true;
-                route.file_finished_at = UINT64_MAX;
-                const auto &bytes = route.steps[0].parameters;
-                PlayMidiFilePatch settings;
-                std::memcpy(settings.filename, bytes.data(), 96);
-                Reader reader{bytes.data() + 96, bytes.data() + bytes.size()};
-                settings.loops = uint32_t(reader.integer(4));
-                settings.pre_delay = uint32_t(reader.integer(8) / 1000000); settings.post_delay = uint32_t(reader.integer(8) / 1000000);
-                uint64_t speed = reader.integer(8); std::memcpy(&settings.speed, &speed, 8);
-                settings.playback_flags(reader.byte()); settings.transpose = int8_t(reader.byte()); settings.outputs = 1;
-                if (core.extension_.file_provider_) route.file = core.extension_.file_provider_->open_stream(settings, i);
-                if (!route.file) { route.failed = true; ++core.diagnostics_.failed; continue; }
-            }
-            if (route.file) {
-                GeneratedSink<Core> output(core, i, now);
-                if (!route.file->finished()) route.file->poll(uint32_t(now), output);
-                ++used;
-                if (route.file->failed()) { core.retire(i); route.failed = true; ++core.diagnostics_.failed; }
-                else if (route.file->finished()) {
-                    if (route.file_finished_at == UINT64_MAX) route.file_finished_at = now;
-                    bool preparing = false;
-                    for (const auto &work : core.processing_) if (work.work.input == Core::max_routes + i) preparing = true;
-                    if (!preparing) { core.finish_reverse(i, route.file_finished_at); route.file.reset(); }
+            if (!core.active(i)) continue;
+            unsigned end = visit == count ? start : route.steps.size();
+            for (unsigned position = visit ? 0 : start; position < end; ++position) {
+                auto &step = route.steps[position];
+                if (!step.processor && (position || (step.kind != 8 && step.kind != 9))) continue;
+                if (used >= work_budget) {
+                    state.generator_route = i; state.generator_step = position;
+                    core.flush_reverse(now);
+                    return;
+                }
+                if (step.processor) {
+                    Work work{{}, now, 0, Core::max_routes * (position + 1) + i, core.extend_owner(0, i)};
+                    ProcessorOutput<Core> output(core, i, position + 1, work, work_budget - used);
+                    step.processor->service(now, work_budget - used, output); ++used;
+                } else if (step.kind == 8) {
+                    if (!route.started) { route.clock.start(now, route.steps[0].bpm_milli); route.started = true; }
+                    if (route.clock.poll(now)) {
+                        Work work{{15, {0xf8, 0, 0}}, now, 0, system_scope, 0};
+                        core.process(i, 1, work); ++used;
+                    }
+                } else {
+                    if (!route.started) {
+                        route.started = true;
+                        route.file_finished_at = UINT64_MAX;
+                        const auto &bytes = route.steps[0].parameters;
+                        PlayMidiFilePatch settings;
+                        std::memcpy(settings.filename, bytes.data(), 96);
+                        Reader reader{bytes.data() + 96, bytes.data() + bytes.size()};
+                        settings.loops = uint32_t(reader.integer(4));
+                        settings.pre_delay = uint32_t(reader.integer(8) / 1000000); settings.post_delay = uint32_t(reader.integer(8) / 1000000);
+                        uint64_t speed = reader.integer(8); std::memcpy(&settings.speed, &speed, 8);
+                        settings.playback_flags(reader.byte()); settings.transpose = int8_t(reader.byte()); settings.outputs = 1;
+                        if (core.extension_.file_provider_) route.file = core.extension_.file_provider_->open_stream(settings, i);
+                        if (!route.file) { route.failed = true; ++core.diagnostics_.failed; continue; }
+                    }
+                    if (route.file) {
+                        GeneratedSink<Core> output(core, i, now);
+                        if (!route.file->finished()) route.file->poll(uint32_t(now), output);
+                        ++used;
+                        if (route.file->failed()) { core.retire(i); route.failed = true; ++core.diagnostics_.failed; }
+                        else if (route.file->finished()) {
+                            if (route.file_finished_at == UINT64_MAX) route.file_finished_at = now;
+                            bool preparing = false;
+                            for (const auto &work : core.processing_) if (work.work.input == Core::max_routes + i) preparing = true;
+                            if (!preparing) { core.finish_reverse(i, route.file_finished_at); route.file.reset(); }
+                        }
+                    }
                 }
             }
         }
-        for (unsigned i = 0; i < core.routes_.size() && used < work_budget; ++i) if (core.active(i)) {
-            for (unsigned position = 0; position < core.routes_[i].steps.size() && used < work_budget; ++position) {
-                auto &step = core.routes_[i].steps[position];
-                if (!step.processor) continue;
-                Work work{{}, now, 0, Core::max_routes * (position + 1) + i, core.extend_owner(0, i)};
-                ProcessorOutput<Core> output(core, i, position + 1, work, work_budget - used);
-                step.processor->service(now, work_budget - used, output); ++used;
-            }
-        }
+        state.generator_route = state.generator_step = 0;
         core.flush_reverse(now);
     }
 

@@ -88,7 +88,7 @@ that cleanup to succeed first.
 This requires firmware with the named MIDI-file transfer handler. A CLI update
 alone cannot add that handler to an already flashed pedal. Active MIDI file
 playback, recording or stream readers must stop before transferring these files.
-The `.cntrl-` filename prefix is reserved for transfer staging and recovery.
+The `.cntrl-` filename prefix is reserved for playback indexes, transfer staging and recovery.
 
 ```toml
 [patches.play]
@@ -181,7 +181,7 @@ completed recordings to recover the latest filename; unfinished files are
 excluded. Input or storage overload reports an error and leaves that recording
 unfinished.
 
-Playback prepares a temporary `.playback-index` in the same directory, with one
+Playback prepares a temporary `.cntrl-playback-index` in the same directory, with one
 32-byte record per event. This supports seeking backward while keeping only
 track heads, active notes and CC 64–69 values in RAM. Preparation and playback
 advance in bounded polling steps. Record input is queued with timestamps and drained outside the

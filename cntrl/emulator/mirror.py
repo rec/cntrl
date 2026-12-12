@@ -130,17 +130,9 @@ def storage_generation(client: transport.SetupClient) -> str:
 def storage_manifest(
     client: transport.SetupClient, prefix: str
 ) -> dict[str, tuple[str, int]]:
-    first = True
-
-    def next_line() -> str:
-        nonlocal first
-        command = 'CNTRL STORAGE SCAN' if first else 'CNTRL STORAGE NEXT'
-        first = False
-        return client.request(command)
-
     mutable = ('setups/', 'history/', 'songs/', 'selection/', 'global/', 'languages/')
     manifest: dict[str, tuple[str, int]] = {}
-    for entry in storage_info.read_storage_report(next_line).entries:
+    for entry in storage_info.scan(client).entries:
         if entry.directory or not entry.path.startswith('/cntrl/'):
             continue
         if entry.path.startswith('/cntrl/generations/'):

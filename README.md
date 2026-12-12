@@ -9,22 +9,13 @@ As a demonstration, I have fancy new firmware for the excellent Morningstar Engi
 some outright stupid, most never before seen in a footpedal, and it's ready to install
 today.
 
-FYI: all of the text on this page was written by a human.
+## Getting started
 
-## Video: to come
-
-[amazing demonstration of old and new pedal functionality]
-
-## How to install
-
-See [installation and host qualification](doc/cross-platform.md) for macOS,
-Windows and Linux development setup.
-
-Use the [desktop emulator](doc/emulator.md) to exercise the shared application
-with a controller layout, virtual MIDI and local session storage without a pedal.
-
-## What is `cntrl`?
-
+* [Preview a setup in the desktop emulator](doc/emulator.md)
+* [Install MC6 Pro firmware](cntrl/maker/morningstar/mc/firmware-distribution.md)
+* [Back up or restore your setups](doc/setup-sync.md)
+* [Return to Morningstar firmware](cntrl/maker/morningstar/mc/firmware-distribution.md#return-to-morningstar-firmware)
+* [Set up a development environment](doc/cross-platform.md)
 
 ## Why?
 
@@ -49,7 +40,7 @@ of use, reliability, and speed of response.
 ## Is this legal?
 
 It is my belief that this is. I do not distribute any of ME's intellectual property and
-I was very careful to not analyze ME's firmware beyond the very minimum I meeded to
+I was very careful to not analyze ME's firmware beyond the very minimum I needed to
 understand to control the hardware. This new firmware is completely independently
 developed, and based on a formal model of MIDI controllers, and an abstract API.
 
@@ -60,7 +51,7 @@ it is offered!
 
 * Free and open source
 
-* One press to original software and back without rebooting
+* Switch between CNTRL and Morningstar firmware. Each switch restarts the pedal and briefly disconnects USB.
 
 * Easy to create simple setups, but deep customization is also possible
 

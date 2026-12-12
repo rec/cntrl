@@ -519,7 +519,7 @@ def install_starter(directory: Path, port: Path) -> None:
     """Initialize an empty pedal through ordinary transactional deployment."""
     before = directory / 'before-starter'
     backups.backup_pedal(before, port)
-    backups.check_conversion(before)
+    backups.validate_manifest(before)
     report = storage_info.StorageInfo.model_validate(
         tomlkit.parse((before / 'storage.toml').read_text()).unwrap()
     )

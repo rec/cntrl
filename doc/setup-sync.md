@@ -1,4 +1,6 @@
-# Bringing saved pedal edits back into authoring files
+# Back up, restore and synchronize setups
+
+## Return to a saved snapshot
 
 To take a snapshot of the pedal's saved CNTRL setups, history, songs, assets,
 selection and preferences, use:
@@ -14,8 +16,19 @@ captured by `setup copy`. Playback assets needed by saved setups are included
 by default. A restore replaces the active setup and song collections and applies
 the saved preferences. Firmware, its boot selection, and hardware calibration
 are outside this snapshot. Use `--set-starts` during restore to set the startup
-counter to its saved value. That option requires firmware with `CNTRL STARTS SET`
-support.
+counter to its saved value. Update older firmware first if it cannot set the counter.
+
+## Restore a directory backup
+
+Use this pair to keep unrelated setups on the pedal while restoring the
+saved setups, history and song library. Supply the current target description.
+
+```sh
+cntrl setup backup before-test --port PORT
+cntrl setup restore before-test --port PORT --target target.toml
+```
+
+## Bring saved pedal edits back into authoring files
 
 `cntrl setup sync` compares three versions of each setup: the last verified
 upload or accepted import (Base), the current saved Pedal setup, and the current
@@ -38,8 +51,7 @@ The default output is the current directory. Every destination is checked before
 any directories or files are written. If any copied file already exists, the
 entire download is refused, even if its contents match. Use `-f`/`--force` to
 replace those files; unrelated files are retained. `-o`/`--output` selects the
-destination. The existing `setup restore` command still restores a host backup
-to the pedal.
+destination.
 
 For a backup made on the same firmware build, retain its recorded RAM estimates
 with `--preserve-memory-estimates`:

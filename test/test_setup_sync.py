@@ -447,3 +447,47 @@ def test_materializing_an_inherited_patch_removes_its_derived_parent(
     )
     assert resolved['patches']['sound'] == program
     assert defaults.read_text().startswith('[patches.sound]\nparent="base"')
+
+
+def test_apply_preserves_a_late_edit_to_the_second_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = tmp_path / 'first', tmp_path / 'second'
+    review = setup_sync_store.Review(
+        root=tmp_path,
+        recipe=data_files.Sources(document=['first']),
+        baseline=setup_sync_store.digest(b''),
+        sources=[],
+        host={},
+        pedal={},
+        changes=[],
+    )
+    publish = setup_sync_store.replace
+
+    def edit_after_first(path: Path, data: bytes) -> None:
+        publish(path, data)
+        if path == first:
+            second.write_bytes(b'editor')
+
+    monkeypatch.setattr(setup_sync_store, 'replace', edit_after_first)
+    with pytest.raises(setup_sync_store.SyncError, match='source changed'):
+        setup_sync_store.publish(
+            tmp_path / 'review.toml', review, {first: b'one', second: b'two'}
+        )
+    assert second.read_bytes() == b'editor'
+    assert (tmp_path / 'pending.toml').exists()
+
+
+def test_failed_publication_keeps_original_and_closes_scratch_file(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / 'take.toml'
+    path.write_bytes(b'original')
+    with (
+        pytest.raises(OSError, match='disk full'),
+        setup_sync_store.atomic_output(path) as output,
+    ):
+        output.write_bytes(b'partial')
+        raise OSError('disk full')
+    assert path.read_bytes() == b'original'
+    assert list(tmp_path.iterdir()) == [path]

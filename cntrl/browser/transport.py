@@ -152,7 +152,6 @@ class SerialConnection:
         ).encode()
         failures = 0
         delay = 1
-        lost_reported = False
         while True:
             try:
                 self._check_deadline()
@@ -177,15 +176,9 @@ class SerialConnection:
                     if response.status == Status.lost:
                         if self.sequence == 0:
                             return
-                        if not lost_reported:
-                            print(
-                                'USB session was lost; the unfinished command will not '
-                                'be replayed. Hit control-C to exit.',
-                                file=sys.stderr,
-                                flush=True,
-                            )
-                            lost_reported = True
-                        raise UsbConnectionError('USB session lost')
+                        raise UsbCommandOutcomeUnknown(
+                            'USB session was lost. Check pedal state before retrying.'
+                        )
                     if response.status != Status.ok or response.kind not in (
                         Kind.text,
                         Kind.data,
@@ -231,7 +224,7 @@ class SerialConnection:
                     # accumulated backoff, without overflowing platform time_t.
                     for _ in range(delay):
                         self._pause(1)
-                    delay *= 2
+                    delay = min(30, delay * 2)
 
     def _check_deadline(self) -> None:
         if self.deadline is not None and time.monotonic() >= self.deadline:

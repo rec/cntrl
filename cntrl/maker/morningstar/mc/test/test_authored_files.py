@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from cntrl.browser import compiler, compiler_inputs, models, resolved, songs
-from cntrl.browser.cli import save_asset
+from cntrl.browser.setup_sync_store import save_asset
 
 
 @pytest.mark.parametrize(

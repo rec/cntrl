@@ -19,25 +19,27 @@ class FactoryError(ValueError):
     """The selected pedal could not complete a factory operation."""
 
 
-class Info(BaseModel, frozen=True):
-    """Show whether CNTRL is installed and which firmware boots by default."""
-
+class PortOptions(BaseModel, frozen=True):
     port: Path | None = None
 
 
-class Enable(Info, frozen=True):
+class Info(PortOptions, frozen=True):
+    """Show whether CNTRL is installed and which firmware boots by default."""
+
+
+class Enable(PortOptions, frozen=True):
     """Boot Morningstar firmware by default."""
 
 
-class Disable(Info, frozen=True):
+class Disable(PortOptions, frozen=True):
     """Boot CNTRL by default."""
 
 
-class Reset(Info, frozen=True):
+class Reset(PortOptions, frozen=True):
     """Remove CNTRL data and reinstall the pinned Morningstar firmware."""
 
 
-class Archive(zip_backup.ZipBackup, frozen=True):
+class Archive(zip_backup.BackupOptions, frozen=True):
     """Create and verify a ZIP backup, then remove CNTRL."""
 
 
@@ -59,13 +61,11 @@ class Pedal(BaseModel, frozen=True):
     stock: bool
 
 
-def run(command: Info | Archive) -> None:
+def run(command: PortOptions | Archive) -> None:
     from .flash_target import FLASH_LOCK_DIRECTORY
 
     archive_path = None
     if isinstance(command, Archive):
-        if command.restore or command.set_starts:
-            raise FactoryError('factory archive only accepts backup creation options')
         archive_path = command.file or zip_backup.choose_file(restore=False)
         if archive_path is None:
             raise FactoryError('backup cancelled')
@@ -79,7 +79,7 @@ def run(command: Info | Archive) -> None:
             if pedal.stock:
                 running = enter_cntrl(pedal)
                 if running is None:
-                    if type(command) is Info:
+                    if isinstance(command, Info):
                         print('cntrl_installed = unknown\ndefault_firmware = unknown')
                         return
                     raise FactoryError(
@@ -89,10 +89,27 @@ def run(command: Info | Archive) -> None:
                 pedal = running
             with transport.SerialConnection(pedal.port, timeout=120) as connection:
                 client = transport.SetupClient(connection)
-                if zip_backup.controller(client.request('CNTRL STATUS')) != 'mc6-pro':
-                    raise FactoryError('factory commands require an MC6 Pro')
                 if isinstance(command, (Reset, Archive)):
-                    image = prepare_reset(client, pedal.serial)
+                    status = client.request('CNTRL FACTORY STATUS').split()
+                    if (
+                        len(status) != 5
+                        or status[:2] != ['CNTRL', 'FACTORY']
+                        or status[2] not in ('READY', 'CLEANING')
+                        or status[3] != 'model=mc6-pro'
+                        or not status[4].isdecimal()
+                    ):
+                        raise FactoryError(
+                            'factory commands require updated MC6 Pro firmware'
+                        )
+                    cleanup = 'CNTRL FACTORY CLEAN'
+                    if isinstance(command, Archive):
+                        if status[2] != 'READY':
+                            raise FactoryError(
+                                'cleanup has started. Keep your archive '
+                                'and retry factory reset'
+                            )
+                        cleanup += ' ' + status[4]
+                    image = prepare_reset(pedal.serial)
                     if isinstance(command, Archive):
                         assert archive_path is not None
                         zip_backup.save_backup(
@@ -103,8 +120,13 @@ def run(command: Info | Archive) -> None:
                         )
                         zip_backup.verify_archive(archive_path)
                         print(f'Backup verified: {archive_path}', flush=True)
-                    client.ok('CNTRL FACTORY CLEAN')
+                    client.ok(cleanup)
                 else:
+                    if (
+                        zip_backup.controller(client.request('CNTRL STATUS'))
+                        != 'mc6-pro'
+                    ):
+                        raise FactoryError('factory commands require an MC6 Pro')
                     boot_default(command, client)
                     return
             restore_stock(image, pedal.port)
@@ -112,12 +134,12 @@ def run(command: Info | Archive) -> None:
         raise FactoryError(str(error)) from error
 
 
-def boot_default(command: Info, client: transport.SetupClient) -> None:
+def boot_default(command: PortOptions, client: transport.SetupClient) -> None:
     reply = client.request('CNTRL BOOT DEFAULT')
     if reply not in ('CNTRL BOOT DEFAULT stock', 'CNTRL BOOT DEFAULT cntrl'):
         raise FactoryError(f'unexpected boot default: {reply}')
     value = reply.rsplit(' ', 1)[1]
-    if type(command) is Info:
+    if isinstance(command, Info):
         print(f'cntrl_installed = true\ndefault_firmware = {value}')
         return
     requested = 'stock' if isinstance(command, Enable) else 'cntrl'
@@ -129,14 +151,9 @@ def boot_default(command: Info, client: transport.SetupClient) -> None:
     print(f'default_firmware = {requested}')
 
 
-def prepare_reset(client: transport.SetupClient, serial: str) -> firmware_upload.Upload:
+def prepare_reset(serial: str) -> firmware_upload.Upload:
     from . import release
 
-    if client.request('CNTRL FACTORY STATUS') not in (
-        'CNTRL FACTORY READY',
-        'CNTRL FACTORY CLEANING',
-    ):
-        raise FactoryError('the running CNTRL firmware does not support factory reset')
     try:
         firmware_upload.updater_path(provision_missing=True)
         stock = release.stock_image().resolve()

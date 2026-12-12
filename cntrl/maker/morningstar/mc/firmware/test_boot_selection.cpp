@@ -1,8 +1,23 @@
 #include "boot_switch/selection.h"
 #include "boot_switch/usb_boot.h"
+#include "browser/factory.h"
 #include <cassert>
 
+void cleanup_requires_unchanged_storage() {
+    using cntrl::device::cleanup_request;
+    using cntrl::device::CleanupRequest;
+    const char *archive = "CNTRL FACTORY CLEAN 4294967297";
+    assert(cleanup_request(archive, 4294967297ull, false) == CleanupRequest::allowed);
+    assert(cleanup_request(archive, 4294967298ull, false) == CleanupRequest::changed);
+    assert(cleanup_request(archive, 4294967297ull, true) == CleanupRequest::changed);
+    assert(cleanup_request("CNTRL FACTORY CLEAN ", 0, false) == CleanupRequest::changed);
+    assert(cleanup_request("CNTRL FACTORY CLEAN 0x", 0, false) == CleanupRequest::changed);
+    assert(cleanup_request("CNTRL FACTORY STATUS", 0, false) == CleanupRequest::unrelated);
+    assert(cleanup_request("CNTRL FACTORY CLEAN", 9, true) == CleanupRequest::allowed);
+}
+
 int main() {
+    cleanup_requires_unchanged_storage();
     UsbBootRequest usb;
     assert(!usb.update(576000, 10));
     assert(!usb.update(500000, 20));

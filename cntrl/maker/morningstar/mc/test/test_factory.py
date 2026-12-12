@@ -6,7 +6,7 @@ from zipfile import ZipFile
 import pytest
 from serial.tools.list_ports_common import ListPortInfo
 
-from cntrl.browser import backups, transport, zip_backup
+from cntrl.browser import backups, songs, transport, zip_backup
 from cntrl.maker.morningstar.mc import factory
 
 
@@ -22,14 +22,16 @@ def test_cancelled_archive_never_opens_the_pedal(
 
 
 @pytest.mark.parametrize('stock', [False, True])
-@pytest.mark.parametrize('valid', [False, True])
+@pytest.mark.parametrize(
+    'failure', ['checksum differs', 'saved selection is absent', None]
+)
 def test_factory_archive_only_cleans_after_zip_verification(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stock: bool, valid: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stock: bool, failure: str | None
 ) -> None:
     events: list[str] = []
     pedal = factory.Pedal(port=tmp_path / 'pedal', serial='12345', stock=stock)
     client = Mock(spec=transport.SetupClient)
-    client.request.return_value = 'CNTRL READY model=mc6-pro'
+    client.request.return_value = 'CNTRL FACTORY READY model=mc6-pro 42'
     client.ok.side_effect = events.append
     upload = Mock()
     enter = Mock(return_value=pedal.model_copy(update={'stock': False}))
@@ -49,11 +51,17 @@ def test_factory_archive_only_cleans_after_zip_verification(
         snapshot = tmp_path / 'snapshot'
         snapshot.mkdir()
         (snapshot / 'backup-pending.toml').touch()
-        (snapshot / 'selected.txt').write_text('Show')
+        (snapshot / 'selected.txt').write_text(
+            'Missing' if failure == 'saved selection is absent' else ''
+        )
+        (snapshot / 'status.txt').write_text('CNTRL READY model=mc6-pro')
+        (snapshot / 'songs.bin').write_bytes(songs.encode(songs.Library()))
         backups.write_backup_manifest(snapshot, complete=True, raw_state=False)
-        if not valid:
+        if failure == 'checksum differs':
             with ZipFile(path, 'w') as archive:
-                archive.write(snapshot / 'backup.toml', 'backup.toml')
+                for file in snapshot.iterdir():
+                    if file.name != 'selected.txt':
+                        archive.write(file, file.name)
                 archive.writestr('selected.txt', 'Tampered')
             events.append('save')
             return
@@ -69,11 +77,11 @@ def test_factory_archive_only_cleans_after_zip_verification(
     monkeypatch.setattr(zip_backup, 'save_backup', save)
     monkeypatch.setattr(zip_backup, 'verify_archive', verify)
     archive = factory.Archive(file=tmp_path / 'backup.zip')
-    if valid:
+    if failure is None:
         factory.run(archive)
-        assert events == ['save', 'verified', 'CNTRL FACTORY CLEAN', 'flash']
+        assert events == ['save', 'verified', 'CNTRL FACTORY CLEAN 42', 'flash']
     else:
-        with pytest.raises(backups.BackupError, match='checksum differs'):
+        with pytest.raises(backups.BackupError, match=failure):
             factory.run(archive)
         assert events == ['save']
     assert enter.call_count == int(stock)
@@ -93,3 +101,30 @@ def test_factory_accepts_generic_windows_serial_labels(
     assert factory.select_pedal(None) == factory.Pedal(
         port=Path('COM3'), serial='12345', stock=stock
     )
+
+
+def test_retry_cleanup_without_readable_setups(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pedal = factory.Pedal(port=tmp_path / 'pedal', serial='12345', stock=False)
+    client = Mock(spec=transport.SetupClient)
+    client.request.return_value = 'CNTRL FACTORY CLEANING model=mc6-pro 42'
+    flash = Mock()
+    monkeypatch.setattr(factory, 'select_pedal', lambda port: pedal)
+    monkeypatch.setattr(factory, 'writer_lock', lambda *args, **kwargs: nullcontext())
+    monkeypatch.setattr(
+        transport, 'SerialConnection', lambda *a, **k: nullcontext(None)
+    )
+    monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
+    monkeypatch.setattr(factory, 'prepare_reset', Mock())
+    monkeypatch.setattr(factory, 'restore_stock', flash)
+    archive = tmp_path / 'new.zip'
+    with pytest.raises(factory.FactoryError, match='cleanup has started'):
+        factory.run(factory.Archive(file=archive))
+    assert not archive.exists()
+    client.ok.assert_not_called()
+    client.request.reset_mock()
+    factory.run(factory.Reset())
+    client.request.assert_called_once_with('CNTRL FACTORY STATUS')
+    client.ok.assert_called_once_with('CNTRL FACTORY CLEAN')
+    flash.assert_called_once()

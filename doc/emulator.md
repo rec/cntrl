@@ -223,7 +223,9 @@ are applied in file order. Advancing time never rewinds the runtime.
 Recorded MIDI is timestamped when each complete message arrives. At the same
 timestamp, the exporter writes MIDI in route order, preserving order within
 each route, then writes other inputs in their recorded order.
-The recorder retains the original byte stream for each port. The exporter
+Long captures use temporary disk space. Save the take before closing the
+emulator or starting another recording. The recorder retains the original
+byte stream for each port. The exporter
 expands running status when it writes the individual MIDI events.
 Capture starts with fresh MIDI framing on each port. A message that began
 before recording started or never finished during capture is omitted.

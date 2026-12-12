@@ -266,3 +266,30 @@ def test_body_failure_preserves_original_error_when_usb_disappears(
     assert backend.write.call_count == 2
     released = Frame.decode(bytes(backend.write.call_args.args[0]))
     assert released.kind == Kind.close and released.sequence == 0
+
+
+def test_lost_interactive_session_does_not_repeat_the_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(transport.sys.stdin, 'isatty', lambda: True)
+    connection = SerialConnection(Path('unused'))
+    connection.serial = Mock()
+    sent = Mock()
+    monkeypatch.setattr(connection, 'write_frame', sent)
+    response = Frame(
+        kind=Kind.error,
+        status=transport.Status.lost,
+        session=connection.session,
+        sequence=connection.sequence,
+    )
+    monkeypatch.setattr(
+        connection,
+        'read_frame',
+        Mock(side_effect=[response, AssertionError('retried')]),
+    )
+    monkeypatch.setattr(
+        connection, 'connect', Mock(side_effect=AssertionError('reconnected'))
+    )
+    with pytest.raises(transport.UsbCommandOutcomeUnknown, match='session was lost'):
+        connection.write(b'CNTRL SETUP FORWARD\n')
+    sent.assert_called_once()

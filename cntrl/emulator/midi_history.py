@@ -1,81 +1,87 @@
 """Compact replay history for one MIDI 1.0 input stream."""
 
-from array import array
 from collections.abc import Iterator
+from struct import Struct
+from tempfile import SpooledTemporaryFile
 
 from .replay import Event
 
 
 class MidiHistory:
+    """Spool timestamped input chunks. An empty chunk marks a disconnect."""
+
+    header = Struct('<QI')
+
     def __init__(self) -> None:
-        self._data = bytearray()
-        self._times = array('Q')
-        self._resets: list[int] = []
-        self._framer = _Framer()
+        self.stream = SpooledTemporaryFile(max_size=256 * 1024, mode='w+b')
 
     def reset(self) -> None:
-        if self._framer.status:
-            self._resets.append(len(self._data))
-            self._framer = _Framer()
+        self.record(0, b'')
 
     def record(self, time_us: int, data: bytes) -> None:
-        start = len(self._data)
-        self._data.extend(data)
-        for offset, byte in enumerate(data, start):
-            if self._framer.feed(byte, offset) is not None:
-                self._times.append(time_us)
+        self.stream.write(self.header.pack(time_us, len(data)))
+        self.stream.write(data)
 
     def events(self, endpoint: str) -> Iterator[tuple[int, Event]]:
         framer = _Framer()
-        resets = iter(self._resets)
-        reset_at = next(resets, -1)
-        timestamps = iter(self._times)
-        for offset, byte in enumerate(self._data):
-            if offset == reset_at:
-                framer = _Framer()
-                reset_at = next(resets, -1)
-            if (message := framer.feed(byte, offset)) is None:
-                continue
-            start, status = message
-            if status >= 0xF8:
-                data = [status]
-            else:
-                data = [b for b in self._data[start : offset + 1] if b < 0xF8]
-                if data[0] < 0x80:
-                    data.insert(0, status)
-            time_us = next(timestamps)
-            yield (
-                time_us,
-                Event(
-                    at=time_us / 1_000_000,
-                    kind='midi',
-                    target=endpoint,
-                    data=data,
-                ),
-            )
+        message = bytearray()
+        self.stream.seek(0)
+        try:
+            while header := self.stream.read(self.header.size):
+                time_us, size = self.header.unpack(header)
+                if not size:
+                    framer = _Framer()
+                    message.clear()
+                    continue
+                for byte in self.stream.read(size):
+                    if byte < 0xF8:
+                        if byte >= 0x80 and not (
+                            byte == 0xF7 and framer.status == 0xF0
+                        ):
+                            message.clear()
+                        if byte != 0xF7 or framer.status == 0xF0:
+                            if byte >= 0x80 or framer.status:
+                                message.append(byte)
+                    if (status := framer.feed(byte)) is None:
+                        continue
+                    if status >= 0xF8:
+                        data = [status]
+                    else:
+                        data = list(message)
+                        if data[0] < 0x80:
+                            data.insert(0, status)
+                        message.clear()
+                    yield (
+                        time_us,
+                        Event(
+                            at=time_us / 1_000_000,
+                            kind='midi',
+                            target=endpoint,
+                            data=data,
+                        ),
+                    )
+        finally:
+            self.stream.seek(0, 2)
 
 
 class _Framer:
     def __init__(self) -> None:
         self.status = 0
-        self.start = 0
         self.remaining = 0
 
-    def feed(self, byte: int, offset: int) -> tuple[int, int] | None:
+    def feed(self, byte: int) -> int | None:
         if byte >= 0xF8:
-            return offset, byte
+            return byte
         if byte == 0xF7 and self.status == 0xF0:
             self.status = 0
-            return self.start, 0xF0
+            return 0xF0
         if byte >= 0x80:
             self.status = byte if byte <= 0xF3 else 0
-            self.start = offset
             self.remaining = _data_size(byte)
-            return (offset, byte) if byte == 0xF6 else None
+            return byte if byte == 0xF6 else None
         if not self.status or self.status == 0xF0:
             return None
         if not self.remaining:
-            self.start = offset
             self.remaining = _data_size(self.status)
         self.remaining -= 1
         if self.remaining:
@@ -83,7 +89,7 @@ class _Framer:
         status = self.status
         if status >= 0xF0:
             self.status = 0
-        return self.start, status
+        return status
 
 
 def _data_size(status: int) -> int:

@@ -277,8 +277,25 @@ void configured_terminal_streams_keep_their_admitted_memory() {
     out.release_owner_state(&identity);
 }
 
+void nested_loans_return_to_original_owner() {
+    cntrl::CheckedList<unsigned> donor;
+    assert(donor.reserve(2));
+    {
+        cntrl::CheckedList<unsigned> middle, last;
+        assert(middle.take_reserved(donor, 2));
+        assert(last.take_reserved(middle, 1));
+        assert(last.append(1));
+        cntrl::memory_fail_after = 0;
+        assert(!last.reserve(3));
+        cntrl::memory_fail_after = -1;
+        assert(donor.loans() == 2);
+    }
+    assert(!donor.loans() && donor.capacity() == 2);
+}
+
 int main() {
     cntrl::memory_budget = 524288;
+    nested_loans_return_to_original_owner();
     exact_loop_admission_reuses_existing_destination_records();
     configured_terminal_streams_keep_their_admitted_memory();
     allocation_failure_precedes_output_and_releases_need_no_allocation();

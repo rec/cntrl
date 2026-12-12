@@ -9,7 +9,7 @@ import tomlkit
 import tyro
 from pydantic import BaseModel, ValidationError
 
-from .....browser import data_files, models, source_archive
+from .....browser import data_files, models
 from .....emulator.backend import bind_target
 from .....emulator.errors import EmulatorError, emulator_files
 from .....emulator.layout import EmulatorLayout
@@ -136,7 +136,16 @@ def export(
     with emulator_files():
         fonts.mkdir(parents=True, exist_ok=True)
     sources: dict[str, str] = {}
-    exporter = source_archive.compiler_identity()
+    module = Path(__file__).parents[1]
+    exporter = sha256()
+    for path in [
+        *(
+            module / n
+            for n in ('export_fonts.py', 'build_font_metrics.py', 'native_raster.py')
+        ),
+        *sorted((module.parents[2] / 'fonts').glob('*.py')),
+    ]:
+        exporter.update(path.read_bytes())
     for n in dict.fromkeys([*profile.ui_fonts, *profile.font_sources]):
         destination = fonts / f'{n}.cfont'
         if n in profile.font_sources:
@@ -152,7 +161,8 @@ def export(
             )
             with emulator_files():
                 key = sha256(
-                    repr((exporter, n, UI_FONTS[n])).encode() + source.read_bytes()
+                    repr((exporter.digest(), n, UI_FONTS[n])).encode()
+                    + source.read_bytes()
                 ).hexdigest()
                 record = destination.with_suffix('.sha256')
                 if (

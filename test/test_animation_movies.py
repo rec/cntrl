@@ -11,7 +11,6 @@ from PIL import Image
 from cntrl.animation import asset
 from cntrl.browser import (
     binary_format,
-    cli,
     compiler,
     compiler_errors,
     compiler_inputs,
@@ -19,6 +18,7 @@ from cntrl.browser import (
     device_settings,
     models,
     resolved,
+    setup_sync_store,
 )
 from cntrl.browser.setup_compiler import compile_inputs
 from scripts import native_tests
@@ -141,7 +141,7 @@ def test_setup_assets_round_trip_without_reserving_movie_pixels_in_ram2(
     assert (
         settings['splash_movie'] == settings['idle_movie'] == [f'movies/{key:08x}.cnsa']
     )
-    cli.save_asset(tmp_path / f'movies/{key:08x}.cnsa', movie)
+    setup_sync_store.save_asset(tmp_path / f'movies/{key:08x}.cnsa', movie)
     source.write_text(exported)
     rebuilt = compile_inputs(
         data_files.Sources(document=[str(source)], target=target_expression)

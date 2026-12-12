@@ -41,7 +41,7 @@ public:
     void viewport(Viewport value) { viewport_ = value; }
 #ifdef CNTRL_EMULATOR
     void font_preview(const char *label,unsigned size) {
-        std::snprintf(preview_label_,sizeof(preview_label_),"%s",label);
+        utf8::copy(preview_label_,sizeof(preview_label_),label);
         preview_size_ = size; revisit();
     }
 #endif
@@ -860,8 +860,7 @@ private:
             if (!preview && (width > available || ink_height > int(height)) && size > minimum_size) continue;
             l.graphics.size = uint8_t(size); l.graphics.line_height = uint16_t(height); l.graphics.top = 0;
             if (preview && width > available) {
-                unsigned n = unsigned(std::strlen(l.text));
-                while (n && width > available) { l.text[--n] = 0; measure(l.text); }
+                while (width > available && utf8::erase_last(l.text)) measure(l.text);
             } else if (!sample && width > available) {
                 if (l.graphics.asset) {
                     const char *short_form = i18n::short_text(i18n::Message(l.graphics.asset - 1));

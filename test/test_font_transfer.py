@@ -10,7 +10,6 @@ from native_peer import NativePeer
 
 from cntrl.browser import (
     binary_format,
-    cli,
     compiler,
     compiler_inputs,
     data_files,
@@ -20,6 +19,7 @@ from cntrl.browser import (
     models,
     resolved,
     setup_bundle,
+    setup_sync_store,
     transport,
 )
 from cntrl.browser.setup_compiler import compile_inputs
@@ -411,7 +411,7 @@ def test_scaled_styles_fit_and_survive_export(family: str, tmp_path: Path) -> No
     if family == 'StillTime':
         assert family in exported['fonts']
     for key, bitmap in font_data.items():
-        cli.save_asset(tmp_path / 'fonts' / f'{key:08x}.cfont', bitmap)
+        setup_sync_store.save_asset(tmp_path / 'fonts' / f'{key:08x}.cfont', bitmap)
     path = tmp_path / 'exported.toml'
     path.write_text(resolved.export(data))
     command = data_files.Sources(document=[str(path)], target=[str(target_path)])

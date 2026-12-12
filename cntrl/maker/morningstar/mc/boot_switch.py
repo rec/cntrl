@@ -107,6 +107,9 @@ def linker_script(original: str, *, diagnostics: bool = False) -> str:
             '*(.text._ZN5cntrl11CheckedListI*7reserveEj*)',
             '*(.text._ZN5cntrl11CheckedListI*4trimEj*)',
             '*(.text._ZN5cntrl11CheckedListI*7releaseEv*)',
+            # Donor checks run during list teardown and ownership transfer.
+            '*(.text._ZN5cntrl11CheckedListI*ED[12]Ev*)',
+            '*(.text._ZN5cntrl11CheckedListI*E4swapE*)',
             '*(.text._ZN5cntrl12CheckedArrayI*7reserveEj*)',
             '*(.text._ZN5cntrl4midi16reverse_sequenceI*)',
             '*(.text._ZN5cntrl4midi7RoutingI*EC[12]E*)',
@@ -223,6 +226,9 @@ def linker_script(original: str, *, diagnostics: bool = False) -> str:
             '*(.text.*_ZNSt7__cxx1112basic_stringIc*)',
             # SD initialization and formatting, and one-time MIDI storage setup.
             '*(.text._ZN8SdioCard5beginE*)',
+            '*(.text._ZN12FatPartition4initE*)',
+            '*(.text._ZN14ExFatPartition4initE*)',
+            '*(.text._ZN5cntrl17AuxiliarySwitches7prepareE*)',
             '*(.text._ZN12FatFormatter*)',
             '*(.text._ZN14ExFatFormatter*)',
             '*(.text._ZN5cntrl4midi9MidiFilesC[12]E*)',

@@ -281,7 +281,6 @@ def save_setup(folder: Path, name: str, data: bytes) -> None:
 def capture_assets(
     client: transport.SetupClient, setups: dict[str, bytes], folder: Path
 ) -> None:
-    from .cli import CompileOutputError
 
     fonts: set[int] = set()
     movies: set[int] = set()
@@ -292,7 +291,6 @@ def capture_assets(
             *transport.USB_ERRORS,
             transport.UsbTransferInputError,
             binary_format.DocumentFormatError,
-            CompileOutputError,
             SyncFileError,
         ) as error:
             raise SyncError(

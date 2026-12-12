@@ -198,8 +198,19 @@ void test_display_layouts_history_and_bounded_refresh() {
     assert(monitor.tail() == 2); // Extra views never capture duplicate observations.
 }
 
+void disconnect_during_decoder_scan() {
+    Monitor monitor; assert(monitor.open(0));
+    monitor.connection(1, true, 1, 1, 0);
+    for (unsigned i = 0; i < 16; ++i) receive(monitor, {0x90}, i == 8 ? 1 : 0, i);
+    monitor.poll(20);
+    monitor.connection(1, false, 1, 2, 30);
+    monitor.poll(300000); monitor.poll(300001);
+    assert(monitor.tail() == 17);
+}
+
 int main() {
     cntrl::memory_budget = 128 * 1024;
+    disconnect_during_decoder_scan();
     test_every_message_category_and_literal_releases();
     test_existing_traffic_is_described_in_the_selected_language();
     test_running_status_cables_and_malformed_input_are_independent();

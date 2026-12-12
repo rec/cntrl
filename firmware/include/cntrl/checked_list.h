@@ -1,5 +1,6 @@
 #pragma once
 #include "memory.h"
+#include <cstdlib>
 #include <iterator>
 #include <new>
 #include <optional>
@@ -10,6 +11,8 @@ namespace cntrl {
 // Reserved nodes retain their addresses through growth and release. Admission
 // can acquire nodes before output; erasure returns nodes to the same owner.
 template<class T> class CheckedList {
+    // Moving or destroying a donor would leave every borrower's origin dangling.
+    void require_no_loans() const { if (loans_) std::abort(); }
     struct Node {
         MemoryBuffer allocation;
         Node *next = nullptr, *previous = nullptr;
@@ -42,8 +45,8 @@ public:
     CheckedList(const CheckedList &) = delete;
     CheckedList &operator=(const CheckedList &) = delete;
     CheckedList(CheckedList &&other) noexcept { swap(other); }
-    CheckedList &operator=(CheckedList &&other) noexcept { release(); swap(other); return *this; }
-    ~CheckedList() { release(); }
+    CheckedList &operator=(CheckedList &&other) noexcept { require_no_loans(); other.require_no_loans(); release(); swap(other); return *this; }
+    ~CheckedList() { require_no_loans(); release(); }
 #ifdef CNTRL_NOINLINE
     CNTRL_NOINLINE
 #endif
@@ -148,6 +151,7 @@ public:
         size_ = capacity_ = bytes_ = 0;
     }
     void swap(CheckedList &other) noexcept {
+        require_no_loans(); other.require_no_loans();
         std::swap(borrowed_free_, other.borrowed_free_); std::swap(head_, other.head_);
         std::swap(tail_, other.tail_); std::swap(free_, other.free_);
         std::swap(size_, other.size_); std::swap(capacity_, other.capacity_);

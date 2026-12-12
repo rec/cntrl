@@ -23,15 +23,18 @@ public:
 #endif
     bool read(uint32_t offset, uint8_t *data, unsigned length) override {
         if (!file_.opened() || cache_.size != 512 || offset > size() || length > size() - offset) return false;
-        for (unsigned i = 0; i < length; ++i) {
-            uint32_t address = offset + i, block = address & ~511u;
+        while (length) {
+            uint32_t block = offset & ~511u;
             if (!cached_ || block != cached_offset_) {
-                cached_offset_ = block;
+                invalidate();
                 unsigned n = std::min(uint32_t(512), size() - block);
                 if (!file_.read(block, cache_.data, n)) return false;
+                cached_offset_ = block;
                 cached_ = true;
             }
-            data[i] = cache_.data[address - cached_offset_];
+            unsigned start = offset - block, n = std::min(length, 512u - start);
+            std::memcpy(data, cache_.data + start, n);
+            offset += n; data += n; length -= n;
         }
         return true;
     }
@@ -114,6 +117,7 @@ public:
 #endif
     bool start_arpeggio(ArpSource source, const char *filename, PlaybackTransform transform = {}, bool reverse = false) {
         arp_error_ = nullptr;
+        if (source == ArpSource::file && filename[0] && !basename(filename)) { arp_error_ = "Invalid MIDI filename"; return false; }
         if (!arp_ || !arp_->configured() || !arp_->mono()) { arp_error_ = "Configure Mono Arp"; return false; }
         if (arp_busy() || looper.file_transport_busy() || storage_busy() || recorder.active()
             || player.active() || player.cleaning()) { arp_error_ = "Busy"; return false; }
@@ -230,6 +234,11 @@ public:
     CNTRL_FLASH_ROUTINE(files_loop_storage)
 #endif
     void loop_storage_poll() {
+        if (index_.opened() && !player.active() && !player.cleaning()) {
+            index_.close();
+            if (!loading_) source_.close();
+        }
+        if (recording_.opened() && !saving_ && !recorder.active()) recording_.close();
         if (loading_ && looper.state() != MidiLooper::State::loading) { source_.close(); loading_ = false; }
         if (!saving_) return;
         bool ok = filesystem_.available();
@@ -282,10 +291,11 @@ public:
         if (!filename[0] || (recorder.active() && !std::strcmp(filename, recording_name_))) return false;
         char path[128]; std::snprintf(path, sizeof(path), "%s/%s", directory_, filename);
         source_.close(); index_.close();
-        source_.open(path, files::Mode::read);
-        index_.open(index_path_, files::Mode::truncate);
-        if (!source_.opened() || !index_.opened()) return false;
-        if (!player.bind(source_,index_) || !player.start(settings,invocation,false,index_only)) return false;
+        if (!source_.open(path, files::Mode::read)) return false;
+        if (!index_.open(index_path_, files::Mode::truncate) || !player.bind(source_,index_)
+            || !player.start(settings,invocation,false,index_only)) {
+            source_.close(); index_.close(); return false;
+        }
         std::strcpy(playing_name_, filename);
         return true;
     }
@@ -299,7 +309,8 @@ public:
         if (!open_recording(start_count,start_counter_ready)) return false;
         for (auto &parser : parsers_) parser.reset();
         recording_started_ = now;
-        return recorder.bind(recording_) && recorder.start(settings, now);
+        if (recorder.bind(recording_) && recorder.start(settings, now)) return true;
+        recording_.close(); return false;
     }
     bool finish_recording(uint32_t now) {
         if (looper.file_transport_busy() || !recorder.active()) return false;

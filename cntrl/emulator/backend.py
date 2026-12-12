@@ -13,6 +13,7 @@ from hashlib import sha256
 from heapq import merge
 from pathlib import Path
 from queue import Empty, Full, Queue
+from tempfile import SpooledTemporaryFile
 from threading import Thread, Timer
 from types import TracebackType
 from typing import Literal
@@ -22,6 +23,7 @@ from pydantic import BaseModel
 
 from .. import crashes, models
 from ..browser.models import Target
+from ..browser.setup_sync_store import atomic_output
 from ..firmware import native_cache
 from ..firmware.build_info import commit_id
 from ..firmware.capabilities import header
@@ -209,7 +211,6 @@ class Session:
         self._recording = False
         self._recording_end_us: int | None = None
         self._midi_history: dict[int, MidiHistory] = {}
-        self._other_events: list[tuple[int, Event]] = []
         self.failed = False
         self.stock_firmware = False
         self.doom = False
@@ -257,6 +258,9 @@ class Session:
         self.closed = False
         self._cleanup_complete = False
         with ExitStack() as startup:
+            self._other_events = startup.enter_context(
+                SpooledTemporaryFile(max_size=256 * 1024, mode='w+b')
+            )
             with emulator_files():
                 self.process = subprocess.Popen(
                     command,
@@ -302,6 +306,9 @@ class Session:
         self.closed = True
         self.reader_stop.set()
         with ExitStack() as cleanup:
+            cleanup.callback(self._other_events.close)
+            for history in self._midi_history.values():
+                cleanup.callback(history.stream.close)
             if self.process.stdout is not None:
                 cleanup.callback(self.process.stdout.close)
             if self.reader.ident is not None:
@@ -651,10 +658,13 @@ class Session:
             return
         self._recording = enabled
         if enabled:
+            for history in self._midi_history.values():
+                history.stream.close()
             self._midi_history = {
                 e.route: MidiHistory() for e in self.target.midi_endpoints if e.input
             }
-            self._other_events.clear()
+            self._other_events.seek(0)
+            self._other_events.truncate()
             self._recording_end_us = None
         else:
             self._recording_end_us = self.time_us
@@ -667,11 +677,24 @@ class Session:
             for e in sorted(self.target.midi_endpoints, key=lambda e: e.route)
             if e.route in self._midi_history
         )
-        for _, event in merge(*midi, self._other_events, key=lambda item: item[0]):
+
+        def controls() -> Iterator[tuple[int, Event]]:
+            self._other_events.seek(0)
+            try:
+                for line in self._other_events:
+                    stamp, data = line.split(b' ', 1)
+                    yield int(stamp), Event.model_validate_json(data)
+            finally:
+                self._other_events.seek(0, 2)
+
+        for _, event in merge(*midi, controls(), key=lambda item: item[0]):
             yield event
 
     def write_replay(self, path: Path) -> None:
-        with path.open('w', encoding='utf-8') as stream:
+        with (
+            atomic_output(path) as temporary,
+            temporary.open('w', encoding='utf-8') as stream,
+        ):
             stream.write(
                 tomlkit.dumps(
                     {
@@ -702,7 +725,9 @@ class Session:
                     'text': text,
                 }
             )
-            self._other_events.append((self.time_us, event))
+            self._other_events.write(
+                f'{self.time_us} {event.model_dump_json()}\n'.encode()
+            )
 
     def key(self, key: int) -> None:
         validate_name_key(key)

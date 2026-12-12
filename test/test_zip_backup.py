@@ -41,3 +41,21 @@ def test_restore_rejects_files_outside_snapshot(tmp_path: Path, member: str) -> 
 def test_backup_requires_a_zip_extension(tmp_path: Path) -> None:
     with pytest.raises(backups.BackupError, match='expected a .zip file'):
         zip_backup.run(zip_backup.ZipBackup(file=tmp_path / 'show.tar'))
+
+
+def test_zip_sync_failure_cannot_publish_an_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    snapshot = tmp_path / 'snapshot'
+    snapshot.mkdir()
+    (snapshot / 'backup-pending.toml').touch()
+    backups.write_backup_manifest(snapshot, complete=True, raw_state=False)
+
+    def fail_sync(fd: int) -> None:
+        raise OSError('sync failed')
+
+    monkeypatch.setattr(zip_backup.os, 'fsync', fail_sync)
+    path = tmp_path / 'show.zip'
+    with pytest.raises(OSError, match='sync failed'):
+        zip_backup.write_archive(path, snapshot)
+    assert not path.exists()

@@ -1,6 +1,7 @@
 #include "target.h"
 #include <cntrl/build_revision.h>
 #include "heap_trace.h"
+#include "factory.h"
 #include "qualification.h"
 // Capability declarations include shared UI headers, so placement comes first.
 #define CNTRL_FLASH_ROUTINE(name) __attribute__((section(".flashmem.cntrl_" #name), noinline))
@@ -148,7 +149,7 @@ cntrl::StartupCounter startup_counter;
 MidiFileStorage midi_storage;
 cntrl::midi::MidiFiles midi_files(midi_storage.filesystem, midi_storage.source,
     midi_storage.index, midi_storage.recording, midi_storage.entries, cntrl::target::midi_connections.count,
-    "/cntrl/midi", "/cntrl/midi/.playback-index");
+    "/cntrl/midi", "/cntrl/midi/.cntrl-playback-index");
 cntrl::NavigationSnapshots invocation_navigation;
 bool restoring_invocation = false;
 cntrl::PatchExecutor *visiting_invocation = nullptr;
@@ -1232,10 +1233,21 @@ FLASHMEM const char *Board::save_boot_firmware(cntrl::BootFirmware firmware) {
 FLASHMEM bool asset_command(const char *line) {
 #if CNTRL_ORIGINAL_FIRMWARE
     if (!std::strcmp(line, "CNTRL FACTORY STATUS")) {
-        board.reply(cntrl::device::sd_factory_cleanup ? "CNTRL FACTORY CLEANING" : "CNTRL FACTORY READY");
+        if (cntrl::device::sd_open_writers) { board.reply("CNTRL ERROR factory-busy"); return true; }
+        char status[80];
+        int n = std::snprintf(status, sizeof(status), "CNTRL FACTORY %s model=mc6-pro ",
+            cntrl::device::sd_factory_cleanup ? "CLEANING" : "READY");
+        *std::to_chars(status + n, status + sizeof(status) - 1, cntrl::device::sd_write_generation).ptr = 0;
+        board.reply(status);
         return true;
     }
-    if (!std::strcmp(line, "CNTRL FACTORY CLEAN")) {
+    const auto request = cntrl::device::cleanup_request(line,
+        cntrl::device::sd_write_generation, cntrl::device::sd_factory_cleanup);
+    if (request == cntrl::device::CleanupRequest::changed) {
+        board.reply("CNTRL ERROR storage-changed");
+        return true;
+    }
+    if (request == cntrl::device::CleanupRequest::allowed) {
         if (!cntrl::device::sd_factory_cleanup &&
             (deployment.pending() || documents.busy() || documents.dirty()
             || application.busy() || application.patch_pending()

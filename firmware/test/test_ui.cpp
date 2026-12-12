@@ -999,6 +999,16 @@ int main() {
         assert(std::strncmp(sample.lines[0].text,"UW ttyp",7) == 0);
         assert(!sample.lines[6].text[0]);
         assert(std::strcmp(sample.lines[8].text,"Git:000a1b") == 0);
+        const auto previous_lookup = cntrl::ui::i18n::lookup;
+        cntrl::ui::i18n::lookup = [](cntrl::ui::i18n::Message id, bool) -> const char * {
+            return id == cntrl::ui::i18n::Message::lists_patches ? "123456789é{lists:u}{patches:u}" : nullptr;
+        };
+        assert(std::strcmp(preview.view(0, status).lines[1].text, "123456789") == 0);
+        cntrl::ui::i18n::lookup = [](cntrl::ui::i18n::Message id, bool) -> const char * {
+            return id == cntrl::ui::i18n::Message::lists_patches ? "123456789e\xcc\x81{lists:u}{patches:u}" : nullptr;
+        };
+        assert(std::strcmp(preview.view(0, status).lines[1].text, "123456789") == 0);
+        cntrl::ui::i18n::lookup = previous_lookup;
         for (unsigned i = 1; i <= 8; ++i) {
             if (i == 3) continue;
             assert(sample.lines[i].graphics.font == 254);

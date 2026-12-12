@@ -124,25 +124,40 @@ def write_record(path: Path, value: Mapping[str, object]) -> None:
         replace(path, data)
 
 
-def replace(path: Path, data: bytes) -> None:
-    """Publish one file atomically using a temporary sibling on every platform."""
-    with NamedTemporaryFile(
-        dir=path.parent, prefix=f'.{path.name}-', delete=False
-    ) as output:
-        temporary = Path(output.name)
-        try:
-            output.write(data)
-            output.flush()
-            os.fsync(output.fileno())
-        except OSError:
-            temporary.unlink(missing_ok=True)
-            raise
+@contextmanager
+def atomic_output(path: Path, *, exclusive: bool = False) -> Generator[Path]:
+    """Publish a complete sibling after the writer closes its handle."""
+    output = NamedTemporaryFile(dir=path.parent, prefix='.cntrl-', delete=False)
+    temporary = Path(output.name)
     try:
-        if path.exists():
-            temporary.chmod(path.stat().st_mode)
-        temporary.replace(path)
+        output.close()
+        yield temporary
+        with temporary.open('r+b') as stream:
+            os.fsync(stream.fileno())
+        if exclusive:
+            path.hardlink_to(temporary)
+        else:
+            if path.exists():
+                temporary.chmod(path.stat().st_mode)
+            temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def replace(path: Path, data: bytes) -> None:
+    with atomic_output(path) as temporary:
+        temporary.write_bytes(data)
+
+
+def save_asset(destination: Path, data: bytes) -> None:
+    with sync_files():
+        destination.parent.mkdir(exist_ok=True)
+        if destination.exists():
+            if destination.read_bytes() != data:
+                raise SyncFileError(f'{destination}: asset checksum collision')
+            return
+        with atomic_output(destination, exclusive=True) as temporary:
+            temporary.write_bytes(data)
 
 
 def check_pending(root: Path) -> None:
@@ -294,10 +309,16 @@ def publish(path: Path, review: Review, candidates: dict[Path, bytes]) -> int:
     write_record(review.root / 'pending.toml', journal)
     for s in sources:
         with sync_files():
-            replace(
-                Path(cast(str, s['file'])),
-                (path.parent / cast(str, s['after'])).read_bytes(),
+            destination = Path(cast(str, s['file']))
+            after = (path.parent / cast(str, s['after'])).read_bytes()
+            expected = (
+                (path.parent / cast(str, s['before'])).read_bytes()
+                if s['present']
+                else None
             )
+            if (destination.read_bytes() if destination.exists() else None) != expected:
+                raise SyncError(f'{destination}: source changed during apply')
+            replace(destination, after)
     advance(review.root, path.parent, list(review.host))
     write_record(path.parent / 'applied.toml', {'complete': True})
     with sync_files():
@@ -319,16 +340,20 @@ def recover_locked(path: Path) -> None:
     except ValidationError as error:
         raise SyncError(f'{path}: {error}') from error
     folder = journal.review.parent
-    # Refuse to discard edits made after an interrupted publication.
-    for s in journal.sources:
+
+    def check_source(s: RecoverySource) -> None:
         with sync_files():
             current = s.file.read_bytes() if s.file.exists() else None
             before = (folder / s.before).read_bytes() if s.present else None
             after = (folder / s.after).read_bytes()
         if current not in (before, after):
             raise SyncError(f'{s.file}: changed after interruption; restore manually')
+
+    for s in journal.sources:
+        check_source(s)
     with sync_files():
         for s in journal.sources:
+            check_source(s)
             if s.present:
                 replace(s.file, (folder / s.before).read_bytes())
             else:
