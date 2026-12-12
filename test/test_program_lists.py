@@ -11,6 +11,7 @@ from cntrl.browser import (
     compiler_errors,
     compiler_inputs,
     data_files,
+    global_config,
     models,
     resolved,
 )
@@ -120,8 +121,11 @@ def test_ordered_banks_reject_invalid_declarations(
         compiler.compile_show(show, {}, [], target)
 
 
-def test_ordered_banks_are_used_by_referenced_patches(target: models.Target) -> None:
-    show = {'patch_lists': {'Live': [{'document': 'other', 'patch': 'lead'}]}}
+@pytest.mark.parametrize('name', ['lead', 'synth.lead'])
+def test_ordered_banks_are_used_by_referenced_patches(
+    target: models.Target, name: str
+) -> None:
+    show = {'patch_lists': {'Live': [{'document': 'other', 'patch': name}]}}
     source = {
         'patches': {'lead': {'instrument': 'synth', 'bank': 1, 'program': 1}},
         'instruments': {
@@ -130,6 +134,7 @@ def test_ordered_banks_are_used_by_referenced_patches(target: models.Target) -> 
                 'output': 'din',
                 'bank_select': 0,
                 'banks': [[], ['Lead']],
+                'patches': {'lead': {'bank': 1, 'program': 1}},
             }
         },
     }
@@ -172,6 +177,94 @@ def test_list_instrument_defaults_to_inline_programs_only(
     ]
     assert live['patches'][3]['patch'] == 'Flute'
     assert compiler.compile_show(exported, {}, [], target) == data
+
+
+def test_instrument_patches_keep_their_own_scope_and_routing(
+    show: dict[str, object], target: models.Target
+) -> None:
+    show['instruments']['synth']['patches'] = {
+        'lead': {'program': 'Lead'},
+        'boost': {'controller': 7, 'value': 127},
+        'solo': {'patches': ['lead', 'boost', 'shared']},
+        'quiet': {'parent': 'lead', 'volume': 45},
+    }
+    show['instruments']['other'] = {
+        'output': 'trs',
+        'channel': 2,
+        'patches': {'lead': {'program': 2}},
+    }
+    show['patches'] = {
+        'lead': {'program': 1, 'instrument': 'synth'},
+        'shared': 'other.lead',
+    }
+    show['patch_lists'] = {
+        'Live': {
+            'instrument': 'synth',
+            'patches': ['lead', 'solo', 'shared', 'other.lead'],
+        },
+        'Mixed': ['lead', 'synth.quiet'],
+    }
+    before = deepcopy(show)
+    data = compiler.compile_show(show, {}, [], target)
+    assert show == before
+    result = tomlkit.parse(resolved.export(data)).unwrap()
+    lists = result['patch_lists']
+    assert [p['patch'] for p in lists['Live']['patches']] == [
+        'synth.lead',
+        'synth.solo',
+        'shared',
+        'other.lead',
+    ]
+    assert [p['patch'] for p in lists['Mixed']] == ['lead', 'synth.quiet']
+    local = result['instruments']['synth']['patches']
+    assert local['lead']['instrument'] == 'synth'
+    assert local['quiet']['parent'] == 'synth.lead'
+    assert (local['boost']['output'], local['boost']['channel']) == ('din', 1)
+    assert [p['patch'] for p in local['solo']['patches']] == [
+        'synth.lead',
+        'synth.boost',
+        'shared',
+    ]
+    assert result['instruments']['other']['patches']['lead']['instrument'] == 'other'
+    assert compiler.compile_show(result, {}, [], target) == data
+
+
+def test_global_patch_is_available_to_multiple_setups(
+    tmp_path: Path, target: models.Target
+) -> None:
+    defaults = global_config.user_path()
+    defaults.parent.mkdir()
+    defaults.write_text(
+        '[instruments.keys]\noutput="din"\nchannel=1\n'
+        '[patches.start]\ninstrument="keys"\nprogram=1\n'
+    )
+    for name, override, program in [
+        ('one', '', 1),
+        ('two', '[patches.start]\nprogram=2', 2),
+    ]:
+        path = tmp_path / f'{name}.toml'
+        path.write_text(
+            '[patch_lists.Live]\ninstrument="keys"\npatches=["start"]\n' + override
+        )
+        errors: list[str] = []
+        document = global_config.load_setup(
+            data_files.DataFile(name=name, paths=[path]), True, errors
+        )
+        assert not errors
+        data = compiler.compile_show(document, {}, [], target)
+        assert (
+            tomlkit.parse(resolved.export(data))['patches']['start']['program']
+            == program
+        )
+
+
+def test_qualified_patch_collision_is_rejected(
+    show: dict[str, object], target: models.Target
+) -> None:
+    show['instruments']['synth']['patches'] = {'lead': {'program': 1}}
+    show['patches'] = {'synth.lead': {'program': 2}}
+    with pytest.raises(compiler_errors.CompilationError, match='duplicate patch name'):
+        compiler.compile_show(show, {}, [], target)
 
 
 def test_name_alone_does_not_select_a_program(

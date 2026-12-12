@@ -734,6 +734,11 @@ def _decode(data: bytes) -> Library:
             tags[prefix + key] = _rebind(value, prefix, renamed, tag_names)
         for key, value in exported.get('instruments', {}).items():
             value = dict(value)
+            if prefix and 'patches' in value:
+                for name, patch in value.pop('patches').items():
+                    definitions[_qualified(prefix, f'{key}.{name}', 63)] = _rebind(
+                        patch, prefix, renamed, tag_names
+                    )
             value['instrument'] = _qualified(prefix, value['instrument'], 31)
             instruments[_qualified(prefix, key, 31)] = value
         for value in exported.get('definitions', {}).get('profiles', []):

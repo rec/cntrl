@@ -22,6 +22,22 @@ In a copy of [show.toml](patches.md), remove the entire `[instruments.keys]` sec
 
 If a setup supplies its own `instrument_files`, that list replaces the shared one. Use `instrument_files = []` to ignore the shared list.
 
+## Share patches across setups
+
+Put a `[patches]` table in `global.toml` to make its entries available by
+name in every setup. For example, with the shared keys instrument above,
+add this patch and use `'piano'` in any patch list.
+
+```toml
+[patches]
+piano = {instrument = 'keys', program = 1}
+```
+
+If a setup defines `piano = {program = 4}` under `[patches]`, it keeps
+`instrument = 'keys'` and changes the program for that setup alone.
+An [instrument-local patch](patches.md#give-each-instrument-its-own-patches)
+called `piano` takes precedence in that instrument's lists and patches.
+
 ## Adjust the pedal directly
 
 Connect the pedal over USB. Try the first command to set display brightness for setups without their own brightness setting. Use the second to return to the values saved with the setups.

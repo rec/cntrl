@@ -221,6 +221,7 @@ class InstrumentProfile(BaseModel, frozen=True):
 
 class Instrument(BaseModel, frozen=True):
     instrument: str
+    patches: dict[str, object] = Field(default_factory=dict)
     profile: str = 'default'
     channel: Annotated[int, Field(strict=True, ge=1, le=16)]
     output: str

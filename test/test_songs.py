@@ -312,7 +312,12 @@ def test_captured_sources_with_colliding_instrument_aliases_export_independently
 ) -> None:
     first = library().model_copy(
         update={
-            'instruments': {alias: library().instruments['piano']},
+            'instruments': {
+                alias: {
+                    **library().instruments['piano'],
+                    'patches': {'lead': {'program': 34}},
+                }
+            },
             'songs': [
                 songs.Song(
                     name='First',
@@ -336,6 +341,7 @@ def test_captured_sources_with_colliding_instrument_aliases_export_independently
                     'profile': 'default',
                     'channel': 3,
                     'output': 'din',
+                    'patches': {'lead': {'program': 35}},
                 }
             },
             'songs': [
@@ -375,6 +381,9 @@ def test_captured_sources_with_colliding_instrument_aliases_export_independently
     assert restored.instruments[keys[1]]['channel'] == 3
     assert restored.songs[0].patches[0]['instrument'] == keys[0]
     assert restored.songs[1].patches[0]['instrument'] == keys[1]
+    for i, key in enumerate(keys):
+        lead = restored.patches[f'source-{i}-{alias}.lead']
+        assert (lead['instrument'], lead['program']) == (key, 34 + i)
     assert songs.decode(songs.encode(restored, target)).songs == restored.songs
 
 

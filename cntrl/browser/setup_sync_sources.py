@@ -79,6 +79,10 @@ def destination(
     if (inherited := inherited_destination(change, trace, host, pedal)) is not None:
         return inherited
     # Only the fields currently editable on the pedal may be placed automatically.
+    patch_path = bool(path) and (
+        path[0] in ('patches', 'patch_lists', 'switches')
+        or (len(path) >= 4 and path[0] == 'instruments' and path[2] == 'patches')
+    )
     editable = bool(path) and (
         path[0]
         in (
@@ -139,7 +143,7 @@ def destination(
             )
         )
         or (
-            path[0] in ('patches', 'patch_lists', 'switches')
+            patch_path
             and (
                 path[-1]
                 in ('program', 'bank', 'msb', 'lsb', 'volume', 'pan', 'display_name')
@@ -166,7 +170,7 @@ def destination(
         if suffix and not isinstance(current.value, dict):
             # An integer program or a derived parent that cannot express clearing
             # becomes the complete, authoritative program selection.
-            if not path or path[0] not in ('patches', 'patch_lists', 'switches'):
+            if not patch_path:
                 break
             parent_path = path[:length]
             return placed(

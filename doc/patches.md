@@ -64,6 +64,49 @@ uses a regular expression, so use `{program = '^Piano$'}` for an exact match.
 The string `'Piano'` always means `{patch = 'Piano'}`, a reference to a named
 patch. The `name` field labels a patch.
 
-Keep this original two-sound setup handy. Start each of the following lessons from a separate copy so their switch assignments don’t overlap.
+## Give each instrument its own patches
+
+Two instruments can both have a patch called `lead`. This example also gives
+the guitar a solo patch that selects its lead sound and raises the volume.
+
+```toml
+[instruments.guitar]
+output = 'din'
+channel = 1
+
+[instruments.guitar.patches]
+lead = {program = 3}
+boost = {controller = 7, value = 127}
+solo = {patches = ['lead', 'boost']}
+
+[instruments.keys]
+output = 'din'
+channel = 2
+
+[instruments.keys.patches]
+lead = {program = 7}
+
+[patches]
+duet = {patches = ['guitar.solo', 'keys.lead']}
+
+[patch_lists.Guitar]
+instrument = 'guitar'
+patches = ['lead', 'solo', 'duet']
+
+[patch_lists.Mixed]
+patches = ['guitar.lead', 'keys.lead', 'duet']
+```
+
+In the Guitar list and inside the guitar's patches, CNTRL looks up a name
+on the guitar first, then in the setup's `[patches]`, which inherits
+[global patches](global-config.md#share-patches-across-setups).
+The guitar supplies missing MIDI output and channel values. A reference to
+another instrument's patch keeps that instrument's routing.
+
+Without an instrument context, use the full name, such as `'keys.lead'`.
+A bare name like `'duet'` looks only in the setup and its global defaults.
+Each full name must be unique and fit in 63 UTF-8 bytes.
+
+Keep the original two-sound setup handy. Start each of the following lessons from a separate copy so their switch assignments don’t overlap.
 
 Next, [assign a switch to sustain](momentary-latched.md) or [play a song in order](control-bindings.md). For a larger rig, see [instrument files](instrument-definitions.md), [shared settings](global-config.md) and [display styles](formatting.md).

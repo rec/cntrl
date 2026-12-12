@@ -603,6 +603,7 @@ def _decode(data: bytes) -> dict[str, object]:
     source.pop('patch_tags', None)
     source.pop('artwork_sources', None)
     authored_switches = cast(dict[str, object], source.pop('switches', {}))
+    local_names = cast(dict[str, list[str]], source.pop('instrument_patches', {}))
     list_options = cast(
         dict[str, dict[str, object]], source.pop('patch_list_options', {})
     )
@@ -814,7 +815,7 @@ def _decode(data: bytes) -> dict[str, object]:
         result['counters'] = {
             k: v.model_dump(exclude_none=True) for k, v in definitions.items()
         }
-    instruments: dict[str, object] = {}
+    instruments: dict[str, dict[str, object]] = {}
     profiles: list[dict[str, object]] = []
     for i in range(ni):
         address = 76 + i * 68
@@ -857,6 +858,8 @@ def _decode(data: bytes) -> dict[str, object]:
         identity = key.split(b'\0')[0].decode('utf-8')
         named_nodes[identity] = index
         named[identity] = _patch(data, offset, index, metadata, set(), labels)
+    for alias, keys in local_names.items():
+        instruments[alias]['patches'] = {k: named.pop(f'{alias}.{k}') for k in keys}
     result['patches'] = named
     banked_offset = layout.section_end(data, _page_offsets(data)[0])
     pages = cast(dict[str, dict[str, object]], result['pages'])

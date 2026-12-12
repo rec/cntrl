@@ -3,9 +3,11 @@
 import re
 import struct
 from collections.abc import Mapping
+from functools import cached_property
 from pathlib import Path
+from typing import cast
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from .. import source_files
 from . import (
@@ -53,6 +55,65 @@ def normalize_patch(value: object) -> models.Patch:
     return models.patch_adapter.validate_python(value)
 
 
+def expand_instrument_patches(show: models.Setup) -> models.Setup:
+    """Give local definitions unique graph keys before resolving any references."""
+    definitions = dict(show.patches)
+    for alias, raw in show.instruments.items():
+        if not isinstance(raw, dict) or 'patches' not in raw:
+            continue
+        instrument = instrument_from_source(alias, raw)
+        for name, patch in instrument.patches.items():
+            path = f'instruments.{alias}.patches.{name}'
+            key = f'{alias}.{name}'
+            if key in definitions:
+                raise CompilationError([f'{path}: duplicate patch name {key!r}'])
+            try:
+                value = normalize_patch(patch)
+            except ValidationError as error:
+                raise CompilationError(validation_errors(path, error)) from error
+            definitions[key] = scoped_patch(value, alias, instrument, path).model_dump(
+                exclude_unset=True
+            )
+    return show.model_copy(update={'patches': definitions})
+
+
+def scoped_patch(
+    value: models.Patch, alias: str, instrument: models.Instrument, path: str
+) -> models.Patch:
+    """Qualify actions while leaving labels and program names alone."""
+
+    def qualify(name: str) -> str:
+        return f'{alias}.{name}' if name in instrument.patches else name
+
+    def visit(item: object) -> object:
+        if isinstance(item, list):
+            return [visit(v) for v in item]
+        if isinstance(item, dict):
+            return {k: visit(v) for k, v in item.items()}
+        if not isinstance(item, BaseModel):
+            return item
+        updates: dict[str, object] = {
+            k: visit(v)
+            for k in item.model_fields_set
+            if k != 'scene'
+            and isinstance(v := getattr(item, k), (BaseModel, dict, list))
+        }
+        if isinstance(item, models.Reference) and not item.document:
+            updates['patch'] = qualify(item.patch)
+        elif isinstance(item, models.Derived):
+            updates['parent'] = qualify(item.parent)
+        elif isinstance(item, models.Scene):
+            updates['scene'] = {
+                k: qualify(v) if isinstance(v, str) else visit(v)
+                for k, v in item.scene.items()
+            }
+        elif isinstance(item, (models.OutputMessage, models.ProgramChange)):
+            item = resolve_midi_routing(item, {alias: instrument}, path)
+        return item.model_copy(update=updates)
+
+    return cast(models.Patch, visit(value))
+
+
 def binding_map_path(path: str) -> str:
     end = max(path.rfind('.bindings.'), path.rfind('.scene.'))
     return path[:end] if end >= 0 else ''
@@ -80,9 +141,9 @@ def display_template(text: str, properties: dict[str, str], path: str) -> str:
     return re.sub(r'{{|}}|\{[^{}]+\}|\{', expand, text)
 
 
-def resolve_midi_routing(
-    value: models.Patch, instruments: Mapping[str, object], path: str
-) -> models.Patch:
+def resolve_midi_routing[T: BaseModel](
+    value: T, instruments: Mapping[str, object], path: str
+) -> T:
     if isinstance(value, models.ProgramChange) and value.instrument is None:
         if len(instruments) != 1:
             raise CompilationError(
@@ -255,12 +316,10 @@ class PatchCompiler:
         except ValidationError as error:
             self.errors.extend(validation_errors(path, error))
             return None
-        if (
-            isinstance(value, models.ProgramChange)
-            and value.instrument is None
-            and default_instrument is not None
-        ):
-            value = value.model_copy(update={'instrument': default_instrument})
+        if default_instrument is not None:
+            value = scoped_patch(
+                value, default_instrument, self.instruments[default_instrument], path
+            )
         return self.add(value, path, name)
 
     def add(self, value: models.Patch, path: str, name: str | None = None) -> int:
@@ -1406,18 +1465,17 @@ class PatchCompiler:
         if isinstance(value, models.Sequence):
             fields['tags'] = self.inherited_tags(index)
         elif isinstance(value, models.Reference) and value.document:
-            documents = {k.casefold(): v for k, v in self.documents.items()}
-            raw = documents.get(value.document.casefold())
-            if (
-                isinstance(raw, dict)
-                and isinstance(named := raw.get('patches'), dict)
-                and isinstance(target := named.get(value.patch), (dict, str))
+            source = self.companions.get(value.document.casefold())
+            if source is not None and isinstance(
+                target := source.patches.get(value.patch), (dict, str)
             ):
                 if isinstance(target, str):
                     target = {'patch': target}
                 if 'parent' in target:
                     target = resolve_derivation(
-                        normalize_patch(target), named, f'patches.{value.patch}'
+                        normalize_patch(target),
+                        source.patches,
+                        f'patches.{value.patch}',
                     ).model_dump(exclude_unset=True)
                 for k in models.Presentation.model_fields:
                     if k not in value.model_fields_set and k in target:
@@ -1427,17 +1485,24 @@ class PatchCompiler:
                 )
         return index, models.Presentation.model_validate(fields)
 
+    @cached_property
+    def companions(self) -> dict[str, models.Setup]:
+        documents: dict[str, models.Setup] = {}
+        for key, raw in self.documents.items():
+            try:
+                documents[key.casefold()] = expand_instrument_patches(
+                    models.Setup.model_validate(raw)
+                )
+            except ValidationError as error:
+                self.errors.extend(validation_errors(key, error))
+        return documents
+
     def dependency_leaves(
         self, index: int
     ) -> list[tuple[models.Patch, str, models.Setup]]:
         """Resolve local and companion dependencies before any send."""
         leaves: list[tuple[models.Patch, str, models.Setup]] = []
-        documents: dict[str, models.Setup] = {'': self.show}
-        for key, raw in self.documents.items():
-            try:
-                documents[key.casefold()] = models.Setup.model_validate(raw)
-            except ValidationError as error:
-                self.errors.extend(validation_errors(key, error))
+        documents = {'': self.show, **self.companions}
         pending: list[tuple[models.Patch, str, str, list[tuple[str, str]]]] = [
             (self.values[index], self.paths[index], '', [])
         ]
@@ -1786,14 +1851,8 @@ class PatchCompiler:
             context: PatchCompiler, value: models.Reference
         ) -> tuple[PatchCompiler, int]:
             if value.document:
-                source = next(
-                    v
-                    for k, v in self.documents.items()
-                    if k.casefold() == value.document.casefold()
-                )
-                context = self.source_context(
-                    models.Setup.model_validate(source), contexts
-                )
+                source = self.companions[value.document.casefold()]
+                context = self.source_context(source, contexts)
             if value.patch not in context.named:
                 node = context.parse(
                     context.show.patches[value.patch],

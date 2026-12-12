@@ -353,6 +353,13 @@ def compile_display(
         for k, v in show.model_dump(exclude_none=True).items()
         if k in SOURCE_FIELDS and (k != 'bindings' or v)
     }
+    local_names = {
+        k: list(v['patches'])
+        for k, v in show.instruments.items()
+        if isinstance(v, dict) and v.get('patches')
+    }
+    if local_names:
+        source['instrument_patches'] = local_names
     # Keep list defaults alongside the compiled graph without copying its patches.
     options = {n: {'seed': s} for n, s in list_seeds.items()}
     for name, selection in show.patch_lists.items():

@@ -52,7 +52,7 @@ from .compiler_wire import (
     pack_name,
     switch_mode,
 )
-from .patch_graph import PatchCompiler, binding_map_path
+from .patch_graph import PatchCompiler, binding_map_path, expand_instrument_patches
 
 
 def compile_show(
@@ -74,7 +74,7 @@ def compile_show(
     errors: list[str] = []
     generated: dict[int, bytes] = {}
     try:
-        show = models.Setup.model_validate(document)
+        show = expand_instrument_patches(models.Setup.model_validate(document))
     except ValidationError as error:
         raise CompilationError(validation_errors('show', error)) from error
     if 'doom' not in target.functions:
