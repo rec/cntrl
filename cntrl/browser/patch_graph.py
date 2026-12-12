@@ -294,11 +294,36 @@ class PatchCompiler:
             raise CompilationError([f'{path}: unknown multistate {name!r}'])
         if name not in self.multistates:
             self.multistates[name] = -1
-            self.multistates[name] = self.add(
-                models.Sequence(patches=self.show.multistates[name]),
+            definition = self.show.multistates[name]
+            steps = (
+                definition
+                if isinstance(definition, list)
+                else list(definition.transitions.values())
+            )
+            node = self.add(
+                models.Sequence(patches=steps),
                 f'multistates.{name}',
                 name,
             )
+            if isinstance(definition, models.StateTransitions):
+                if (
+                    definition.source == 'looper'
+                    and self.show.page_settings.looper is None
+                ):
+                    self.errors.append(
+                        f'{path}: looper source requires page_settings.looper'
+                    )
+                states = models.SOURCE_STATES[definition.source]
+                # Sequence children remain available for resource checks. The trailing
+                # state IDs select just one of them when the trigger is dispatched.
+                source = list(models.SOURCE_STATES).index(definition.source) + 1
+                payload = self.nodes[node][4:] + bytes(
+                    states.index(k) for k in definition.transitions
+                )
+                self.nodes[node] = (
+                    struct.pack('<BBH', 5, source, len(payload)) + payload
+                )
+            self.multistates[name] = node
         index = self.multistates[name]
         if index < 0:
             raise CompilationError([f'{path}: recursive multistate {name!r}'])
@@ -1735,6 +1760,8 @@ class PatchCompiler:
                     index = context.add(value, path)
                 resolved[id(value)] = context, index
         for on in (*self.multistates.values(), *self.inline_cycles):
+            if self.nodes[on][1]:
+                continue  # Different states may run the same action.
             steps = [leaves[i] for i in self.children[on]]
             actions = [[v for v, _, _ in step] for step in steps]
             patterns = [self.cycle_pattern(s, resolved) for s in steps]
@@ -1983,7 +2010,9 @@ class PatchCompiler:
             else:
                 offsets = []
                 if data[0] == 5:
-                    offsets = list(range(6, len(data), 2))
+                    offsets = list(
+                        range(6, 6 + 2 * struct.unpack_from('<H', data, 4)[0], 2)
+                    )
                 elif data[0] == 12:
                     offsets = [4]
                 elif data[0] == 10:

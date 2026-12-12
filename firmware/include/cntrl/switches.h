@@ -63,7 +63,9 @@ public:
             char label[48];
             view.switch_text(state, label, sizeof(label), reinterpret_cast<const char *>(state.record + 6));
             const auto *saved = saved_cycle(state);
-            if (state.is_cycle()) {
+            if (state.cycle_source()) {
+                std::snprintf(pane.lines[row++].text, 64, "%s | %s", label, view.source_caption(state));
+            } else if (state.is_cycle()) {
                 const unsigned step = state.cycle_offsets.empty() ? (saved ? saved->step : 0) : view.cycle_position(state);
                 if (step) std::snprintf(pane.lines[row++].text, 64, "%s | %u/%u", label, step, u16(state.cycle_steps()));
                 else std::snprintf(pane.lines[row++].text, 64, "%s | Unknown", label);
@@ -500,7 +502,7 @@ public:
         if (uint32_t(now - recorder_refresh_) >= 200) {
             recorder_refresh_ = now;
             for (unsigned i = 0; i < count_; ++i)
-                if (states_[i].recorder_owner) { dirty_ = true; break; }
+                if (states_[i].recorder_owner || states_[i].cycle_source()) { dirty_ = true; break; }
         }
         bool boundary = outputs_.song_boundary();
         if (boundary != boundary_) { boundary_ = boundary; dirty_ = true; }
@@ -572,8 +574,17 @@ public:
                 bool baseline = !press && s.unknown && s.requested;
                 if (s.queued || (press ? s.presses != 0 : baseline || s.requested != s.active)) {
                     unsigned node = s.queued ? s.queue[0] : u16(s.actions + (press || (s.requested && !baseline) ? 0 : 2));
-                    const bool advance_cycle = s.is_cycle() && node == cycle_edge;
-                    if (advance_cycle) {
+                    const bool transition = node == cycle_edge && s.cycle_source();
+                    const bool advance_cycle = s.is_cycle() && node == cycle_edge && !transition;
+                    if (transition) {
+                        node = transition_node(s);
+                        if (node == 65535) {
+                            s.dequeue();
+                            if (s.queued) done = false;
+                            dirty_ = true;
+                            continue;
+                        }
+                    } else if (advance_cycle) {
                         if (s.cycle_offsets.empty() && !s.saved_position) {
                             const auto document = u32(s.document->data() + 20);
                             const auto root = u16(s.record + 2);
@@ -602,8 +613,7 @@ public:
                             s.gesture.reset(); clear_queue(s);
                         } else {
                             if (s.queued) {
-                                --s.queued;
-                                s.queue.erase(s.queue.begin());
+                                s.dequeue();
                             } else if (press) --s.presses;
                             else s.owned = s.active = !baseline && s.requested;
                             s.unknown = s.failed = false;
@@ -676,8 +686,10 @@ private:
         const uint8_t *settings = nullptr;
         CheckedList<uint16_t> queue;
         unsigned queued = 0;
+        void dequeue() { --queued; queue.erase(queue.begin()); }
         bool requested = false, active = false, unknown = false, failed = false, owned = false, cycle_running = false;
         bool is_cycle() const { return record[1] >= switch_cycle_press; }
+        unsigned cycle_source() const { return is_cycle() ? document->node(u16(record + 2))[1] : 0; }
         const uint8_t *cycle_steps() const { return document->node(u16(record + 2)) + 4; }
     };
 #if UINTPTR_MAX == UINT32_MAX
@@ -812,7 +824,26 @@ private:
         if (count) std::memcpy(pattern.values.data(), executor.resources(), count * sizeof(PatchExecutor::Resource));
         pattern.count = count; pattern.complete = executor.state_complete(); return true;
     }
+    unsigned transition_node(const State &state) const {
+        const auto *files = outputs_.midi_scene_files();
+        if (!files) return 65535;
+        const unsigned current = state.cycle_source() == looper_cycle
+            ? MidiRecorderControls::loop_state(*files) : MidiRecorderControls::recording_state(*files);
+        const auto *steps = state.cycle_steps();
+        const unsigned count = u16(steps);
+        const auto *states = steps + 2 + count * 2;
+        for (unsigned i = 0; i < count; ++i)
+            if (states[i] == current) return u16(steps + 2 + i * 2);
+        return 65535;
+    }
+    const char *source_caption(const State &state) const {
+        const auto *files = outputs_.midi_scene_files();
+        if (!files) return ui::i18n::text(ui::i18n::Message::unknown_title);
+        return state.cycle_source() == looper_cycle
+            ? MidiRecorderControls::loop_status(*files) : MidiRecorderControls::recording_status(*files);
+    }
     bool prepare_cycle(State &state, bool inspection = false) {
+        if (state.cycle_source()) return true;
         const auto *steps = state.cycle_steps();
         const unsigned count = u16(steps);
         state.cycle_values.clear();
@@ -968,6 +999,7 @@ private:
         return matched;
     }
     const char *cycle_caption(const State &state, char *text, unsigned length) const {
+        if (state.cycle_source()) return source_caption(state);
         int feedback = 0;
         const unsigned position = cycle_position(state, &feedback);
         if (position) std::snprintf(text, length, "%u/%u", position, u16(state.cycle_steps()));

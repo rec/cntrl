@@ -1470,6 +1470,20 @@ class AutomaticPatchList(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
+class StateTransitions(BaseModel, frozen=True):
+    source: Literal['looper', 'recorder']
+    transitions: Annotated[dict[str, Patch], Field(min_length=1)]
+
+    @model_validator(mode='after')
+    def known_states(self) -> 'StateTransitions':
+        for state in self.transitions:
+            if state not in SOURCE_STATES[self.source]:
+                raise ValueError(f'unknown {self.source} state {state!r}')
+        return self
+
+    model_config = ConfigDict(extra='forbid')
+
+
 class Setup(BindingScope, frozen=True):
     bindings: dict[str, object] = Field(default_factory=dict)
     regions: dict[str, PageRegion] = Field(default_factory=dict, max_length=255)
@@ -1628,9 +1642,9 @@ class Setup(BindingScope, frozen=True):
     parameters: dict[str, Parameter] = Field(default_factory=dict)
     counters: dict[str, Counter] = Field(default_factory=dict)
     switches: dict[str, object] = Field(default_factory=dict)
-    multistates: dict[str, Annotated[list[Patch], Field(min_length=2)]] = Field(
-        default_factory=dict
-    )
+    multistates: dict[
+        str, Annotated[list[Patch], Field(min_length=2)] | StateTransitions
+    ] = Field(default_factory=dict)
 
     @model_validator(mode='before')
     @classmethod
@@ -1889,6 +1903,26 @@ IMPLIED_MIDI_TYPES = {
     'song': 'song-select',
 }
 
+
+# Source IDs start at 1. State IDs start at 0 and match MidiRecorderControls.
+SOURCE_STATES = {
+    'looper': (
+        'empty',
+        'armed',
+        'recording',
+        'closing',
+        'playing',
+        'overdub_armed',
+        'overdubbing',
+        'preparing',
+        'stopped',
+        'launching',
+        'undo_pending',
+        'loading',
+        'saving',
+    ),
+    'recorder': ('ready', 'recording', 'failed'),
+}
 
 Sequence.model_rebuild()
 patch_adapter = TypeAdapter(Patch)

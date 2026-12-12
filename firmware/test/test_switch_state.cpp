@@ -1,6 +1,7 @@
 #include "midi_endpoints.h"
 #include <cntrl/switches.h>
 #include "patch_hardware.h"
+#include "filesystem.h"
 #include <cassert>
 #include <fstream>
 #include <iterator>
@@ -38,6 +39,68 @@ struct Board : TestPatchHardware, cntrl::midi::Sink {
     void error(const char *text) override { error_text = text; }
     const char *status(unsigned button) const { return views[button % 3].lines[(button / 3) * 3 + 2].text; }
 };
+
+void live_transitions(const char *path) {
+    using Loop = cntrl::midi::MidiLooper;
+    struct LiveBoard : Board {
+        TestFileSystem storage;
+        TestFile source{storage}, index{storage}, recording{storage};
+        TestDirectory directory{storage};
+        cntrl::midi::MidiFiles files{storage,source,index,recording,directory,1,"/music","/index"};
+        explicit LiveBoard(const char *path) : storage(std::filesystem::path(path).parent_path()) {}
+        cntrl::midi::MidiFiles *midi_scene_files() override { return &files; }
+        bool looper_action(unsigned action, const char *) override {
+            if (action == 0) return files.looper.record({0,1,true},500000);
+            if (action == 8) return files.looper.finish_take({Loop::beat,1,true});
+            return action == 1 && files.looper.play_stop({2 * Loop::beat,1,true});
+        }
+    } board(path);
+    std::ifstream file(path, std::ios::binary);
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), {});
+    cntrl::Document document;
+    assert(document.load(bytes.data(), unsigned(bytes.size()), board));
+    auto &loop = board.files.looper;
+    assert(loop.configure({},board));
+    cntrl::Switches switches(board, board, board);
+    assert(switches.enter(document, 0));
+    unsigned now = 0;
+    auto tick = [&]() {
+        for (unsigned i = 0; i < 32; ++i) {
+            switches.tick(now);
+            board.bridge.service(board, now++);
+        }
+    };
+    auto tap = [&](unsigned button) {
+        switches.button(button, true); tick();
+        switches.button(button, false); tick();
+    };
+    tap(1);
+    assert(board.files.record({}, 255, true, now));
+    tap(1);
+    board.files.receive(0,0x90,now); board.files.receive(0,60,now); board.files.receive(0,100,now);
+    assert(board.files.record({}, 255, true, now + 1));
+    tap(1);
+    assert((board.sent == std::vector<unsigned>{0xb01500,0xb01501,0xb01500}));
+    board.sent.clear();
+    tap(0);
+    assert(loop.state() == Loop::State::armed);
+    tap(0); // No transition while waiting for the beat.
+    assert(loop.state() == Loop::State::armed);
+    loop.poll({Loop::beat,1,true},true,1,board);
+    assert(loop.state() == Loop::State::recording);
+    assert(switches.inspect(document, unsigned(document.named_patch("performance"))));
+    assert(std::strstr(switches.inspection_pane(0, 3).lines[1].text, "Recording"));
+    switches.finish_inspection();
+    tap(2);
+    assert((board.sent == std::vector<unsigned>{0xb01601}));
+    assert(switches.midi_trigger(0, {9, {0x91, 60, 127}}));
+    tick();
+    loop.poll({2 * Loop::beat,1,true},true,1,board);
+    assert(loop.state() == Loop::State::playing);
+    tap(0);
+    assert(loop.state() == Loop::State::stopped);
+    assert(board.error_text.empty());
+}
 
 void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl::Document &document, cntrl::ControlBindings bindings) {
     Board board;
@@ -140,7 +203,9 @@ void cycle_advances_only_on_selected_edges_and_leaves_the_last_value(const cntrl
 
 int main(int argc, char **argv) {
     cntrl::memory_budget = 192 * 1024;
-    assert(argc == 4); std::ifstream file(argv[1], std::ios::binary);
+    assert(argc == 5);
+    live_transitions(argv[4]);
+    std::ifstream file(argv[1], std::ios::binary);
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)), {});
     Board board; cntrl::Document document;
     assert(document.load(bytes.data(), unsigned(bytes.size()), board));

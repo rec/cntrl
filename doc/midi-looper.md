@@ -19,3 +19,49 @@ To record only channel 1 from DIN In, add this to your setup.
 inputs = ['din']
 channels = [1]
 ```
+
+## Let one switch follow the loop
+
+Suppose you want **A** to record, finish the take, stop playback and start
+playback again. You also want it to work if you stopped the loop somewhere
+else. A multistate with a `source` checks what the looper is doing each time
+you press the switch.
+
+Keep the `[page_settings.looper]` table above and add these tables to your
+setup. Use a free switch on the [Switches page](momentary-latched.md).
+
+```toml
+[multistates.phrase]
+source = 'looper'
+
+[multistates.phrase.transitions]
+empty = {operation = 'midi-looper', action = 'record'}
+recording = {operation = 'midi-looper', action = 'finish-take'}
+playing = {operation = 'midi-looper', action = 'play-stop'}
+stopped = {operation = 'midi-looper', action = 'play-stop'}
+
+[switches.phrase]
+button = 'A'
+mode = 'cycle'
+steps = 'phrase'
+```
+
+Set the tempo and open Switches. Press **A** and wait for **Recording**.
+Play a few beats, then press **A** to finish the take. Once you see
+**Playing**, press **A** to stop. If another control starts the loop again,
+**A** will stop it.
+
+Each entry in `transitions` can also name a patch. An omitted state runs
+no action. For example, another tap while waiting for the first beat
+(`armed`) does nothing. A MIDI trigger on the switch uses the same table.
+Other switches and scenes can use `steps = 'phrase'` or define their own
+transitions for the same looper. Inspect shows the live state.
+
+The looper states are `empty`, `armed`, `recording`, `closing`, `playing`,
+`overdub_armed`, `overdubbing`, `preparing`, `stopped`, `launching`,
+`undo_pending`, `loading` and `saving`.
+
+For the [MIDI file recorder](midi-files.md), use `source = 'recorder'`.
+Its states are `ready`, `recording` and `failed`. For example, use
+`ready = {operation = 'record-midi-file'}` and
+`recording = {operation = 'finish-midi-file'}` to start and finish a file.

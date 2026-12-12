@@ -28,6 +28,8 @@ constexpr unsigned binding_shifted_offset = binding_hooks_offset + 5;
 constexpr unsigned binding_record_size = binding_shifted_offset + shifted_action_size;
 enum SwitchMode : uint8_t { switch_press, switch_momentary,
                             switch_cycle_press = 3, switch_cycle_release, switch_cycle_both };
+enum CycleSource : uint8_t { independent_cycle, looper_cycle, recorder_cycle };
+constexpr unsigned looper_state_count = 13, recorder_state_count = 3;
 // Optional binding view: title/status graphics, flags and status text;
 // then short/detail graphics and detail text for each switch.
 constexpr unsigned binding_view_header_size = 2 * 16 + 1 + 64;
@@ -999,7 +1001,8 @@ private:
         if (mode == switch_press) return true;
         if (mode < switch_cycle_press) return false;
         const unsigned offset = u32(graph + 16 + on * 4);
-        return offset <= size && size - offset >= 6 && graph[offset] == 5 && u16(graph + offset + 4) >= 2;
+        return offset <= size && size - offset >= 6 && graph[offset] == 5
+            && u16(graph + offset + 4) >= (graph[offset + 1] ? 1 : 2);
     }
     static bool trigger_valid(const uint8_t *trigger, unsigned mode, unsigned inputs) {
         const unsigned route = trigger[0], kind = trigger[1] >> 4;
@@ -1093,10 +1096,21 @@ private:
             case 4:
                 if (n[1] || length != 1 || (!button_pair_valid(p[0]) || unsigned(p[0]) >= (1u << hardware.input_count())) || !hardware.supports_function(1)) return false;
                 break;
-            case 5:
-                if (n[1] || length < 2 || length != 2u + u16(p) * 2u) return false;
+            case 5: {
+                if (length < 2 || length != 2u + u16(p) * (n[1] ? 3u : 2u)) return false;
                 for (unsigned j = 0; j < u16(p); ++j) if (u16(p + 2 + j * 2) >= count) return false;
+                if (n[1]) {
+                    if (n[1] > recorder_cycle || !u16(p) || (n[1] == looper_cycle && !looper)) return false;
+                    const auto *states = p + 2 + u16(p) * 2;
+                    const unsigned limit = n[1] == looper_cycle ? looper_state_count : recorder_state_count;
+                    unsigned seen = 0;
+                    for (unsigned j = 0; j < u16(p); ++j) {
+                        if (states[j] >= limit || (seen & (1u << states[j]))) return false;
+                        seen |= 1u << states[j];
+                    }
+                }
                 break;
+            }
             case 21:
                 if (!looper || length != 126 || !p[0] || p[0] > 6 || p[1] > 2
                     || !u16(p + 122) || !u16(p + 124) || (u16(p + 124) & ~input_routes)) return false;

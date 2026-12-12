@@ -47,6 +47,25 @@ def test_multistate_rejects_steps_that_cannot_be_distinguished(
         compiler.compile_show(show, {}, [], target)
 
 
+@pytest.mark.parametrize(
+    ('source', 'state', 'reason'),
+    [
+        ('recorder', 'playing', 'unknown recorder state'),
+        ('looper', 'ready', 'unknown looper state'),
+        ('looper', 'empty', 'requires page_settings.looper'),
+    ],
+)
+def test_invalid_transition_sources_are_rejected(
+    source: str, state: str, reason: str
+) -> None:
+    target = models.Target.model_validate(
+        compiler_inputs.read_document(Path('firmware/test/target.json'))
+    )
+    transition = {'source': source, 'transitions': {state: {'duration': 0.1}}}
+    with pytest.raises(ValueError, match=reason):
+        compiler.compile_show({'multistates': {'test': transition}}, {}, [], target)
+
+
 def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
     root = Path(__file__).parents[1]
     target = models.Target.model_validate(
@@ -161,6 +180,46 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
     assert compiler.compile_show(restored, {}, [], target) == cycle_data
     cycle_fixture = tmp_path / 'cycle.bin'
     cycle_fixture.write_bytes(cycle_data)
+    controls = {
+        'A': {'mode': 'cycle', 'steps': 'phrase', 'trigger': cycles['A']['trigger']},
+        'B': {'mode': 'cycle', 'steps': 'take'},
+        'C': {'mode': 'cycle', 'steps': 'monitor'},
+    }
+    live = {
+        'page_settings': {'looper': {}},
+        'patches': {
+            'start': {'operation': 'midi-looper', 'action': 'record'},
+            'finish': {'operation': 'midi-looper', 'action': 'finish-take'},
+            'toggle': {'operation': 'midi-looper', 'action': 'play-stop'},
+            'performance': {'scene': controls},
+        },
+        'multistates': {
+            'phrase': {
+                'source': 'looper',
+                'transitions': {
+                    'empty': 'start',
+                    'recording': 'finish',
+                    'playing': 'toggle',
+                    'stopped': 'toggle',
+                },
+            },
+            'take': {
+                'source': 'recorder',
+                'transitions': {'ready': cc(21, 0), 'recording': cc(21, 1)},
+            },
+            'monitor': {'source': 'looper', 'transitions': {'recording': cc(22, 1)}},
+        },
+        'switches': {k: {'button': k, **v} for k, v in controls.items()},
+    }
+    live_data = compiler.compile_show(live, {}, [], target)
+    restored = tomlkit.parse(resolved.export(live_data)).unwrap()
+    assert (
+        restored['multistates']['phrase']['transitions']['playing']['patch'] == 'toggle'
+    )
+    assert restored['switches']['C']['steps'] == 'monitor'
+    assert compiler.compile_show(restored, {}, [], target) == live_data
+    live_fixture = tmp_path / 'live.bin'
+    live_fixture.write_bytes(live_data)
     executable = tmp_path / 'state'
     native_tests.compile_native(
         [
@@ -178,7 +237,13 @@ def test_shared_state_and_selection_hooks(tmp_path: Path) -> None:
         check=True,
     )
     native_tests.run_native(
-        [str(executable), str(fixture), str(held_fixture), str(cycle_fixture)],
+        [
+            str(executable),
+            str(fixture),
+            str(held_fixture),
+            str(cycle_fixture),
+            str(live_fixture),
+        ],
         check=True,
     )
 

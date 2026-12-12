@@ -1088,10 +1088,10 @@ def switch_actions(
     if mode < len(SWITCH_MODES):
         return {'mode': SWITCH_MODES[mode], 'on': action} if mode else {'on': action}
     advance = mode - SWITCH_CYCLE_BASE
-    if (
-        not 0 <= advance < len(SWITCH_ADVANCES)
-        or not isinstance(steps := action.get('patches'), list)
-        or len(steps) < 2
+    steps = action.get('patches')
+    if not 0 <= advance < len(SWITCH_ADVANCES) or not (
+        (isinstance(steps, list) and len(steps) >= 2)
+        or (isinstance(steps, dict) and isinstance(multistate, str))
     ):
         raise binary_format.DocumentFormatError('invalid switch cycle')
     return {
@@ -1314,7 +1314,7 @@ def _patch(
         )
     elif kind == 5:
         children = struct.unpack_from('<H', data, cursor)[0]
-        value['patches'] = [
+        actions = [
             _patch(
                 data,
                 offset,
@@ -1325,6 +1325,28 @@ def _patch(
             )
             for i in range(children)
         ]
+        if flags:
+            if (
+                flags > len(models.SOURCE_STATES)
+                or not children
+                or size != 2 + 3 * children
+            ):
+                raise binary_format.DocumentFormatError('invalid multistate source')
+            source = list(models.SOURCE_STATES)[flags - 1]
+            states = models.SOURCE_STATES[source]
+            keys = data[cursor + 2 + 2 * children : cursor + size]
+            if max(keys) >= len(states) or len(set(keys)) != children:
+                raise binary_format.DocumentFormatError(
+                    'invalid multistate transitions'
+                )
+            value['patches'] = {
+                'source': source,
+                'transitions': {
+                    states[k]: a for k, a in zip(keys, actions, strict=True)
+                },
+            }
+        else:
+            value['patches'] = actions
     elif kind in (8, 21):
         playback = cursor
         if kind == 21:

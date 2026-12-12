@@ -82,16 +82,25 @@ public:
         if (job_ == Job::play) return slot == 1 && (files.player.active() || files.recorder.active());
         return false;
     }
+    static unsigned loop_state(const Files &files) {
+        return files.storage_busy() && files.looper.state() != Loop::State::loading
+            ? unsigned(Loop::State::loading) + 1 : unsigned(files.looper.state());
+    }
+    static unsigned recording_state(const Files &files) {
+        if (files.looper.file_transport_busy()) return 0;
+        return files.recorder.failed() ? 2 : files.recorder.active() ? 1 : 0;
+    }
     static const char *loop_status(const Files &files) {
         constexpr const char *states[] = {"Empty", "Waiting for beat", "Recording", "Closing",
             "Playing", "Waiting for overdub", "Overdubbing", "Preparing", "Stopped",
-            "Waiting for loop", "Undo pending", "Loading"};
-        return files.storage_busy() && files.looper.state() != Loop::State::loading
-            ? "Saving" : states[unsigned(files.looper.state())];
+            "Waiting for loop", "Undo pending", "Loading", "Saving"};
+        static_assert(std::size(states) == looper_state_count);
+        return states[loop_state(files)];
     }
     static const char *recording_status(const Files &files) {
-        if (files.looper.file_transport_busy()) return "Ready";
-        return files.recorder.failed() ? "Recording failed" : files.recorder.active() ? "Recording" : "Ready";
+        constexpr const char *states[] = {"Ready", "Recording", "Recording failed"};
+        static_assert(std::size(states) == recorder_state_count);
+        return states[recording_state(files)];
     }
 
 #ifdef CNTRL_FLASH_ROUTINE

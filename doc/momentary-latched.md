@@ -31,6 +31,6 @@ steps = [{controller = 7, value = 60}, {controller = 7, value = 100}]
 
 Reopen the setup and open Switches again with **C**. Press B three times. The messages should alternate between `b0 07 3c` and `b0 07 64`, volume 60 and 100. Releasing B leaves the volume where you set it.
 
-For a single action, use just `button` and `on`. To change the action as you play, try [scenes](control-bindings.md).
+For a single action, use just `button` and `on`. To change the action as you play, try [scenes](control-bindings.md). You can also [let a switch follow the looper or recorder](midi-looper.md#let-one-switch-follow-the-loop).
 
 Other uses include [stepping through values](counters.md), [external switches](auxiliary-switches.md), [keyboard shortcuts](keyboard.md) and [amplifier channels](relay-outputs.md).
