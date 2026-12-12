@@ -1,6 +1,6 @@
 # Public Morningstar backup research corpus
 
-Collected for [the decoding and conversion plan](../../../../../plan/exporter.md).
+Collected for [the decoding and conversion plan](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/plan/exporter.md).
 There are 19 native backups (11 MC6 Pro, six non-Pro MC8, two MC8 Pro), one
 supplementary FootSmart authoring file, 73 MC8 Pro SysEx captures and two licenses.
 

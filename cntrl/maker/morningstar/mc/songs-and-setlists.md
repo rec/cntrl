@@ -4,7 +4,7 @@ The implementation supports songs, an on-pedal song library and editable
 setlists. Song steps use the unified Patch schema and binding-aware song records. See
 [authoring, execution and required format changes](../../../../doc/patches.md).
 Hardware qualification of this format is pending. Song sections remain deferred as described in
-[the plan](../../../../plan/songs-and-setlists.md).
+[the plan](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/plan/songs-and-setlists.md).
 
 ## On the pedal
 

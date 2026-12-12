@@ -1,6 +1,6 @@
 # MC6 Pro dynamic-code feasibility and size reference
 
-Supporting appendix for [the shared plan](../../../../plan/dynamic-code.md).
+Supporting appendix for [the shared plan](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/plan/dynamic-code.md).
 Recorded 2026-11-14 using the already built normal image associated with the
 frame-buffer work in `6c6bd4c`, whose firmware source baseline is main through
 `236b59f`. Later main changes are not included in these size measurements.

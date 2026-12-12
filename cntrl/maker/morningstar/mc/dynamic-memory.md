@@ -106,7 +106,7 @@ packages deploy this implementation and its matching setup schema. Fonts, hook
 and vendor stock pairing are unchanged.
 
 Supporting hardware-specific audit for
-[the shared plan](../../../../plan/dynamic-memory.md).
+[the shared plan](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/plan/dynamic-memory.md).
 Original source baseline: `a32af63`, 2026-11-12. The original inventory is retained
 below; implementation checkpoints are recorded separately. Physical qualification
 is incomplete. Paths below are relative to this directory.

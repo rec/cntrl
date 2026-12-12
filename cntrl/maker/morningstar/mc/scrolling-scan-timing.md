@@ -2,10 +2,10 @@
 
 Investigation follow-up, updated 2026-11-01. The current findings below supersede
 earlier proposed experiments and historical deployment statements in this file.
-Read alongside [the experiment record](../../../../plan/scrolling-bug.md).
+Read alongside [the experiment record](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/plan/scrolling-bug.md).
 The faster-refresh diagnostic was visually clean in both directions; normal
 patch transitions now use its pacing, pending user verification. This is the single analysis and
-experiment reference. The [plan](../../../../plan/scrolling-bug.md) remains
+experiment reference. The [plan](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/plan/scrolling-bug.md) remains
 separate. Current instructions appear below; archived protocols describe
 superseded firmware, not alternative current modes.
 

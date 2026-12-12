@@ -96,7 +96,7 @@ The current-patch pane and page display stay in place during this motion.
 
 The [MC6 Pro scrolling investigation](../scrolling-scan-timing.md) is the single
 reference for analysis, current diagnostic instructions, deployment provenance
-and historical scrolling experiments. The [plan](../../../../../plan/scrolling-bug.md)
+and historical scrolling experiments. The [plan](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/plan/scrolling-bug.md)
 remains separate.
 
 Temporary scrolling-debug code is excluded from normal builds. Explicit
