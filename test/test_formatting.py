@@ -167,7 +167,8 @@ def test_generated_formatting_survives_export(
 ) -> None:
     show = compiler_inputs.read_document(FIXTURES / 'show.json')
     assert isinstance(show, dict)
-    show.update(fill_in_styles=True, seed=seed, patch_list_seeds={'synth': 72})
+    show.update(fill_in_styles=True, seed=seed)
+    show['patch_lists']['synth'] = {'patches': show['patch_lists']['synth'], 'seed': 72}
     show['patch_lists']['wind'][0]['seed'] = 12
     data = compiler.compile_show(
         show, compiler_inputs.read_document(FIXTURES / 'definitions.json'), [], target
@@ -176,7 +177,7 @@ def test_generated_formatting_survives_export(
     assert isinstance(exported['seed'], int)
     if seed is not None:
         assert exported['seed'] == seed
-    assert exported['patch_list_seeds'] == {'synth': 72}
+    assert exported['patch_lists']['synth']['seed'] == 72
     assert exported['patch_lists']['wind'][0]['seed'] == 12
     assert compiler.compile_show(exported, {}, [], target) == data
 
@@ -208,7 +209,7 @@ def test_local_patch_seed_styles_only_its_content(target: models.Target) -> None
         for n in ('Flute', 'Oboe')
     ]
     plain = models.Setup()
-    local = models.Setup(patch_list_seeds={'wind': 9})
+    local = models.Setup(patch_lists={'wind': {'patches': [1], 'seed': 9}})
     _, default_refs, default_block = display.compile_display(plain, patches, target)
     _, local_refs, local_block = display.compile_display(local, patches, target)
     assert (

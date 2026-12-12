@@ -44,7 +44,7 @@ def test_automatic_patch_lists_preserve_program_addresses_and_export_selectors()
         },
         'patch_lists': {
             'All': {'instrument': 'a'},
-            'Brass': {'instrument': 'b', 'tag': 'brass'},
+            'Brass': {'instrument': 'b', 'tag': 'brass', 'seed': 17},
         },
     }
     image = compiler.compile_show(source, {}, [], target)

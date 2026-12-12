@@ -60,7 +60,7 @@ def test_browser_strings_select_patch_keys_and_program_names_are_explicit(
     show = {
         'instruments': {'synth': {'output': 'din', 'channel': 1, 'programs': ['lead']}},
         'patches': {'lead': {'controller': 7, 'value': 127}},
-        'patch_lists': {'Live': ['lead', {'name': 'lead'}]},
+        'patch_lists': {'Live': ['lead', {'program': 'lead'}]},
     }
     exported = tomlkit.parse(
         resolved.export(compiler.compile_show(show, {}, [], target))

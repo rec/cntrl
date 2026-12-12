@@ -6,7 +6,7 @@ from typing import Annotated
 
 import tomlkit
 import tyro
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from . import (
     binary_format,
@@ -23,13 +23,6 @@ from .compiler_wire import fixed_text
 RECIPE = struct.Struct('<HH64s')
 PROGRAM_LIST_HEADER = struct.Struct('<4H')
 PROGRAM_RECORD = struct.Struct('<H82sIHH')
-
-
-class Selector(BaseModel, frozen=True):
-    instrument: Annotated[str, Field(min_length=1)]
-    tag: Annotated[str, Field(min_length=1)] | None = None
-
-    model_config = ConfigDict(extra='forbid')
 
 
 class AddPatchList(BaseModel, frozen=True):
@@ -53,7 +46,7 @@ def programs(
 
 
 def select(
-    program_list: list[models.TablePatch], selector: Selector
+    program_list: list[models.TablePatch], selector: models.AutomaticPatchList
 ) -> list[models.TablePatch]:
     return [e for e in program_list if selector.tag is None or selector.tag in e.tags]
 
@@ -181,7 +174,7 @@ def run(command: AddPatchList) -> None:
     program_list = programs_by_alias[alias]
     tags = sorted({t for e in program_list for t in e.tags}, key=str.casefold)
     tag = [None, *tags][choose('Programs', ['All programs', *tags])] if tags else None
-    selector = Selector(instrument=alias, tag=tag)
+    selector = models.AutomaticPatchList(instrument=alias, tag=tag)
     base = f'{alias} {tag}' if tag else alias
     used = {n.casefold() for n in setup.patch_lists}
     default = base.encode()[:63].decode(errors='ignore')

@@ -62,7 +62,6 @@ def patch_list_key(key: str, parent: list[str | int]) -> str:
     if not parent:
         return {
             'patch_cycles': 'patch_lists',
-            'patch_cycle_seeds': 'patch_list_seeds',
             'max_patch_cycles': 'max_patch_lists',
         }.get(key, key)
     if parent == ['scrolling'] and key == 'cycles':
@@ -1454,6 +1453,22 @@ class PageLayout(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
+class PatchList(BaseModel, frozen=True):
+    patches: list[object]
+    instrument: Annotated[str, Field(min_length=1)] | None = None
+    seed: Annotated[int, Field(strict=True)] | None = None
+
+    model_config = ConfigDict(extra='forbid')
+
+
+class AutomaticPatchList(BaseModel, frozen=True):
+    instrument: Annotated[str, Field(min_length=1)]
+    tag: Annotated[str, Field(min_length=1)] | None = None
+    seed: Annotated[int, Field(strict=True)] | None = None
+
+    model_config = ConfigDict(extra='forbid')
+
+
 class Setup(BindingScope, frozen=True):
     bindings: dict[str, object] = Field(default_factory=dict)
     regions: dict[str, PageRegion] = Field(default_factory=dict, max_length=255)
@@ -1497,9 +1512,6 @@ class Setup(BindingScope, frozen=True):
     instruments: dict[str, object] = Field(default_factory=dict)
     patches: dict[str, object] = Field(default_factory=dict)
     patch_lists: dict[str, object] = Field(default_factory=dict)
-    patch_list_seeds: dict[str, Annotated[int, Field(strict=True)]] = Field(
-        default_factory=dict
-    )
     definitions: Definitions | None = None
     fonts: dict[str, str] = Field(default_factory=dict)
     seed: Annotated[int, Field(strict=True)] | None = 23

@@ -58,8 +58,6 @@ focus = "tools"
 
 [patch_lists]
 
-[patch_list_seeds]
-
 [definitions]
 
 profiles = []

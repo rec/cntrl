@@ -43,10 +43,15 @@ def compile_display(
         # Persist the one-time choice so downloaded configurations recompile to
         # the same appearance, even when the original input requested randomness.
         show = show.model_copy(update={'seed': Random().getrandbits(63)})
+    list_seeds = {
+        n: p['seed']
+        for n, p in show.patch_lists.items()
+        if isinstance(p, dict) and type(p.get('seed')) is int
+    }
     list_styles = formatting.styles(
         show,
         (
-            (n, show.patch_list_seeds.get(n))
+            (n, list_seeds.get(n))
             for p in patches
             if isinstance(n := p.values.get('patch_list.name'), str) and n
         ),
@@ -98,7 +103,7 @@ def compile_display(
     paired_lines: list[list[int]] = []
     for patch in patches:
         list_name = str(patch.values.get('patch_list.name') or '')
-        list_style = list_styles.get((list_name, show.patch_list_seeds.get(list_name)))
+        list_style = list_styles.get((list_name, list_seeds.get(list_name)))
         patch_style = (
             patch_styles.get(patch.autostyle, list_style)
             if patch.autostyle is not None
@@ -346,8 +351,17 @@ def compile_display(
     source = {
         k: v
         for k, v in show.model_dump(exclude_none=True).items()
-        if k in SOURCE_FIELDS and (k not in ('bindings', 'patch_list_seeds') or v)
+        if k in SOURCE_FIELDS and (k != 'bindings' or v)
     }
+    # Keep list defaults alongside the compiled graph without copying its patches.
+    options = {n: {'seed': s} for n, s in list_seeds.items()}
+    for name, selection in show.patch_lists.items():
+        if isinstance(selection, dict) and 'patches' in selection:
+            defaults = options.setdefault(name, {})
+            if selection.get('instrument') is not None:
+                defaults['instrument'] = selection['instrument']
+    if options:
+        source['patch_list_options'] = options
     if show.pickup_pairing_ms == 2:
         source.pop('pickup_pairing_ms', None)
     if 'fast_switches' in show.model_fields_set:
@@ -723,7 +737,6 @@ SOURCE_FIELDS = (
     'idle_movie',
     'pages',
     'seed',
-    'patch_list_seeds',
     'fill_in_styles',
     'background_color',
     'foreground_brightness_limit',

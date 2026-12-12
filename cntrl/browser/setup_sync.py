@@ -115,9 +115,9 @@ def merge_changes(
         b, h, p = (cast(dict[str, object], v.value) for v in (base, host, pedal))
         if (
             (
-                len(path) == 3
+                (len(path) == 3 or (len(path) == 4 and path[2] == 'patches'))
                 and path[0] == 'patch_lists'
-                and isinstance(path[2], int)
+                and isinstance(path[-1], int)
                 and 'patch' in b
                 and p.get('type') == 'program-change'
             )

@@ -37,10 +37,32 @@ Press **B** to browse. This time the list wraps after Flute. Press **A** to send
 Suppose you want Flute first on stage but it’s still program 2. Leave `programs` alone and replace just the `Live` line.
 
 ```toml
-Live = [{name = 'Flute'}, {name = 'Piano'}]
+Live = [{program = 'Flute'}, {program = 'Piano'}]
 ```
 
 Save and reopen the preview. The order changes and Flute still sends the same Program Change.
+
+## Set an instrument for a list
+
+With several instruments, you can give a hand-picked list a default instrument.
+Replace the entire `[patch_lists]` section above with this table.
+
+```toml
+[patch_lists.Live]
+instrument = 'keys'
+patches = [2, 1]
+seed = 42
+```
+
+The numbers select programs on keys. An inline program can specify a different
+instrument. The optional `seed` controls the list's automatically chosen font
+and color. It also works on an automatic list such as
+`Live = {instrument = 'keys', seed = 42}`.
+
+Use `{program = 'Piano'}` to search the instrument's program names. The search
+uses a regular expression, so use `{program = '^Piano$'}` for an exact match.
+The string `'Piano'` always means `{patch = 'Piano'}`, a reference to a named
+patch. The `name` field labels a patch.
 
 Keep this original two-sound setup handy. Start each of the following lessons from a separate copy so their switch assignments don’t overlap.
 

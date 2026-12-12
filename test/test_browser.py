@@ -34,7 +34,6 @@ def test_legacy_patch_list_setup_compiles_and_exports_current_names(
 ) -> None:
     legacy = {
         'patch_cycles': {'Sounds': [{'operation': 'next-patch-cycle'}]},
-        'patch_cycle_seeds': {'Sounds': 42},
         'scrolling': {'cycles': 'left'},
         'patch_views': {
             'patch': {
@@ -46,7 +45,6 @@ def test_legacy_patch_list_setup_compiles_and_exports_current_names(
     data = compiler.compile_show(legacy, {}, [], target)
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     assert exported['patch_lists']['Sounds'][0]['operation'] == 'next-patch-list'
-    assert exported['patch_list_seeds'] == {'Sounds': 42}
     assert exported['scrolling']['patch_lists'] == 'left'
     assert exported['patch_views']['patch']['fields'][0] == 'patch_list.name'
     assert set(exported['patch_views']['patch']['line_styles']) == {'patch_list.name'}

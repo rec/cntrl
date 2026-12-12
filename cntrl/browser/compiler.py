@@ -254,17 +254,29 @@ def compile_show(
     views: list[display.DisplayPatch] = []
     programs_by_alias: dict[str, list[models.TablePatch]] = {}
     recipes: list[binary_format.Record] = []
-    for patch_list, raw in show.patch_lists.items():
+    for patch_list, raw_list in show.patch_lists.items():
         label = fixed_text(
             patch_list, 64, target, f'patch_lists.{patch_list}', errors, unicode=True
         )
-        if isinstance(raw, dict):
-            context = f'patch_lists.{patch_list}'
+        context = f'patch_lists.{patch_list}'
+        default_instrument = None
+        if isinstance(raw_list, dict):
             try:
-                selector = automatic_patch_lists.Selector.model_validate(raw)
+                selection = (
+                    models.PatchList.model_validate(raw_list)
+                    if 'patches' in raw_list
+                    else models.AutomaticPatchList.model_validate(raw_list)
+                )
             except ValidationError as error:
                 errors.extend(validation_errors(context, error))
                 continue
+        elif isinstance(raw_list, list):
+            selection = raw_list
+        else:
+            errors.append(f'{context}: expected a patch list or table')
+            continue
+        if isinstance(selection, models.AutomaticPatchList):
+            selector = selection
             instrument = instruments.get(selector.instrument)
             if instrument is None:
                 errors.append(f'{context}: unknown instrument {selector.instrument!r}')
@@ -273,7 +285,7 @@ def compile_show(
                 programs_by_alias[selector.instrument] = automatic_patch_lists.programs(
                     entries, instrument
                 )
-            raw = [
+            items: list[object] = [
                 {
                     'instrument': selector.instrument,
                     'program': e.program,
@@ -300,15 +312,22 @@ def compile_show(
                     ),
                 )
             )
-        if not isinstance(raw, list):
-            errors.append(f'patch_lists.{patch_list}: expected a list of Patch values')
-            continue
-        if not raw:
+        elif isinstance(selection, models.PatchList):
+            default_instrument = selection.instrument
+            if default_instrument is not None and default_instrument not in instruments:
+                errors.append(f'{context}: unknown instrument {default_instrument!r}')
+                continue
+            items = selection.patches
+            context += '.patches'
+        else:
+            items = selection
+        if not items:
             errors.append(f'patch_lists.{patch_list}: patch list is empty')
         start = len(roots)
-        for i, value in enumerate(raw):
-            path = f'patch_lists.{patch_list}[{i}]'
-            if (index := compiler.parse(value, path)) is None:
+        for i, value in enumerate(items):
+            path = f'{context}[{i}]'
+            index = compiler.parse(value, path, default_instrument=default_instrument)
+            if index is None:
                 continue
             roots.append(index)
             compiler.browser.append((index, patch_list, path))

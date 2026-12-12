@@ -225,61 +225,42 @@ class PatchCompiler:
         assert binding.on is not None
         return self.add(binding.on, path + '.on')
 
-    def parse(self, raw: object, path: str, name: str | None = None) -> int | None:
+    def parse(
+        self,
+        raw: object,
+        path: str,
+        name: str | None = None,
+        *,
+        default_instrument: str | None = None,
+    ) -> int | None:
         if path.startswith('patch_lists.') and type(raw) is int:
-            if len(self.instruments) != 1:
-                self.errors.append(
-                    f'{path}: a numeric program requires exactly one instrument'
-                )
-                return None
-            raw = {
-                'type': 'program-change',
-                'instrument': next(iter(self.instruments)),
-                'program': raw,
-            }
+            raw = {'program': raw}
         try:
             raw = models.infer_patch_type(raw)
         except ValueError as error:
             self.errors.append(f'{path}: {error}')
             return None
         if (
-            path.startswith('patch_lists.')
-            and isinstance(raw, dict)
-            and 'type' not in raw
-            and 'parent' not in raw
-            and 'patch' not in raw
-            and 'patches' not in raw
-            and 'operation' not in raw
+            isinstance(raw, dict)
             and 'name' in raw
+            and raw.keys() <= {'name', 'instrument', 'bank'}
         ):
-            matches = [
-                (a, e)
-                for a, i in self.instruments.items()
-                for e in self.entries
-                if e.instrument == i.instrument
-                and e.profile == i.profile
-                and e.name == raw['name']
-                and ('instrument' not in raw or raw['instrument'] == a)
-                and ('bank' not in raw or raw['bank'] == e.bank)
-            ]
-            if len(matches) != 1:
-                self.errors.append(
-                    f'{path}: expected one exact program match for {raw["name"]!r}, '
-                    f'found {len(matches)}; qualify with instrument and bank'
-                )
-                return None
-            alias, entry = matches[0]
-            raw = raw | {
-                'type': 'program-change',
-                'instrument': alias,
-                'program': entry.program,
-                'bank': entry.bank,
-            }
+            self.errors.append(
+                f'{path}: name is a label. Use program for an instrument program '
+                'or patch for a named patch'
+            )
+            return None
         try:
             value = normalize_patch(raw)
         except ValidationError as error:
             self.errors.extend(validation_errors(path, error))
             return None
+        if (
+            isinstance(value, models.ProgramChange)
+            and value.instrument is None
+            and default_instrument is not None
+        ):
+            value = value.model_copy(update={'instrument': default_instrument})
         return self.add(value, path, name)
 
     def add(self, value: models.Patch, path: str, name: str | None = None) -> int:

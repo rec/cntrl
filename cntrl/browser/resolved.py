@@ -603,6 +603,9 @@ def _decode(data: bytes) -> dict[str, object]:
     source.pop('patch_tags', None)
     source.pop('artwork_sources', None)
     authored_switches = cast(dict[str, object], source.pop('switches', {}))
+    list_options = cast(
+        dict[str, dict[str, object]], source.pop('patch_list_options', {})
+    )
     result: dict[str, object] = {
         'brightness': flags & 255,
         'animation_color_cycle': bool(flags & 1024),
@@ -885,7 +888,13 @@ def _decode(data: bytes) -> dict[str, object]:
                 cache = 76 + ni * 68 + nc * 68 + position * 82
                 value['display_name'] = _text(data, cache + 12, 64)
             values.append(value)
-        patch_lists[_text(data, address, 64)] = recipe if recipe is not None else values
+        name = _text(data, address, 64)
+        if recipe is not None:
+            patch_lists[name] = recipe | list_options.get(name, {})
+        elif name in list_options:
+            patch_lists[name] = list_options[name] | {'patches': values}
+        else:
+            patch_lists[name] = values
     result['patch_lists'] = patch_lists
     switches: dict[str, object] = {}
     keys = list(authored_switches)

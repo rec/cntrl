@@ -1,4 +1,4 @@
-"""Compact program lists retain MIDI addresses and exact program-name lookup."""
+"""Compact program lists retain MIDI addresses and explicit program selections."""
 
 from copy import deepcopy
 from pathlib import Path
@@ -37,7 +37,7 @@ def show() -> dict[str, object]:
                 ],
             }
         },
-        'patch_lists': {'Live': [{'name': 'Flute'}, {'name': 'Lead'}]},
+        'patch_lists': {'Live': [{'program': 'Flute'}, {'program': 'Lead'}]},
     }
 
 
@@ -61,7 +61,7 @@ def test_keyed_bank_uses_configured_controller_mapping(target: models.Target) ->
         'instruments': {
             'synth': {'channel': 1, 'output': 'din', 'programs': {'3': ['Flute']}}
         },
-        'patch_lists': {'Live': [{'name': 'Flute'}]},
+        'patch_lists': {'Live': [{'program': 'Flute'}]},
     }
     definitions = {
         'profiles': [
@@ -89,7 +89,7 @@ def test_ordered_banks_derive_addresses_from_positions(
     route = {'channel': 1, 'output': 'din'}
     show = {
         'instruments': {'synth': route if external else route | instrument},
-        'patch_lists': {'Live': [{'name': 'Piano'}, {'name': 'Strings'}]},
+        'patch_lists': {'Live': [{'program': 'Piano'}, {'program': 'Strings'}]},
     }
     tables = [{'instruments': {'synth': instrument}}] if external else []
     data = compiler.compile_show(show, {}, tables, target)
@@ -138,7 +138,7 @@ def test_ordered_banks_are_used_by_referenced_patches(target: models.Target) -> 
     assert exported['definitions']['profiles'][0]['banks'] == {'1': {'msb': 1}}
 
 
-def test_name_lookup_is_exact_and_qualifies_ambiguous_instruments(
+def test_list_instrument_defaults_to_inline_programs_only(
     show: dict[str, object], target: models.Target
 ) -> None:
     show['instruments']['other'] = {
@@ -146,13 +146,39 @@ def test_name_lookup_is_exact_and_qualifies_ambiguous_instruments(
         'channel': 2,
         'programs': ['Flute', 'Flute II'],
     }
-    with pytest.raises(compiler_errors.CompilationError, match='found 2'):
+    with pytest.raises(compiler_errors.CompilationError, match='explicit instrument'):
         compiler.compile_show(show, {}, [], target)
-    show['patch_lists'] = {'Live': [{'name': 'Flute', 'instrument': 'other'}]}
+    show['patches'] = {'Flute': {'instrument': 'synth', 'program': 1}}
+    show['patch_lists'] = {
+        'Live': {
+            'instrument': 'other',
+            'seed': 0,
+            'patches': [
+                2,
+                {'program': '^Flute$'},
+                {'instrument': 'synth', 'program': 3},
+                'Flute',
+            ],
+        }
+    }
     data = compiler.compile_show(show, {}, [], target)
-    assert resolved.patch(data, 0)['instrument'] == 'other'
-    show['patch_lists'] = {'Live': [{'name': 'Flut'}]}
-    with pytest.raises(compiler_errors.CompilationError, match='found 0'):
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    live = exported['patch_lists']['Live']
+    assert live['instrument'] == 'other' and live['seed'] == 0
+    assert [(p['instrument'], p['program']) for p in live['patches'][:3]] == [
+        ('other', 2),
+        ('other', 1),
+        ('synth', 3),
+    ]
+    assert live['patches'][3]['patch'] == 'Flute'
+    assert compiler.compile_show(exported, {}, [], target) == data
+
+
+def test_name_alone_does_not_select_a_program(
+    show: dict[str, object], target: models.Target
+) -> None:
+    show['patch_lists'] = {'Live': [{'name': 'Flute'}]}
+    with pytest.raises(compiler_errors.CompilationError, match='name is a label'):
         compiler.compile_show(show, {}, [], target)
 
 
@@ -196,7 +222,7 @@ def test_compact_program_list_can_be_loaded_as_an_external_table(
 ) -> None:
     show = {
         'instruments': {'patchman': {'channel': 1, 'output': 'din'}},
-        'patch_lists': {'Live': [{'name': 'GuitHero'}]},
+        'patch_lists': {'Live': [{'program': '^GuitHero$'}]},
     }
     definitions = {
         'profiles': [
@@ -283,7 +309,7 @@ def test_tag_groups_resolve_after_program_lists_regardless_of_file_order(
     tags = {'instruments': {'synth': {'tags': {'wind': ['Flute', 'Flute']}}}}
     show = {
         'instruments': {'synth': {'channel': 1, 'output': 'din'}},
-        'patch_lists': {'Live': [{'name': 'Flute'}]},
+        'patch_lists': {'Live': [{'program': 'Flute'}]},
     }
     first = compiler.compile_show(show, {}, [tags, program_list], target)
     second = compiler.compile_show(show, {}, [program_list, tags], target)
@@ -302,7 +328,7 @@ def test_name_tags_classify_copies_across_banks(target: models.Target) -> None:
                 'tags': {'wind': ['Flute']},
             }
         },
-        'patch_lists': {'Live': [{'name': 'Flute', 'bank': 3}]},
+        'patch_lists': {'Live': [{'program': 'Flute', 'bank': 3}]},
     }
     definitions = {
         'profiles': [
