@@ -103,6 +103,25 @@ on the guitar first, then in the setup's `[patches]`, which inherits
 The guitar supplies missing MIDI output and channel values. A reference to
 another instrument's patch keeps that instrument's routing.
 
+The same rule applies when you specify an instrument on a program change.
+Add this setup patch to the example above and put `'verse'` in the Mixed list.
+
+```toml
+[patches.verse]
+instrument = 'guitar'
+program = 2
+
+[patches.verse.bindings]
+A = 'boost'
+B = {instrument = 'keys', program = 4, bindings = {A = 'lead'}}
+```
+
+Select verse and press A to run `guitar.boost`. Press B to select program 4
+on the keys. In that binding, A now runs `keys.lead`. The nearest
+`instrument` supplies both the patch names and the default MIDI routing.
+If you omit `instrument` and CNTRL infers the route from the only instrument
+in a setup, that alone doesn't put its patch names in scope.
+
 Without an instrument context, use the full name, such as `'keys.lead'`.
 A bare name like `'duet'` looks only in the setup and its global defaults.
 Each full name must be unique and fit in 63 UTF-8 bytes.

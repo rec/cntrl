@@ -71,16 +71,18 @@ def expand_instrument_patches(show: models.Setup) -> models.Setup:
                 value = normalize_patch(patch)
             except ValidationError as error:
                 raise CompilationError(validation_errors(path, error)) from error
-            definitions[key] = scoped_patch(value, alias, instrument, path).model_dump(
-                exclude_unset=True
-            )
+            definitions[key] = scoped_patch(
+                value, alias, show.instruments, path
+            ).model_dump(exclude_unset=True)
     return show.model_copy(update={'patches': definitions})
 
 
 def scoped_patch(
-    value: models.Patch, alias: str, instrument: models.Instrument, path: str
+    value: models.Patch, alias: str, instruments: Mapping[str, object], path: str
 ) -> models.Patch:
     """Qualify actions while leaving labels and program names alone."""
+
+    instrument = routing_instrument(instruments, alias, path)
 
     def qualify(name: str) -> str:
         return f'{alias}.{name}' if name in instrument.patches else name
@@ -92,6 +94,12 @@ def scoped_patch(
             return {k: visit(v) for k, v in item.items()}
         if not isinstance(item, BaseModel):
             return item
+        if (
+            isinstance(item, models.ProgramChange)
+            and item.instrument is not None
+            and item.instrument != alias
+        ):
+            return scoped_patch(item, item.instrument, instruments, path)
         updates: dict[str, object] = {
             k: visit(v)
             for k in item.model_fields_set
@@ -141,6 +149,32 @@ def display_template(text: str, properties: dict[str, str], path: str) -> str:
     return re.sub(r'{{|}}|\{[^{}]+\}|\{', expand, text)
 
 
+def routing_instrument(
+    instruments: Mapping[str, object], alias: str, path: str
+) -> models.Instrument:
+    if alias not in instruments:
+        raise CompilationError(
+            [f'{path}.instrument: unknown or invalid instrument {alias!r}']
+        )
+    try:
+        return instrument_from_source(alias, instruments[alias])
+    except ValidationError as error:
+        raise CompilationError(
+            validation_errors(f'instruments.{alias}', error)
+        ) from error
+
+
+def resolve_patch_routing(
+    value: models.Patch, show: models.Setup, path: str
+) -> models.Patch:
+    if isinstance(value, models.ProgramChange) and value.bindings:
+        if value.instrument is None:
+            # Infer the route on the entry message, keeping the binding scope implicit.
+            return value
+        return scoped_patch(value, value.instrument, show.instruments, path)
+    return resolve_midi_routing(value, show.instruments, path)
+
+
 def resolve_midi_routing[T: BaseModel](
     value: T, instruments: Mapping[str, object], path: str
 ) -> T:
@@ -167,13 +201,7 @@ def resolve_midi_routing[T: BaseModel](
                         'requires exactly one instrument'
                     ]
                 )
-            alias, raw = next(iter(instruments.items()))
-            try:
-                instrument = instrument_from_source(alias, raw)
-            except ValidationError as error:
-                raise CompilationError(
-                    validation_errors(f'instruments.{alias}', error)
-                ) from error
+            instrument = routing_instrument(instruments, next(iter(instruments)), path)
             return value.model_copy(update={k: getattr(instrument, k) for k in missing})
     return value
 
@@ -317,13 +345,11 @@ class PatchCompiler:
             self.errors.extend(validation_errors(path, error))
             return None
         if default_instrument is not None:
-            value = scoped_patch(
-                value, default_instrument, self.instruments[default_instrument], path
-            )
+            value = scoped_patch(value, default_instrument, self.instruments, path)
         return self.add(value, path, name)
 
     def add(self, value: models.Patch, path: str, name: str | None = None) -> int:
-        value = resolve_midi_routing(value, self.show.instruments, path)
+        value = resolve_patch_routing(value, self.show, path)
         if isinstance(value, models.Derived):
             concrete = resolve_derivation(value, self.show.patches, path)
             index = self.add(concrete, path, name)
@@ -1523,7 +1549,7 @@ class PatchCompiler:
                 )
                 continue
             if not isinstance(value, models.Reference):
-                value = resolve_midi_routing(value, current.instruments, path)
+                value = resolve_patch_routing(value, current, path)
                 leaves.append((value, path, current))
                 continue
             destination = value.document.casefold() if value.document else document
@@ -2080,6 +2106,13 @@ class PatchCompiler:
             | (
                 {'_program': self.program_metadata[i]}
                 if i in self.program_metadata
+                else {}
+            )
+            | (
+                {'_implicit_instrument': True}
+                if isinstance(p, models.ProgramChange)
+                and p.bindings
+                and p.instrument is None
                 else {}
             )
             | self.derivations.get(i, {})

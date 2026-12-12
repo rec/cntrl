@@ -1420,6 +1420,8 @@ def _patch(
             midi_endpoints.ports(endpoint_records(data)),
             {e.route: e.name for e in endpoint_records(data)},
         )
+        if properties.get('_implicit_instrument'):
+            entry.pop('instrument', None)
         original = cast(dict[str, dict[str, object]], properties.get('bindings', {}))
         for slot in range(data[cursor + 66]):
             record = cursor + 220 + slot * BINDING_RECORD_SIZE

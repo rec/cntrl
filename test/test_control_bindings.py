@@ -36,6 +36,93 @@ def test_patch_bindings_round_trip_and_execute(
     subprocess.run([str(binding_runner), str(fixture), '--execute'], check=True)
 
 
+def test_program_bindings_use_the_nearest_instrument() -> None:
+    target = binding_target()
+    source = {
+        'instruments': {
+            'guitar': {
+                'output': 'din',
+                'channel': 1,
+                'patches': {'boost': {'program': 1}},
+            },
+            'keys': {
+                'output': 'din',
+                'channel': 2,
+                'patches': {'boost': {'program': 2}},
+            },
+        },
+        'patches': {
+            'boost': {'instrument': 'keys', 'program': 3},
+            'solo': {
+                'instrument': 'guitar',
+                'program': 42,
+                'bindings': {
+                    'A': 'boost',
+                    'B': {
+                        'instrument': 'keys',
+                        'program': 4,
+                        'bindings': {
+                            'A': 'boost',
+                            'B': {'controller': 7, 'value': 100},
+                        },
+                    },
+                    'C': {'controller': 7, 'value': 90},
+                    'D': 'shared',
+                },
+            },
+            'shared': {'patches': ['boost']},
+        },
+        'patch_lists': {'Live': {'instrument': 'keys', 'patches': ['solo']}},
+    }
+    data = compiler.compile_show(source, {}, [], target)
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    patches = exported['patches']
+    outer = patches['solo']['bindings']
+    inner = outer['B']['bindings']
+    assert outer['A']['patch'] == 'guitar.boost'
+    assert inner['A']['patch'] == 'keys.boost'
+    assert (inner['B']['channel'], outer['C']['channel']) == (2, 1)
+    assert outer['D']['patch'] == 'shared'
+    assert patches['shared']['patches'][0]['patch'] == 'boost'
+    assert exported['patch_lists']['Live']['patches'][0] == {'patch': 'solo'}
+    assert compiler.compile_show(exported, {}, [], target) == data
+
+
+def test_unknown_nested_instrument_cannot_fall_back_to_the_outer_one() -> None:
+    source = {
+        'instruments': {'keys': {'output': 'din', 'channel': 1}},
+        'patches': {
+            'solo': {
+                'instrument': 'keys',
+                'program': 1,
+                'bindings': {'A': {'instrument': 'guitar', 'program': 2}},
+            }
+        },
+    }
+    with pytest.raises(
+        compiler_errors.CompilationError, match="unknown or invalid instrument 'guitar'"
+    ):
+        compiler.compile_show(source, {}, [], binding_target())
+
+
+def test_inferred_midi_route_does_not_change_binding_lookup_on_export() -> None:
+    target = binding_target()
+    source = {
+        'instruments': {
+            'keys': {'output': 'din', 'channel': 1, 'patches': {'lead': {'program': 1}}}
+        },
+        'patches': {
+            'lead': {'program': 2},
+            'solo': {'program': 3, 'bindings': {'A': 'lead'}},
+        },
+        'patch_lists': {'Live': ['solo']},
+    }
+    data = compiler.compile_show(source, {}, [], target)
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    assert exported['patches']['solo']['bindings']['A']['patch'] == 'lead'
+    assert compiler.compile_show(exported, {}, [], target) == data
+
+
 def test_song_patch_names_inherit_bindings() -> None:
     target = binding_target()
     library = songs.Library(
