@@ -242,11 +242,11 @@ public:
         const bool active = pedals.calibrating();
         constexpr uint16_t green = 0x03e0, red = 0xf800;
         const unsigned split = viewport_.width / 3;
-        line(pane, 0, i18n::text(active ? i18n::Message::press_heel_then_toe : i18n::Message::calibrate),
-            vertical(4), vertical(18), title_face(), false, nullptr, 0, viewport_.width, 12, true);
+        page_heading(pane, i18n::text(active ? i18n::Message::press_heel_then_toe : i18n::Message::calibrate), active);
         if (active) pane.lines[0].graphics.foreground = green;
-        line(pane, 1, i18n::text(i18n::Message::calibration_heel), vertical(23), vertical(16), localized_face, true, nullptr, 0, split);
-        line(pane, 2, i18n::text(i18n::Message::calibration_toe), vertical(23), vertical(16), localized_face, true, nullptr, split, 2 * split);
+        const unsigned top = pane.lines[0].graphics.line_height + 2;
+        const unsigned bottom = std::max(viewport_.height, top + pane.graphics.pad) - pane.graphics.pad;
+        const unsigned row_height = (bottom - top) / (prompt ? 6 : 5);
         unsigned row = 0;
         for (unsigned jack = 0; jack < pedals.count() && row < 4; ++jack) {
             if (!enabled(jack)) continue;
@@ -261,20 +261,25 @@ public:
                 const unsigned hundredths = (unsigned(value) * 10000 + ExpressionCalibration::maximum / 2) / ExpressionCalibration::maximum;
                 std::snprintf(text, sizeof(text), "%u.%02u%%", hundredths / 100, hundredths % 100);
             };
-            const unsigned index = 3 + 3 * row, y = vertical(42 + 20 * row);
+            const unsigned index = 3 + 3 * row, y = top + row_height * (row + 1);
             percent(heel);
-            line(pane, index, text, y, vertical(17), localized_face, false, "100.00%", 0, split, 12, true);
+            line(pane, index, text, y, row_height, localized_face, false, "100.00%", 0, split, 12, true);
             percent(toe);
-            line(pane, index + 1, text, y, vertical(17), localized_face, false, "100.00%", split, 2 * split, 12, true);
-            line(pane, index + 2, pedals.name(jack), y, vertical(17), localized_face, false, nullptr, 2 * split, viewport_.width, 12);
+            line(pane, index + 1, text, y, row_height, localized_face, false, "100.00%", split, 2 * split, 12, true);
+            line(pane, index + 2, pedals.name(jack), y, row_height, localized_face, false, nullptr, 2 * split, viewport_.width, 12);
             if (active) {
                 pane.lines[index].graphics.foreground = pane.lines[index + 1].graphics.foreground = capture.ready() ? green : red;
             }
             ++row;
         }
-        if (!row) line(pane, 3, i18n::text(i18n::Message::select_expression_role), vertical(52), vertical(30), localized_face, true);
+        if (row) {
+            line(pane, 1, i18n::text(i18n::Message::calibration_heel), top, row_height, localized_face, true, nullptr, 0, split);
+            line(pane, 2, i18n::text(i18n::Message::calibration_toe), top, row_height, localized_face, true, nullptr, split, 2 * split);
+        } else {
+            line(pane, 1, i18n::text(i18n::Message::select_expression_role), top, row_height * 5, localized_face, true);
+        }
         if (prompt) {
-            line(pane, 15, prompt, vertical(123), vertical(17), localized_face, true);
+            line(pane, 15, prompt, bottom - row_height, row_height, localized_face, true);
             viewport_ = previous_viewport; page_ = previous_page;
         }
         return pane;
@@ -358,7 +363,7 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_view)
 #endif
-    cntrl::Pane view(uint32_t now, const PerformanceStatus &live_status, const cntrl::CableTest::Status &cable = {}, cntrl::Panic::Status panic = cntrl::Panic::Status::ready, unsigned display = 0, unsigned count = 1, const char *contact = "", bool direct_page_switch = true, const uint8_t *contact_style = nullptr, Bitmap contact_artwork = {}) {
+    cntrl::Pane view(uint32_t now, const PerformanceStatus &live_status, const cntrl::CableTest::Status &cable = {}, cntrl::Panic::Status panic = cntrl::Panic::Status::ready, unsigned display = 0, unsigned count = 1, const char *contact = "", const uint8_t *contact_style = nullptr, Bitmap contact_artwork = {}) {
         using R = cntrl::PageSettings;
         const auto &status = status_snapshot ? status_snapshot->performance : live_status;
         dirty_ = false; refreshed_ = now;
@@ -379,7 +384,7 @@ public:
             line(pane, 1, prompt_, vertical(64), vertical(24), settings_[R::status_font], true);
             return pane;
         }
-        if (page_ == Page::language) { language_view(pane, display, now, direct_page_switch); return pane; }
+        if (page_ == Page::language) { language_view(pane, display, now); return pane; }
         if (page_ == Page::pong) { pong_view(pane, display); return pane; }
         if (page_ == Page::midi_monitor) { monitor_view(pane, display, count); return pane; }
         if (page_ == Page::arpeggiator) { arpeggiator_view(pane); return pane; }
@@ -831,7 +836,9 @@ private:
 #endif
         auto &l = pane.lines[index];
         utf8::copy(l.text, sizeof(l.text), text);
-        const bool ordinary = !preview && page_ != Page::cable && page_ != Page::status && page_ != Page::contact && page_ != Page::time && page_ != Page::pong && page_ != Page::memon && page_ != Page::calibrate;
+        const bool custom_body = index && (page_ == Page::calibrate || page_ == Page::language);
+        const bool ordinary = !preview && !custom_body && page_ != Page::cable && page_ != Page::status
+            && page_ != Page::contact && page_ != Page::time && page_ != Page::pong && page_ != Page::memon;
         if (ordinary) {
             if (index) face = 17;
             maximum_size = std::min(maximum_size, index ? (page_ == Page::panic ? 24u : 12u) : 16u);
@@ -888,29 +895,23 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_language_view)
 #endif
-    void language_view(cntrl::Pane &pane, unsigned display, uint32_t now, bool direct_page_switch) {
-        if (!languages) return;
+    void language_view(cntrl::Pane &pane, unsigned display, uint32_t now) {
         if (display) {
-            page_heading(pane, i18n::text(i18n::Message::language));
-            const unsigned inputs[] = {controls_.next_section, controls_.next, controls_.confirm, controls_.back};
-            char labels[4][32];
-            for (unsigned i = 0; i < 4; ++i) {
-                utf8::copy(labels[i], sizeof(labels[i]), languages->input_label(inputs[i]));
-                // Letter switch IDs use the physical uppercase legend.
-                if (labels[i][0] >= 'a' && labels[i][0] <= 'z' && !labels[i][1]) labels[i][0] -= 'a' - 'A';
-            }
-            char text[64];
-            i18n::format(text, sizeof(text), i18n::Message::language_scroll,
-                labels[0], labels[1]);
-            line(pane, 1, text, vertical(40), vertical(20), 17, true, nullptr, 0, 0, 12);
-            i18n::format(text, sizeof(text), i18n::Message::language_select, labels[2]);
-            line(pane, 2, text, vertical(70), vertical(20), 17, true, nullptr, 0, 0, 12);
-            if (direct_page_switch) {
-                i18n::format(text, sizeof(text), i18n::Message::language_next_page, labels[3]);
-                line(pane, 3, text, vertical(100), vertical(20), 17, true, nullptr, 0, 0, 12);
-            }
+            const char *title = i18n::text(i18n::Message::language);
+            page_heading(pane, title);
+            const unsigned inset = std::max(unsigned(pane.graphics.pad), viewport_.corner_radius);
+            if (viewport_.height <= inset || viewport_.width <= 2 * inset) return;
+            const unsigned bottom = viewport_.height - inset;
+            const unsigned right = viewport_.width - inset + pane.graphics.pad;
+            const unsigned top = pane.lines[0].graphics.line_height + 2;
+            if (bottom <= top) return;
+            const unsigned height = std::min(20u, (bottom - top) / 2);
+            constexpr unsigned semibold = 16;
+            line(pane, 1, i18n::text(i18n::Message::select), bottom - 2 * height, height, semibold, false, nullptr, 0, right, 16, true);
+            line(pane, 2, i18n::translated_ui ? title : "language", bottom - height, height, semibold, false, nullptr, 0, right, 16, true);
             return;
         }
+        if (!languages) return;
         const unsigned pad = pane.graphics.pad;
         if (viewport_.width <= 2 * pad || viewport_.height <= 2 * pad) return;
         const unsigned row_height = std::max(16u, viewport_.height * 20 / 128);

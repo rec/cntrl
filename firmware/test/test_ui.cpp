@@ -740,11 +740,32 @@ void test_time_sources_and_clock_output() {
     pages.poll_clock(4240000,1,sink);
     assert(pages.clock_selection() == 0);
 }
+static void language_prompt_uses_two_right_aligned_rows() {
+    Fonts fonts;
+    cntrl::ui::Pages pages(fonts, {160, 128, 0, 8});
+    cntrl::PageSettings settings;
+    settings.words[cntrl::PageSettings::title_height] = 12;
+    settings.words[cntrl::PageSettings::padding] = 2;
+    pages.configure(settings);
+    auto layout = page_fixture(2, {cntrl::PageLayout::language}, {{0}});
+    pages.layout({layout.data()});
+    const auto pane = pages.view(0, {}, {}, {}, 1, 2);
+    assert(pane.heading_band && !std::strcmp(pane.lines[0].text, "Language"));
+    const auto &first = pane.lines[1], &second = pane.lines[2];
+    assert(!std::strcmp(first.text, "Select") && !std::strcmp(second.text, "language"));
+    assert(!pane.lines[3].text[0] && first.y > 64 && second.y > first.y);
+    for (const auto *row : {&first, &second}) {
+        assert(row->graphics.font == 16 && row->graphics.size == 16);
+        const auto ink = fonts.bounds(row->graphics.font, row->graphics.size, 0, row->text);
+        assert(row->x + ink.left + ink.width == 152);
+    }
+}
 void test_calibration_table_shows_raw_percentages_and_capture_status() {
     Fonts fonts;
     cntrl::ui::Pages pages(fonts, {160, 128, 0, 0});
     cntrl::PageSettings settings;
     settings.words[cntrl::PageSettings::title_font] = 8;
+    settings.words[cntrl::PageSettings::title_height] = 12;
     pages.configure(settings);
     auto layout = page_fixture(1, {cntrl::PageLayout::calibrate}, {{0}});
     pages.layout({layout.data()});
@@ -752,19 +773,25 @@ void test_calibration_table_shows_raw_percentages_and_capture_status() {
         cntrl::CalibrationCapture candidate;
         bool active = false;
         bool calibrating() const { return active; }
-        unsigned count() const { return 2; }
+        unsigned count() const { return 4; }
         cntrl::ExpressionCalibration calibration(unsigned jack) const { return jack ? cntrl::ExpressionCalibration{0, 4095} : cntrl::ExpressionCalibration{}; }
         const char *name(unsigned jack) const { return jack ? "Roland" : ""; }
         const cntrl::CalibrationCapture &capture(unsigned) const { return candidate; }
     } pedals;
     auto all = [](unsigned) { return true; };
     auto pane = pages.calibration_view(0, pedals, all);
-    assert(!std::strcmp(pane.lines[0].text, "Calibrate") && pane.lines[0].graphics.foreground == 0);
+    assert(pane.heading_band && !std::strcmp(pane.lines[0].text, "Calibrate"));
+    assert(pane.lines[0].y == 0 && pane.lines[0].graphics.foreground == 0xffff && pane.lines[0].graphics.background == 0);
     assert(pane.lines[0].graphics.font == 8 && pane.lines[1].graphics.font == cntrl::ui::localized_face);
     assert(!std::strcmp(pane.lines[1].text, "Heel") && !std::strcmp(pane.lines[2].text, "Toe"));
     assert(!std::strcmp(pane.lines[3].text, "--.-"));
     assert(!std::strcmp(pane.lines[6].text, "0.00%") && !std::strcmp(pane.lines[7].text, "100.00%"));
     assert(!std::strcmp(pane.lines[8].text, "Roland"));
+    pane = pages.calibration_view(0, pedals, [](unsigned) { return false; });
+    assert(!std::strcmp(pane.lines[1].text, "Select expression role") && !pane.lines[2].text[0]);
+    pane = pages.calibration_view(0, pedals, all, {160, 128, 0, 8}, "Back");
+    assert(pane.lines[14].y < pane.lines[15].y && pane.lines[15].y < 128);
+    assert(!std::strcmp(pane.lines[15].text, "Back"));
     pedals.active = true;
     pedals.candidate.sample(484, 0, 2000);
     pedals.candidate.sample(1000, 100, 2000);
@@ -827,6 +854,7 @@ void picker_moves_the_highlight_over_a_fixed_list_and_scrolls_at_the_edges() {
 
 int main() {
     picker_moves_the_highlight_over_a_fixed_list_and_scrolls_at_the_edges();
+    language_prompt_uses_two_right_aligned_rows();
     test_calibration_table_shows_raw_percentages_and_capture_status();
     test_time_sources_and_clock_output();
     utility_titles_use_the_status_title_font();
