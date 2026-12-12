@@ -8,7 +8,7 @@ animation_display_streams = [0, 1, 0]
 default_midi_output = "din"
 relay_outputs = []
 max_instruments = 65535
-max_patch_cycles = 65535
+max_patch_lists = 65535
 max_patches = 796
 history_depth = 128
 characters = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
