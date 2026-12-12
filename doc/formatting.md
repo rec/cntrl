@@ -1,6 +1,8 @@
 # Make patch names readable
 
-In [show.toml](patches.md), replace the `style` line with these tables. Start with contrasting colors and check the smallest display you will use.
+If you have Piano in several lists, knowing which list you’re in can be as useful as seeing the sound name. A **style** chooses how text looks. A **patch view** chooses what it says.
+
+In [show.toml](patches.md), remove the `style` line at the top. Add these tables at the end of the file.
 
 ```toml
 [style]
@@ -12,13 +14,13 @@ background_color = 'white'
 fields = ['patch_list.name', 'display_name']
 ```
 
-The first line shows the list name and the second shows the patch label. Set `display_name` on a patch to shorten its label without renaming references.
+Run `cntrl emulate show.toml`. You should see black text on white, with Live on the first line and Piano or Flute on the second. Set `display_name` on a patch to shorten its label without renaming references.
 
-To highlight a group of sounds, give the programs a common tag such as `brass` and add a matching style.
+A tag lets you give related sounds the same color. In the instrument table, change the programs line to `programs = ['Piano', {name = 'Flute', tags = 'woodwind'}]`. Add this at the end of the file.
 
 ```toml
-[tag_styles.brass]
+[tag_styles.woodwind]
 foreground_color = '0x804000'
 ```
 
-[Preview the result](emulator.md) before uploading.
+[Preview the result](emulator.md) and switch between Piano and Flute. Only Flute should pick up the new text color.

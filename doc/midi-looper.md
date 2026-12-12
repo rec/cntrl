@@ -1,8 +1,12 @@
 # Loop a phrase
 
-Choose **Loop** in the [recorder’s Commands menu](midi-files.md). Start the [clock](midi-clock.md). With one switch, tap to arm recording for the next beat. Play your phrase and tap again to finish on a beat. The first take sets the loop length.
+A loop is a phrase that repeats while you play over it. Start with a simple four-beat bass line. You’ll use the recorder switch for every step.
 
-Double-tap to play or stop. To overdub, tap during forward playback and again to finish. Overdubs start and end at loop boundaries. **Undo overdub** removes the most recent completed layer.
+1. Set the [tempo](midi-clock.md) and open the verse with the [recorder on B](midi-files.md).
+2. Hold **B** to open **Commands**. Tap to reach **Loop** and double-tap to select it.
+3. Tap **B** to get ready. Recording starts on the next beat. Play four beats and tap again to finish. The first take sets the length of every repeat.
+
+Double-tap to play or stop. An overdub adds a layer on top of the original. To record one, tap during forward playback and again to finish. Overdubs start and end at loop boundaries. **Undo overdub** removes the most recent completed layer.
 
 ## Keep the loop
 

@@ -1,21 +1,33 @@
-# Preview a setup
+# Try your setup with an instrument
 
-Run this from the checkout, replacing `show.toml` with your setup file.
+The emulator lets you rehearse changes before copying anything to a pedal. Start with [the first lesson](cross-platform.md) to install it, then open [your two-sound setup](patches.md).
 
 ```sh
 cntrl emulate show.toml
 ```
 
-Click a switch or press its labelled key. Right-click or Shift-click to hold it while you press another switch. Leaving the window releases held controls. Use the MIDI log to check outgoing messages before connecting an instrument.
+## Play the switches
 
-The emulator keeps changes between runs. Give `--storage` a new directory for a fresh session. Use different directories for simultaneous previews.
+Click a switch or press its letter on the keyboard. Right-click or Shift-click to hold it while you press another switch. Leaving the window releases held controls.
 
-## Try the pedal’s saved setup
+Click **B** until Flute is highlighted, then **A**. Check **MIDI and errors** for `c0 01`, the Program Change for Flute. At first, MIDI stays inside the emulator.
+
+## Hear the result
+
+1. Connect your synthesizer to a MIDI interface on the computer. Set it to receive on channel 1.
+2. Find the emulator output corresponding to `din` in your setup. Choose **Host MIDI…**. If prompted for an input, cancel that choice. For the output, select the interface connected to your synthesizer.
+3. Press **A** again, then play a note on the synthesizer. Program Change selects a sound without playing a note. Try both patches and listen for the difference.
+
+Choose **Host MIDI…** again to disconnect. If the names don’t match the sounds you hear, check the instrument’s current bank and [program numbers](instrument-definitions.md).
+
+## Start from a saved pedal
+
+To try the settings from a connected pedal, use its [serial port](setup-sync.md) in place of `COM4`.
 
 ```sh
 cntrl emulate --port COM4
 ```
 
-Replace `COM4` with the pedal’s USB serial port. This copies the saved setups, selection, assets and preferences into a new local session. Edits in the window stay on the computer.
+The preview starts with the pedal’s saved setups, selection, assets and preferences. Edits in the window stay on the computer.
 
-To repeat a performance, [record a replay](replay.md).
+For file previews, use `cntrl emulate show.toml --storage trial` with a new directory to keep an experiment separate. You can also [save and repeat your switch presses](replay.md).

@@ -1,10 +1,14 @@
 # Define an instrument
 
-Run `cntrl setup create` to make a setup and instrument files. Enter the output name and the receiving channel for each instrument. Leave the next name blank to finish. Review the files before confirming. The wizard leaves existing files alone.
+An instrument file is your address book for one synthesizer. It tells CNTRL where to send messages and which program number goes with each sound. Keeping it in a separate file lets several setups use the same names.
+
+## Start a new project
+
+In a new folder, run `cntrl setup create` to make a setup and instrument files. For this example, name the instrument `keys`. Enter the output name and the receiving channel for each instrument. Leave the next name blank to finish. Review the files before confirming. The wizard leaves existing files alone.
 
 ## Name the sounds
 
-Edit the existing table in `instruments/keys.toml`. Match the alias, output and channel to your rig.
+Suppose the instrument’s first three programs are Piano, a sound you don’t use, and Strings. Edit the existing table in `instruments/keys.toml`. Match the alias, output and channel to your rig.
 
 ```toml
 [instruments.keys]
@@ -32,4 +36,4 @@ instrument_files = ['instruments/keys.toml']
 
 Paths are relative to the file containing the reference. Run `cntrl setup add-patch-list show.toml` with your setup filename to choose sounds.
 
-If an assistant fills in the file, give it the exact model, firmware, expansion banks and MIDI manual. Ask it to cite the program list in comments, leave unknown slots blank and preserve your routing and shared defaults.
+Preview your setup with `cntrl emulate show.toml` using the same filename. Browse to Strings and press A. Look for `c0 02` in **MIDI and errors**. That selects the third program even though only two names appear.

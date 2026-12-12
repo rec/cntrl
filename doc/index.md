@@ -1,20 +1,27 @@
 # CNTRL
 
-CNTRL lets you control MIDI instruments from a pedal. A **setup** tells the pedal where to send MIDI and what each switch does. A **patch** can select a sound, change a parameter or run several actions together.
+Imagine playing piano in a verse and switching to flute for the chorus without taking your hands off the keys. CNTRL lets a foot controller such as the Morningstar MC6 Pro tell your instruments when to change sounds, adjust volume or start playback.
 
-Use **Browser** to choose sounds as you play. For a rehearsed show, build a **setlist** and step through each song. You can try either workflow on your computer before connecting a pedal.
+You describe your instruments and what you want the switches to do in a text file called a **setup**. Try the included setup on a computer first. The **emulator** puts a working pedal on screen so you can see exactly what it sends, even without a pedal or keyboard connected.
 
-After installation, preview a setup with one command.
+## Start here
+
+1. [Install CNTRL and send your first Program Change](cross-platform.md)
+2. [Write a setup for two sounds](patches.md)
+3. [Give a footswitch a job](momentary-latched.md)
+4. [Hear the result on a synthesizer](emulator.md)
+
+## Take it to rehearsal
+
+- [Change sounds and switch assignments together](control-bindings.md)
+- [Step through a song in order](songs.md)
+- [Find the pedal controls, clock and MIDI tools](pages.md)
+- [Install CNTRL on a pedal](firmware.md)
+- [Copy your setup to the pedal](setup-sync.md)
+- [Back up your work](backup.md)
+
+Already installed? Open the first lesson’s pedal from the project directory.
 
 ```sh
 cntrl emulate examples/browser/program-changes.toml
 ```
-
-## Start here
-
-- [Install CNTRL and try two sounds](cross-platform.md)
-- [Build a patch list](patches.md)
-- [Play songs and scenes](control-bindings.md)
-- [Find a pedal page or MIDI tool](pages.md)
-- [Copy a setup and bring edits back](setup-sync.md)
-- [Back up or restore a pedal](backup.md)

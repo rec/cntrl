@@ -1,12 +1,21 @@
 # Return to the original firmware
 
-To check which firmware starts by default, connect the pedal and run this command.
+You can lend the pedal to someone who uses Morningstar’s controls and keep all your CNTRL work. The **default firmware** is the software that starts when you turn the pedal on.
+
+Connect the pedal over USB. Check whether CNTRL is installed and which firmware starts by default.
 
 ```sh
 cntrl factory info
 ```
 
-Use `cntrl factory enable` to start in Morningstar firmware and `cntrl factory disable` to start in CNTRL. Both keep your setups. Expect a restart and USB interruption when switching firmware.
+## Change what starts
+
+The word `factory` means the original Morningstar software.
+
+- To use Morningstar at startup, run `cntrl factory enable`.
+- To return to CNTRL at startup, run `cntrl factory disable`.
+
+Both require CNTRL to be installed. If the requested choice is already active, leave it alone. Allow the pedal to restart and USB to reconnect, then check `cntrl factory info` again.
 
 ## Remove CNTRL
 
@@ -16,7 +25,7 @@ Use `cntrl factory enable` to start in Morningstar firmware and `cntrl factory d
 cntrl factory archive --copy last-show.zip
 ```
 
-Canceling the file dialog or failing verification stops removal. If the pedal changes during capture, start again with a new filename.
+The command checks the ZIP before removing CNTRL. Omit the filename to choose it in a dialog. Canceling the file dialog or failing verification stops removal. If the pedal changes during capture, start again with a new filename.
 
 Use `cntrl factory reset` only if you already have the backup you need. It skips backup and reinstalls stock firmware. Both commands require [current firmware](firmware.md).
 

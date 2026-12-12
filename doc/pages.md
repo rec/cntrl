@@ -1,12 +1,39 @@
-# Find a pedal page
+# Find your way around the pedal
 
-Start in Browser to choose a patch. On the default six-switch layout, press F to cycle through tools. In a song or set, hold F to move forward through tools or click F and hold the second press to go back. Choose **Empty** to give the performance view the whole display.
+A **page** gives the switches a job. For instance, **C** can tap the tempo on Time or freeze a list of messages on MIDI Monitor. Check the page title before pressing a switch.
 
-Press Confirm to open **Setups**, **Songs and setlists**, **Switches** or **Settings**. Use **Settings** to adjust an instrument’s channel. Raw MIDI actions keep their own channel.
+## Try it on screen
 
-## Choose your own pages
+Open the [starter example](cross-platform.md).
 
-The defaults work without a page list. To make a small custom cycle, add these tables to your setup.
+```sh
+cntrl emulate examples/browser/program-changes.toml
+```
+
+On the default MC6 Pro layout, press **F** repeatedly. Watch the tool title change. Stop at **Time** and tap **C** several times at a steady pace. Look for a tempo close to your tapping speed.
+
+When a guide names a control, use these switches in a menu.
+
+| Action | Switch |
+| --- | --- |
+| Previous or Next | A or B |
+| Confirm or open | C |
+| Previous Section or Next Section | D or E |
+| Back | F |
+
+At **Setups**, **Songs and setlists**, **Switches** or **Settings**, press **C** to enter. Press **F** to back out before browsing pages again. During a [song](songs.md), hold **F** to browse tools. A short click advances the song.
+
+## Choose a tool
+
+- **No sound?** [Watch MIDI traffic](midi-monitor.md), [check a cable](midi-cable-test.md) or [stop stuck notes](panic.md).
+- **Connecting equipment?** [Route MIDI between ports](midi-processing.md) or [use the pedal as a computer interface](midi-interface.md).
+- **Playing in time?** [Set the tempo](midi-clock.md), [arpeggiate a chord](arpeggiator.md) or [loop a phrase](midi-looper.md).
+- **Saving a performance?** [Record or play a MIDI file](midi-files.md).
+- **Changing the display?** [Choose a language](languages.md), [display a cue](text-messages.md) or [style labels](formatting.md).
+
+## Keep just two pages
+
+When troubleshooting, you might want only Browser and MIDI Monitor. A **region** is an area of the display that cycles through a list of pages. Add this to a copy of [show.toml](patches.md) to try one region.
 
 ```toml
 [pages.sounds]
@@ -19,12 +46,4 @@ type = 'midi-monitor'
 pages = ['sounds', 'traffic']
 ```
 
-Include every page you want to reach in a custom cycle.
-
-## Choose a tool
-
-- [Read MIDI traffic](midi-monitor.md), [check a cable](midi-cable-test.md) or [stop stuck notes](panic.md)
-- [Route MIDI](midi-processing.md) or [connect a computer](midi-interface.md)
-- [Set the tempo](midi-clock.md), [arpeggiate notes](arpeggiator.md) or [loop a phrase](midi-looper.md)
-- [Record or play a MIDI file](midi-files.md)
-- [Choose a language](languages.md), [display a cue](text-messages.md) or [style labels](formatting.md)
+Reopen the copy and press F to switch between the two pages. This list replaces the usual choices. Remove all three tables to restore the defaults.

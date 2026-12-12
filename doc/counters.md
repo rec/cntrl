@@ -1,6 +1,8 @@
 # Step through controller values
 
-This switch changes volume in steps of five. At either limit the direction reverses.
+Use a **counter** when two volume levels aren’t enough. Each press changes a stored number and sends the new value to the instrument. Here controller 7 sets the volume on channel 1.
+
+Start with a fresh copy of [show.toml](patches.md). If you’ve already assigned A to sustain, remove that assignment first. Add both sections below. The first defines the range and the second connects the switch to it.
 
 ```toml
 [counters.volume]
@@ -18,5 +20,7 @@ boundary = 'bounce'
 button = 'A'
 on = {operation = 'scroll-counter', counter = 'volume'}
 ```
+
+Reopen the setup in the emulator. Find **Switches** with **F** and open it with **C**. Starting from 90, press **A** five times. In **MIDI and errors**, look for messages beginning `b0 07`. The last byte should read `5f`, `64`, `69`, `6e`, then `69`. Those are the hexadecimal values for 95, 100, 105, 110 and 105. The fifth press goes down because `bounce` reverses at the limit.
 
 Omit `boundary` to wrap to the other end. Use `direction = 'backward'` in the action to step the other way.
