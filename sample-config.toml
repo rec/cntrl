@@ -1,0 +1,392 @@
+pickup = false
+pickup_pairing_ms = 2
+loop_stop_reset_controls = false
+loop_stop_neutral_values = []
+seed = 23
+fill_in_styles = true
+inline_patches = true
+background_color = "0xFFF8D8"
+foreground_brightness_limit = 0.5
+take_first_match = false
+fast_debounce = true
+fast_switches = "A"
+brightness = 192
+
+# Full-display buffers: 0 disables scrolling; 1 trades rendering work for RAM.
+frame_buffers = 1
+
+# Enable scrolling and movie playback; target_pulse remains independent.
+use_animations = true
+
+splash_movie = []
+idle_movie = []
+animation_color_cycle = false
+is_midi_interface = false
+usb_device_midi = true
+usb_host_midi = true
+forward_device_to_host = true
+
+# Idle seconds; 0 disables the screensaver.
+screensaver_timeout = 0
+
+pad = 4
+contrast = 0.6
+tags = []
+
+[bindings]
+
+[regions.performance]
+
+pages = ["browser"]
+
+[regions.tools]
+
+pages = ["contact", "status", "cable-test", "panic", "midi-monitor", "arpeggiator", "time", "language", "setups", "songs-and-setlists", "switches", "settings", "calibration", "pong", "memon"]
+
+[layout]
+
+order = ["performance", "tools"]
+left_wins = false
+focus = "tools"
+
+[midi]
+
+# Validate entries independently so one malformed patch cannot hide others.
+[instruments]
+
+[patches]
+
+[patch_lists]
+
+[patch_list_seeds]
+
+[definitions]
+
+profiles = []
+programs = []
+
+[fonts]
+
+[target_pulse]
+
+delay = 2.0
+period = 4.0
+minimum = 64
+maximum = 128
+
+[navigation]
+
+page_forward = "sample"
+page_back = "sample"
+song_forward = "sample"
+song_backward = "sample"
+hold_delay = 1.5
+repeat_interval = 1.0
+
+[page_settings]
+
+clock_outputs = []
+clock_bpms = [120]
+autoselect_clock = true
+refresh_interval = 1.0
+clock_timeout = 0.25
+clocks_per_quarter = 24
+clock_average_beats = 1
+tap_intervals = 4
+minimum_taps = 2
+minimum_interval = 0.1
+reset_gap = 3.0
+flash_fraction = 0.4
+flasher_diameter = 40
+annulus = 5
+title_height = 12
+tempo_height = 40
+padding = 2
+tempo_font = "CourierPrime"
+status_font = "TamzenBold7x13"
+title_font = "AtkinsonNextSemiBold"
+off_color = "0x600000"
+on_color = "0xFF0000"
+ring_color = "black"
+background_color = "0xFFF085"
+digits = 3
+decimals = 2
+
+[page_settings.memon]
+
+channel = 1
+device = "din"
+notes = [0, 4, 7, 10]
+note_offset = 60
+velocity = 100
+note_duration = 0.25
+gap_duration = 0.25
+error_duration = 2.0
+error_chord = []
+timeout = 5.0
+show_remaining_time = true
+repeat_requests = false
+timed = true
+cooperative = false
+mono = true
+
+[page_settings.memon.style]
+
+font = "AtkinsonNextSemiBold"
+foreground_color = "white"
+background_color = "black"
+tile_colors = ["0x884DFF", "0xFF7A1A", "0x00B8A0", "0xFFF1D6"]
+color_offset = 64
+
+[page_settings.contact_style]
+
+image = "contact.png"
+background_color = "navy"
+foreground_color = "white"
+font_name = "Arimo"
+
+[page_settings.arpeggiator]
+
+inputs = ["usb"]
+outputs = ["usb"]
+channels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+events = 128
+transpose = 0
+output_channel = 1
+mode = "poly"
+gate = "4/5"
+seed = 42
+
+[page_settings.arpeggiator.selection]
+
+kind = "ascending"
+
+[page_settings.arpeggiator.rhythm]
+
+kind = "grid"
+step = "1/4 beat"
+
+[page_settings.looper]
+
+inputs = ["usb"]
+outputs = ["usb"]
+channels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+events = 512
+transpose = 0
+output_channel = 1
+
+[page_settings.expression]
+
+[pages.contact]
+
+type = "contact"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.status]
+
+type = "status"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.cable-test]
+
+type = "cable-test"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.panic]
+
+type = "panic"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.midi-monitor]
+
+type = "midi-monitor"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.arpeggiator]
+
+type = "arpeggiator"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.time]
+
+type = "time"
+ram2_bytes = 0
+min_displays = 2
+give_up_displays = []
+patch = "sample"
+
+[pages.language]
+
+type = "language"
+ram2_bytes = 0
+min_displays = 2
+give_up_displays = []
+patch = "sample"
+
+[pages.setups]
+
+type = "setups"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.songs-and-setlists]
+
+type = "songs-and-setlists"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.switches]
+
+type = "switches"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.settings]
+
+type = "settings"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.calibration]
+
+type = "calibrate"
+ram2_bytes = 0
+min_displays = 1
+give_up_displays = []
+patch = "sample"
+
+[pages.pong]
+
+type = "pong"
+ram2_bytes = 0
+min_displays = 3
+give_up_displays = []
+patch = "sample"
+
+[pages.memon]
+
+type = "memon"
+ram2_bytes = 0
+min_displays = 3
+give_up_displays = []
+patch = "sample"
+
+[pages.browser]
+
+type = "browser"
+ram2_bytes = 0
+min_displays = 0
+give_up_displays = []
+patch = "sample"
+
+[scrolling]
+
+horizontal_duration = 0.075
+vertical_duration = 0.2
+send = "right"
+patches = "right"
+patch_lists = "right"
+
+[trs_ports]
+
+[auxiliary_switches]
+
+[relays]
+
+[style]
+
+image = "sample"
+background_color = "sample"
+foreground_color = "sample"
+font_name = "sample"
+horizontal_scale = 1.0
+
+
+[displays.next]
+
+view = "patch"
+pad = 0
+
+[displays.next.style]
+
+image = "sample"
+background_color = "sample"
+foreground_color = "sample"
+font_name = "sample"
+horizontal_scale = 1.0
+
+[displays.sent]
+
+view = "patch"
+pad = 0
+
+[displays.sent.style]
+
+image = "sample"
+background_color = "sample"
+foreground_color = "sample"
+font_name = "sample"
+horizontal_scale = 1.0
+
+[displays.undo]
+
+view = "patch"
+pad = 0
+
+[displays.undo.style]
+
+image = "sample"
+background_color = "sample"
+foreground_color = "sample"
+font_name = "sample"
+horizontal_scale = 1.0
+
+[patch_views.patch]
+
+fields = ["patch_list.name", "display_name"]
+
+[patch_views.patch.style]
+
+image = "sample"
+background_color = "sample"
+foreground_color = "sample"
+font_name = "sample"
+horizontal_scale = 1.0
+
+[patch_views.patch.line_styles]
+
+[tag_styles]
+
+[parameters]
+
+[counters]
+
+[switches]
+
+[multistates]

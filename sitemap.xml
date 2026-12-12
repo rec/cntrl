@@ -4,19 +4,76 @@
         <loc>https://rec.github.io/cntrl/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/feature-modules/</loc>
+        <loc>https://rec.github.io/cntrl/arpeggiator/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/auxiliary-switches/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/backup/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/control-bindings/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/counters/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/cross-platform/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/emulator/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/factory/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/firmware/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/formatting/</loc>
       </url>
       <url>
+        <loc>https://rec.github.io/cntrl/global-config/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/instrument-definitions/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/keyboard/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/languages/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/lfos/</loc>
+      </url>
+      <url>
         <loc>https://rec.github.io/cntrl/midi-cable-test/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/midi-clock/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/midi-files/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/midi-interface/</loc>
       </url>
       <url>
+        <loc>https://rec.github.io/cntrl/midi-looper/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/midi-monitor/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/midi-processing/</loc>
+      </url>
+      <url>
         <loc>https://rec.github.io/cntrl/momentary-latched/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/pages/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/panic/</loc>
@@ -25,13 +82,316 @@
         <loc>https://rec.github.io/cntrl/patches/</loc>
       </url>
       <url>
+        <loc>https://rec.github.io/cntrl/pickup/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/recovery/</loc>
+      </url>
+      <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/animation/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/animation/asset/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/animation/cli/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/animation/movies/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/arpeggiator/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/automatic_patch_lists/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/backups/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/banked/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/binary_format/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/cli/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/compiler/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/compiler_errors/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/compiler_inputs/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/compiler_wire/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/core_midi/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/counters/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/data_files/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/device_globals/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/device_settings/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/devices/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/disk_speed/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/display/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/formatting/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/global_config/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/global_overlay/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/graphics/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/history/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/inputs/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/languages/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/layout/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/lfos/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/loop_reset/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/looper/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/memon/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/midi_assets/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/midi_endpoints/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/midi_messages/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/midi_processing/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/models/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/page_settings/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/patch_graph/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/pickup/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/relay_outputs/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/resolved/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/setup_bundle/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/setup_compiler/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/setup_create/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/setup_sync/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/setup_sync_sources/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/setup_sync_store/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/song_artwork/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/songs/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/source_archive/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/storage_info/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/transport/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/usb_frames/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/browser/zip_backup/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/build/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/catalogue/</loc>
       </url>
       <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/crashes/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/backend/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/cli/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/corrections/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/errors/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/font_comparison/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/gui/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/host_midi/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/layout/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/localization/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/memon_audio/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/midi_history/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/mirror/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/preview_cache/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/emulator/replay/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/entrypoint/</loc>
+      </url>
+      <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/enums/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/file_lock/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/firmware/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/firmware/build_info/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/firmware/capabilities/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/firmware/distribution/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/firmware/intel_hex/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/firmware/native_cache/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/flash/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/assets/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/bdf/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/bitmap/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/catalogue/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/characters/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/outline/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/provision/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/raster/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/status/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/fonts/ui/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/importing/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/localization/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/localization/build/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/localization/catalogue/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/maker/</loc>
@@ -43,7 +403,7 @@
         <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/bitmap_raster/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/backup_inventory/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/boot_switch/</loc>
@@ -52,81 +412,150 @@
         <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/build_bitmap_fonts/</loc>
       </url>
       <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/build_entry/</loc>
+      </url>
+      <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/build_font_metrics/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/build_target/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/check_package/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/code_footprint/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/diagnostic_control/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/diagnostic_control/build_entry/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/diagnostic_control/flash_entry/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/diagnostic_control/qualify_entry/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/doom/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/doom/flash_cache/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/emulator/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/emulator/doom/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/emulator/doom_cards/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/emulator/profiles/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/export_fonts/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/factory/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/firmware/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/font_assets/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/firmware_upload/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/flash_entry/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/flash_target/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/font_coverage/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/font_diagnostics/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/import_backup/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/import_entry/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/legacy_usb/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/native_raster/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/native_tests/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/prepare_performance_fonts/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/qualify_entry/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/qualify_usb_midi/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/sparse_fonts/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/release/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/splash/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/splash/asset/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/stock_usb/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/splash/cli/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/toolchain/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/storage_info/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/transport_trace/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/upload_helper/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/updater_provision/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/usb_reliability/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/usb_reliability_entry/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/reference/cntrl/models/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/qualify/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/cli/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/source_files/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/compiler/</loc>
+        <loc>https://rec.github.io/cntrl/reference/cntrl/target_process/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/data_files/</loc>
+        <loc>https://rec.github.io/cntrl/relay-outputs/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/display/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/formatting/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/graphics/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/history/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/models/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/resolved/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/right_pages/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/songs/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/cntrl/reference/cntrl/patch_switcher/transport/</loc>
+        <loc>https://rec.github.io/cntrl/replay/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/cntrl/setup-revision-history/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/cntrl/upload_helper/</loc>
+        <loc>https://rec.github.io/cntrl/setup-sync/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/sync/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/cntrl/text-messages/</loc>
       </url>
 </urlset>

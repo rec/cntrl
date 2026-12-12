@@ -1,0 +1,7498 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="🤖 custom firmware for MIDI controllers, with a ripping example 🤖">
+      
+      
+      
+        <link rel="canonical" href="https://rec.github.io/cntrl/reference/cntrl/maker/morningstar/mc/flash_target/">
+      
+      
+      
+        <link rel="prev" href="../flash_entry/">
+      
+      
+        <link rel="next" href="../font_coverage/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../../../../assets/images/favicon.png">
+      <meta name="generator" content="zensical-0.0.74">
+    
+    
+      
+        <title>flash_target - cntrl</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../../../../../assets/stylesheets/modern/main.4ab2de0c.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../../../../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../../../../.." title="cntrl" class="md-header__button md-logo" aria-label="cntrl" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            cntrl
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              flash_target
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../../../../.." title="cntrl" class="md-nav__button md-logo" aria-label="cntrl" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    cntrl
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CNTRL
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../arpeggiator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Arpeggiate a chord
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../auxiliary-switches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Add an external footswitch
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../backup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Back up or restore your pedal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../control-bindings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Play songs and scenes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../counters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Step through controller values
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../cross-platform/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Try your first setup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../emulator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Preview a setup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../factory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Return to the original firmware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../firmware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Install or update pedal firmware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../formatting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Make patch names readable
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../global-config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Share settings across setups
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../instrument-definitions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Define an instrument
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../keyboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use a USB keyboard
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../languages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Change the display language
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../lfos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Add vibrato to a patch
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../midi-cable-test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test a MIDI cable
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../midi-clock/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Set the tempo
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../midi-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Record and play MIDI files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../midi-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use the pedal as a MIDI interface
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../midi-looper/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Loop a phrase
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../midi-monitor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Check MIDI traffic
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../midi-processing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Route MIDI between ports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../momentary-latched/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Assign a footswitch
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../pages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Find a pedal page
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../panic/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Stop stuck notes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../patches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Build a patch list
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../pickup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Avoid sudden controller jumps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../recovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Restore a directory backup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../relay-outputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Switch an amplifier channel
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../replay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Repeat a performance
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../setup-revision-history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Restore an earlier setup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../setup-sync/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Copy a setup to the pedal
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../sync/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Bring pedal edits back to your files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../../text-messages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Display a cue
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_36" id="__nav_36_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_36_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_36">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  API Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  cntrl
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1" id="__nav_36_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_36_1_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_36_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  cntrl
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../animation/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  animation
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_2" id="__nav_36_1_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_36_1_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  animation
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../animation/asset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  asset
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../animation/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  cli
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../animation/movies/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  movies
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../browser/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  browser
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_3" id="__nav_36_1_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_36_1_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  browser
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/arpeggiator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  arpeggiator
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/automatic_patch_lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  automatic_patch_lists
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/backups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  backups
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/banked/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  banked
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/binary_format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  binary_format
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  cli
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/compiler/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  compiler
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/compiler_errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  compiler_errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/compiler_inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  compiler_inputs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/compiler_wire/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  compiler_wire
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/core_midi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  core_midi
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/counters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  counters
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/data_files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  data_files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/device_globals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  device_globals
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/device_settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  device_settings
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/devices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  devices
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/disk_speed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  disk_speed
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/display/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  display
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/formatting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  formatting
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/global_config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  global_config
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/global_overlay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  global_overlay
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/graphics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  graphics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  history
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  inputs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/languages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  layout
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/lfos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  lfos
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/loop_reset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  loop_reset
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/looper/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  looper
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/memon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  memon
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/midi_assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  midi_assets
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/midi_endpoints/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  midi_endpoints
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/midi_messages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  midi_messages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/midi_processing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  midi_processing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/page_settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  page_settings
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/patch_graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  patch_graph
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/pickup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  pickup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/relay_outputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  relay_outputs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/resolved/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  resolved
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/setup_bundle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  setup_bundle
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/setup_compiler/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  setup_compiler
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/setup_create/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  setup_create
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/setup_sync/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  setup_sync
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/setup_sync_sources/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  setup_sync_sources
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/setup_sync_store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  setup_sync_store
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/song_artwork/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  song_artwork
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/songs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  songs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/source_archive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  source_archive
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/storage_info/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  storage_info
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/transport/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  transport
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/usb_frames/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  usb_frames
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../browser/zip_backup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  zip_backup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  build
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../catalogue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  catalogue
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../crashes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  crashes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../emulator/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  emulator
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_7" id="__nav_36_1_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_36_1_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  emulator
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/backend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  backend
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  cli
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/corrections/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  corrections
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/font_comparison/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  font_comparison
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/gui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  gui
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/host_midi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  host_midi
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/layout/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  layout
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/localization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  localization
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/memon_audio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  memon_audio
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/midi_history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  midi_history
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/mirror/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  mirror
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/preview_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  preview_cache
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../emulator/replay/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  replay
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../entrypoint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  entrypoint
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../enums/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  enums
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../file_lock/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  file_lock
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_11" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../firmware/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  firmware
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_11" id="__nav_36_1_11_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_36_1_11_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_11">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  firmware
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../firmware/build_info/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  build_info
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../firmware/capabilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  capabilities
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../firmware/distribution/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  distribution
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../firmware/intel_hex/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  intel_hex
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../firmware/native_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  native_cache
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../flash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  flash
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_13" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../fonts/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  fonts
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_13" id="__nav_36_1_13_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_36_1_13_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_13">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  fonts
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/assets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  assets
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/bdf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  bdf
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/bitmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  bitmap
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/catalogue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  catalogue
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/characters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  characters
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/outline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  outline
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/provision/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  provision
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/raster/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  raster
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  status
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../fonts/ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  ui
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../importing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  importing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_15" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../localization/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  localization
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_15" id="__nav_36_1_15_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_36_1_15_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_15">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  localization
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../localization/build/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  build
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../localization/catalogue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  catalogue
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_16" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  maker
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_16" id="__nav_36_1_16_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_36_1_16_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_36_1_16">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  maker
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_16_2" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  morningstar
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_16_2" id="__nav_36_1_16_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_36_1_16_2_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_36_1_16_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  morningstar
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_16_2_2" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  mc
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_16_2_2" id="__nav_36_1_16_2_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="5" aria-labelledby="__nav_36_1_16_2_2_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_36_1_16_2_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  mc
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../backup_inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  backup_inventory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../boot_switch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  boot_switch
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../build_bitmap_fonts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  build_bitmap_fonts
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../build_entry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  build_entry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../build_font_metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  build_font_metrics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../build_target/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  build_target
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../check_package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  check_package
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../code_footprint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  code_footprint
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_16_2_2_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../diagnostic_control/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  diagnostic_control
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_16_2_2_10" id="__nav_36_1_16_2_2_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="6" aria-labelledby="__nav_36_1_16_2_2_10_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_16_2_2_10">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  diagnostic_control
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diagnostic_control/build_entry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  build_entry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diagnostic_control/flash_entry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  flash_entry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diagnostic_control/qualify_entry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  qualify_entry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_16_2_2_11" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../doom/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  doom
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_16_2_2_11" id="__nav_36_1_16_2_2_11_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="6" aria-labelledby="__nav_36_1_16_2_2_11_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_16_2_2_11">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  doom
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../doom/flash_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  flash_cache
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_36_1_16_2_2_12" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../emulator/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  emulator
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_36_1_16_2_2_12" id="__nav_36_1_16_2_2_12_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="6" aria-labelledby="__nav_36_1_16_2_2_12_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_36_1_16_2_2_12">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  emulator
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../emulator/doom/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  doom
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../emulator/doom_cards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  doom_cards
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../emulator/profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  profiles
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../export_fonts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  export_fonts
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../factory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  factory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../firmware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  firmware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../firmware_upload/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  firmware_upload
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../flash_entry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  flash_entry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  flash_target
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  flash_target
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        flash_target
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.FLASH_LOCK_DIRECTORY" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        FLASH_LOCK_DIRECTORY
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.RETRY_DELAYS" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        RETRY_DELAYS
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.STORAGE_RECOVERY" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        STORAGE_RECOVERY
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.LEGACY_STORAGE_RECOVERY" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        LEGACY_STORAGE_RECOVERY
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Flash
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Flash">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        directory
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.recover_from" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        recover_from
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        resources
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.doom_assets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        doom_assets
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.port" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        port
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.serial" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        serial
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.first_install" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        first_install
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.stock_version" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        stock_version
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.editor_backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        editor_backup
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.legacy_usb" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        legacy_usb
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.prepare_only" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        prepare_only
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.FlashError" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        FlashError
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        run
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        wait_disconnected
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        wait_halfkay
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.install_starter" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        install_starter
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.main" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        main
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../font_coverage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  font_coverage
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../font_diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  font_diagnostics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../import_backup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  import_backup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../import_entry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  import_entry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../legacy_usb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  legacy_usb
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native_raster/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  native_raster
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native_tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  native_tests
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../prepare_performance_fonts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  prepare_performance_fonts
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qualify_entry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  qualify_entry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qualify_usb_midi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  qualify_usb_midi
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  release
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../splash/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  splash
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stock_usb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  stock_usb
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../toolchain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  toolchain
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../transport_trace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  transport_trace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../updater_provision/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  updater_provision
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usb_reliability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  usb_reliability
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usb_reliability_entry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  usb_reliability_entry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../qualify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  qualify
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../source_files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  source_files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../target_process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  target_process
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        flash_target
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.FLASH_LOCK_DIRECTORY" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        FLASH_LOCK_DIRECTORY
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.RETRY_DELAYS" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        RETRY_DELAYS
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.STORAGE_RECOVERY" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        STORAGE_RECOVERY
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.LEGACY_STORAGE_RECOVERY" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        LEGACY_STORAGE_RECOVERY
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Flash
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Flash">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.directory" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        directory
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.recover_from" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        recover_from
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        resources
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.doom_assets" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        doom_assets
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.port" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        port
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.serial" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        serial
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.first_install" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        first_install
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.stock_version" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        stock_version
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.editor_backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        editor_backup
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.legacy_usb" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        legacy_usb
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.Flash.prepare_only" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        prepare_only
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.FlashError" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        FlashError
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        run
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        wait_disconnected
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        wait_halfkay
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.install_starter" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        install_starter
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cntrl.maker.morningstar.mc.flash_target.main" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        main
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+
+  <h1>flash_target</h1>
+
+<div class="doc doc-object doc-module">
+
+
+
+<a id="cntrl.maker.morningstar.mc.flash_target"></a>
+    <div class="doc doc-contents first">
+
+        <p>Back up the MC6 Pro, upload its built image, restore and verify saved data.</p>
+
+
+
+
+
+
+
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.FLASH_LOCK_DIRECTORY" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">FLASH_LOCK_DIRECTORY</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span> <span class="o">/</span> <span class="s1">'.cntrl'</span> <span class="o">/</span> <span class="s1">'flash'</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.FLASH_LOCK_DIRECTORY" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.RETRY_DELAYS" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">RETRY_DELAYS</span> <span class="o">=</span> <span class="p">(</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.RETRY_DELAYS" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.STORAGE_RECOVERY" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">STORAGE_RECOVERY</span> <span class="o">=</span> <span class="s1">'CNTRL ERROR deployment-recovery'</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.STORAGE_RECOVERY" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.LEGACY_STORAGE_RECOVERY" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">LEGACY_STORAGE_RECOVERY</span> <span class="o">=</span> <span class="s1">'CNTRL reconnected in storage recovery; checking build after restore'</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-module-attribute"><code>module-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.LEGACY_STORAGE_RECOVERY" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.Flash" class="doc doc-heading">
+            <code>Flash</code>
+
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="pydantic.BaseModel">BaseModel</span></code></p>
+
+
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>cntrl/maker/morningstar/mc/flash_target.py</code></summary>
+                <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-33">33</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-34">34</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-35">35</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-36">36</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-37">37</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-38">38</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-39">39</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-40">40</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-41">41</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-42">42</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-43">43</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-44">44</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-33"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-33" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-33"></a><span class="k">class</span><span class="w"> </span><span class="nc">Flash</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">,</span> <span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-34"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-34" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-34"></a>    <span class="n">directory</span><span class="p">:</span> <span class="n">Path</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-35"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-35" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-35"></a>    <span class="n">recover_from</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-36"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-36" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-36"></a>    <span class="n">resources</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-37"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-37" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-37"></a>    <span class="n">doom_assets</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-38"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-38" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-38"></a>    <span class="n">port</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-39"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-39" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-39"></a>    <span class="n">serial</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">pattern</span><span class="o">=</span><span class="sa">r</span><span class="s1">'^[0-9]+$'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-40"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-40" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-40"></a>    <span class="n">first_install</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-41"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-41" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-41"></a>    <span class="n">stock_version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-42"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-42" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-42"></a>    <span class="n">editor_backup</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-43"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-43" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-43"></a>    <span class="n">legacy_usb</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__span-0-44"><a id="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-44" name="cntrl.maker.morningstar.mc.flash_target.Flash--source--__codelineno-0-44"></a>    <span class="n">prepare_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+</span></code></pre></div></td></tr></table></div>
+              </details>
+
+
+
+<div class="doc doc-children">
+
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.directory" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.directory" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.recover_from" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">recover_from</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.recover_from" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.resources" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">resources</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.resources" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.doom_assets" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">doom_assets</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.doom_assets" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.port" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">port</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.port" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.serial" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">serial</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">pattern</span><span class="o">=</span><span class="s1">'^[0-9]+$'</span><span class="p">)</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.serial" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.first_install" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">first_install</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.first_install" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.stock_version" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">stock_version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.stock_version" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.editor_backup" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">editor_backup</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.editor_backup" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.legacy_usb" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">legacy_usb</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.legacy_usb" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="cntrl.maker.morningstar.mc.flash_target.Flash.prepare_only" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">prepare_only</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></code>
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-class-attribute"><code>class-attribute</code></small>
+      <small class="doc doc-label doc-label-instance-attribute"><code>instance-attribute</code></small>
+  </span>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.Flash.prepare_only" class="headerlink" title="Permanent link">&para;</a></h3>
+
+
+    <div class="doc doc-contents ">
+
+    </div>
+
+</div>
+
+
+
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-class">
+
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.FlashError" class="doc doc-heading">
+            <code>FlashError</code>
+
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.FlashError" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+            <p class="doc doc-class-bases">
+              Bases: <code><span title="ValueError">ValueError</span></code></p>
+
+
+
+        <p>The installer could not complete the firmware flash.</p>
+
+
+
+
+
+
+
+
+              <details class="mkdocstrings-source">
+                <summary>Source code in <code>cntrl/maker/morningstar/mc/flash_target.py</code></summary>
+                <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.FlashError--source--__codelineno-0-47">47</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.FlashError--source--__codelineno-0-48">48</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="cntrl.maker.morningstar.mc.flash_target.FlashError--source--__span-0-47"><a id="cntrl.maker.morningstar.mc.flash_target.FlashError--source--__codelineno-0-47" name="cntrl.maker.morningstar.mc.flash_target.FlashError--source--__codelineno-0-47"></a><span class="k">class</span><span class="w"> </span><span class="nc">FlashError</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.FlashError--source--__span-0-48"><a id="cntrl.maker.morningstar.mc.flash_target.FlashError--source--__codelineno-0-48" name="cntrl.maker.morningstar.mc.flash_target.FlashError--source--__codelineno-0-48"></a><span class="w">    </span><span class="sd">"""The installer could not complete the firmware flash."""</span>
+</span></code></pre></div></td></tr></table></div>
+              </details>
+
+    </div>
+
+</div>
+
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.run" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">run</span><span class="p">(</span><span class="n">command</span><span class="p">:</span> <span class="n">Flash</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">connection_factory</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Path</span><span class="p">],</span> <span class="n">transport</span><span class="o">.</span><span class="n">SerialConnection</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span></code>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.run" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>cntrl/maker/morningstar/mc/flash_target.py</code></summary>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-51">51</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-52">52</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-53">53</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-54">54</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-55">55</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-56">56</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-57">57</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-58">58</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-59">59</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-60">60</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-61">61</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-62">62</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-63">63</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-51"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-51" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-51"></a><span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-52"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-52" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-52"></a>    <span class="n">command</span><span class="p">:</span> <span class="n">Flash</span><span class="p">,</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-53"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-53" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-53"></a>    <span class="o">*</span><span class="p">,</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-54"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-54" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-54"></a>    <span class="n">connection_factory</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Path</span><span class="p">],</span> <span class="n">transport</span><span class="o">.</span><span class="n">SerialConnection</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-55"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-55" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-55"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-56"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-56" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-56"></a>    <span class="k">try</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-57"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-57" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-57"></a>        <span class="k">with</span> <span class="p">(</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-58"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-58" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-58"></a>            <span class="n">writer_lock</span><span class="p">(</span><span class="n">FLASH_LOCK_DIRECTORY</span><span class="p">,</span> <span class="n">operation</span><span class="o">=</span><span class="s1">'CNTRL flash'</span><span class="p">),</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-59"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-59" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-59"></a>            <span class="n">TemporaryDirectory</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s1">'cntrl-flash-'</span><span class="p">)</span> <span class="k">as</span> <span class="n">temporary</span><span class="p">,</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-60"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-60" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-60"></a>        <span class="p">):</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-61"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-61" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-61"></a>            <span class="n">_run_locked</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">connection_factory</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">temporary</span><span class="p">)</span> <span class="o">/</span> <span class="s1">'firmware.hex'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-62"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-62" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-62"></a>    <span class="k">except</span> <span class="p">(</span><span class="n">WriterLockError</span><span class="p">,</span> <span class="n">WriterLockHeld</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.run--source--__span-0-63"><a id="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-63" name="cntrl.maker.morningstar.mc.flash_target.run--source--__codelineno-0-63"></a>        <span class="k">raise</span> <span class="n">FlashError</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
+</span></code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">wait_disconnected</span><span class="p">(</span><span class="n">serial</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span></code>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>cntrl/maker/morningstar/mc/flash_target.py</code></summary>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-492">492</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-493">493</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-494">494</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-495">495</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-496">496</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-497">497</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__span-0-492"><a id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-492" name="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-492"></a><span class="k">def</span><span class="w"> </span><span class="nf">wait_disconnected</span><span class="p">(</span><span class="n">serial</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__span-0-493"><a id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-493" name="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-493"></a>    <span class="n">deadline</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">+</span> <span class="mi">10</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__span-0-494"><a id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-494" name="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-494"></a>    <span class="k">while</span> <span class="nb">any</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">serial</span> <span class="o">==</span> <span class="n">serial</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">devices</span><span class="o">.</span><span class="n">connected</span><span class="p">()):</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__span-0-495"><a id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-495" name="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-495"></a>        <span class="k">if</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">&gt;=</span> <span class="n">deadline</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__span-0-496"><a id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-496" name="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-496"></a>            <span class="k">raise</span> <span class="ne">TimeoutError</span><span class="p">(</span><span class="s1">'pedal did not leave application USB mode'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__span-0-497"><a id="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-497" name="cntrl.maker.morningstar.mc.flash_target.wait_disconnected--source--__codelineno-0-497"></a>        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span>
+</span></code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">wait_halfkay</span><span class="p">(</span><span class="n">serial</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span></code>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>cntrl/maker/morningstar/mc/flash_target.py</code></summary>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-500">500</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-501">501</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-502">502</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-503">503</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-504">504</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-505">505</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-506">506</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__span-0-500"><a id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-500" name="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-500"></a><span class="k">def</span><span class="w"> </span><span class="nf">wait_halfkay</span><span class="p">(</span><span class="n">serial</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__span-0-501"><a id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-501" name="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-501"></a>    <span class="n">deadline</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">+</span> <span class="mi">10</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__span-0-502"><a id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-502" name="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-502"></a>    <span class="k">while</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">deadline</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__span-0-503"><a id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-503" name="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-503"></a>        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">_is_halfkay</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">serial</span><span class="p">)</span> <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">firmware_upload</span><span class="o">.</span><span class="n">list_boards</span><span class="p">()):</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__span-0-504"><a id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-504" name="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-504"></a>            <span class="k">return</span> <span class="kc">True</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__span-0-505"><a id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-505" name="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-505"></a>        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mf">0.1</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__span-0-506"><a id="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-506" name="cntrl.maker.morningstar.mc.flash_target.wait_halfkay--source--__codelineno-0-506"></a>    <span class="k">return</span> <span class="kc">False</span>
+</span></code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.install_starter" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">install_starter</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">port</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span></code>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.install_starter" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+        <p>Initialize an empty pedal through ordinary transactional deployment.</p>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>cntrl/maker/morningstar/mc/flash_target.py</code></summary>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-518">518</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-519">519</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-520">520</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-521">521</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-522">522</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-523">523</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-524">524</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-525">525</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-526">526</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-527">527</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-528">528</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-529">529</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-530">530</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-531">531</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-532">532</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-533">533</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-534">534</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-535">535</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-536">536</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-537">537</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-538">538</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-539">539</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-540">540</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-541">541</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-542">542</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-543">543</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-544">544</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-545">545</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-546">546</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-547">547</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-548">548</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-549">549</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-550">550</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-551">551</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-552">552</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-553">553</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-554">554</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-555">555</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-556">556</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-557">557</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-558">558</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-559">559</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-560">560</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-561">561</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-562">562</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-563">563</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-564">564</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-565">565</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-566">566</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-567">567</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-568">568</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-569">569</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-570">570</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-571">571</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-572">572</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-573">573</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-574">574</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-575">575</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-518"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-518" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-518"></a><span class="k">def</span><span class="w"> </span><span class="nf">install_starter</span><span class="p">(</span><span class="n">directory</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">port</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-519"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-519" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-519"></a><span class="w">    </span><span class="sd">"""Initialize an empty pedal through ordinary transactional deployment."""</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-520"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-520" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-520"></a>    <span class="n">before</span> <span class="o">=</span> <span class="n">directory</span> <span class="o">/</span> <span class="s1">'before-starter'</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-521"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-521" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-521"></a>    <span class="n">backups</span><span class="o">.</span><span class="n">backup_pedal</span><span class="p">(</span><span class="n">before</span><span class="p">,</span> <span class="n">port</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-522"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-522" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-522"></a>    <span class="n">backups</span><span class="o">.</span><span class="n">validate_manifest</span><span class="p">(</span><span class="n">before</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-523"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-523" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-523"></a>    <span class="n">report</span> <span class="o">=</span> <span class="n">storage_info</span><span class="o">.</span><span class="n">StorageInfo</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-524"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-524" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-524"></a>        <span class="n">tomlkit</span><span class="o">.</span><span class="n">parse</span><span class="p">((</span><span class="n">before</span> <span class="o">/</span> <span class="s1">'storage.toml'</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">())</span><span class="o">.</span><span class="n">unwrap</span><span class="p">()</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-525"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-525" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-525"></a>    <span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-526"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-526" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-526"></a>    <span class="n">status</span> <span class="o">=</span> <span class="p">(</span><span class="n">before</span> <span class="o">/</span> <span class="s1">'status.txt'</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-527"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-527" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-527"></a>    <span class="k">if</span> <span class="p">(</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-528"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-528" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-528"></a>        <span class="p">(</span><span class="n">before</span> <span class="o">/</span> <span class="s1">'catalogue.txt'</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-529"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-529" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-529"></a>        <span class="ow">or</span> <span class="s1">' persistent_root=0 '</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">status</span> <span class="o">+</span> <span class="s1">' '</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-530"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-530" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-530"></a>        <span class="ow">or</span> <span class="n">backups</span><span class="o">.</span><span class="n">read_history_binaries</span><span class="p">(</span><span class="n">before</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-531"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-531" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-531"></a>        <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-532"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-532" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-532"></a>            <span class="n">e</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s1">'/cntrl/generations/'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-533"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-533" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-533"></a>            <span class="ow">and</span> <span class="ow">not</span> <span class="n">e</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s1">'/cntrl/generations/00000000'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-534"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-534" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-534"></a>            <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">report</span><span class="o">.</span><span class="n">entries</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-535"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-535" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-535"></a>        <span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-536"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-536" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-536"></a>    <span class="p">):</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-537"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-537" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-537"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'existing cntrl data found; starter refused, backup retained'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-538"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-538" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-538"></a>    <span class="n">starter</span> <span class="o">=</span> <span class="n">directory</span> <span class="o">/</span> <span class="s1">'starter'</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-539"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-539" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-539"></a>    <span class="n">bundle</span> <span class="o">=</span> <span class="p">(</span><span class="n">starter</span> <span class="o">/</span> <span class="s1">'bundle.bin'</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-540"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-540" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-540"></a>    <span class="n">library</span> <span class="o">=</span> <span class="p">(</span><span class="n">starter</span> <span class="o">/</span> <span class="s1">'songs.bin'</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-541"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-541" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-541"></a>    <span class="n">fonts</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">starter</span> <span class="o">/</span> <span class="s1">'fonts'</span><span class="p">)</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s1">'*.cfont'</span><span class="p">))</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-542"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-542" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-542"></a>    <span class="n">language_packs</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">directory</span> <span class="o">/</span> <span class="s1">'languages'</span><span class="p">)</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s1">'*.bin'</span><span class="p">))</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-543"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-543" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-543"></a>    <span class="n">backups</span><span class="o">.</span><span class="n">check_deployment_space</span><span class="p">(</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-544"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-544" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-544"></a>        <span class="n">report</span><span class="p">,</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-545"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-545" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-545"></a>        <span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">bundle</span><span class="p">)</span> <span class="o">+</span> <span class="mi">100</span><span class="p">]</span> <span class="o">*</span> <span class="mi">2</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-546"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-546" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-546"></a>        <span class="o">+</span> <span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">library</span><span class="p">)</span> <span class="o">+</span> <span class="mi">28</span><span class="p">]</span> <span class="o">*</span> <span class="mi">2</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-547"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-547" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-547"></a>        <span class="o">+</span> <span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_size</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">fonts</span><span class="p">]</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-548"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-548" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-548"></a>        <span class="o">+</span> <span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_size</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">language_packs</span><span class="p">]</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-549"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-549" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-549"></a>        <span class="o">+</span> <span class="p">[</span><span class="mi">96</span><span class="p">,</span> <span class="mi">96</span><span class="p">,</span> <span class="mi">24</span><span class="p">,</span> <span class="mi">24</span><span class="p">],</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-550"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-550" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-550"></a>        <span class="mi">20</span><span class="p">,</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-551"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-551" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-551"></a>    <span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-552"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-552" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-552"></a>    <span class="k">with</span> <span class="n">transport</span><span class="o">.</span><span class="n">SerialConnection</span><span class="p">(</span><span class="n">port</span><span class="p">)</span> <span class="k">as</span> <span class="n">connection</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-553"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-553" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-553"></a>        <span class="n">client</span> <span class="o">=</span> <span class="n">transport</span><span class="o">.</span><span class="n">SetupClient</span><span class="p">(</span><span class="n">connection</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-554"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-554" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-554"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="n">client</span><span class="o">.</span><span class="n">recover_deployment</span><span class="p">()</span> <span class="ow">or</span> <span class="n">client</span><span class="o">.</span><span class="n">catalogue</span><span class="p">():</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-555"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-555" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-555"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'starter requires an empty, ready collection'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-556"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-556" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-556"></a>        <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">fonts</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-557"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-557" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-557"></a>            <span class="n">client</span><span class="o">.</span><span class="n">copy_font</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="mi">16</span><span class="p">),</span> <span class="n">path</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">())</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-558"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-558" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-558"></a>        <span class="n">client</span><span class="o">.</span><span class="n">begin_deployment</span><span class="p">()</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-559"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-559" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-559"></a>        <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">language_packs</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-560"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-560" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-560"></a>            <span class="n">client</span><span class="o">.</span><span class="n">copy_language</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="p">,</span> <span class="n">path</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">())</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-561"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-561" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-561"></a>        <span class="n">client</span><span class="o">.</span><span class="n">copy_bundle</span><span class="p">(</span><span class="n">bundle</span><span class="p">,</span> <span class="n">overwrite</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-562"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-562" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-562"></a>        <span class="n">songs</span><span class="o">.</span><span class="n">upload</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">library</span><span class="p">,</span> <span class="n">overwrite</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-563"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-563" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-563"></a>        <span class="n">client</span><span class="o">.</span><span class="n">ok</span><span class="p">(</span><span class="s1">'CNTRL SETUP FINISH'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-564"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-564" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-564"></a>        <span class="n">client</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="s1">'starter'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-565"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-565" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-565"></a>        <span class="k">if</span> <span class="n">client</span><span class="o">.</span><span class="n">current</span><span class="p">()</span> <span class="o">!=</span> <span class="s1">'starter'</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-566"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-566" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-566"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'starter selection readback failed'</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-567"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-567" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-567"></a>        <span class="n">client</span><span class="o">.</span><span class="n">commit_deployment</span><span class="p">(</span><span class="n">bundle</span><span class="p">,</span> <span class="n">library</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-568"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-568" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-568"></a>    <span class="k">with</span> <span class="n">transport</span><span class="o">.</span><span class="n">SerialConnection</span><span class="p">(</span><span class="n">port</span><span class="p">)</span> <span class="k">as</span> <span class="n">connection</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-569"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-569" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-569"></a>        <span class="n">client</span> <span class="o">=</span> <span class="n">transport</span><span class="o">.</span><span class="n">SetupClient</span><span class="p">(</span><span class="n">connection</span><span class="p">)</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-570"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-570" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-570"></a>        <span class="k">if</span> <span class="p">(</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-571"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-571" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-571"></a>            <span class="n">client</span><span class="o">.</span><span class="n">download_bundle</span><span class="p">()</span> <span class="o">!=</span> <span class="n">bundle</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-572"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-572" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-572"></a>            <span class="ow">or</span> <span class="n">songs</span><span class="o">.</span><span class="n">download</span><span class="p">(</span><span class="n">client</span><span class="p">)</span> <span class="o">!=</span> <span class="n">library</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-573"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-573" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-573"></a>            <span class="ow">or</span> <span class="n">client</span><span class="o">.</span><span class="n">current</span><span class="p">()</span> <span class="o">!=</span> <span class="s1">'starter'</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-574"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-574" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-574"></a>        <span class="p">):</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__span-0-575"><a id="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-575" name="cntrl.maker.morningstar.mc.flash_target.install_starter--source--__codelineno-0-575"></a>            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s1">'starter deployment verification failed'</span><span class="p">)</span>
+</span></code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h2 id="cntrl.maker.morningstar.mc.flash_target.main" class="doc doc-heading">
+            <code class="highlight language-python"><span class="n">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span></code>
+
+<a href="#cntrl.maker.morningstar.mc.flash_target.main" class="headerlink" title="Permanent link">&para;</a></h2>
+
+
+    <div class="doc doc-contents ">
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>cntrl/maker/morningstar/mc/flash_target.py</code></summary>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-578">578</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-579">579</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-580">580</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-581">581</a></span>
+<span class="normal"><a href="#cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-582">582</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="cntrl.maker.morningstar.mc.flash_target.main--source--__span-0-578"><a id="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-578" name="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-578"></a><span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.main--source--__span-0-579"><a id="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-579" name="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-579"></a>    <span class="k">try</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.main--source--__span-0-580"><a id="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-580" name="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-580"></a>        <span class="n">run</span><span class="p">(</span><span class="n">tyro</span><span class="o">.</span><span class="n">cli</span><span class="p">(</span><span class="n">Flash</span><span class="p">))</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.main--source--__span-0-581"><a id="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-581" name="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-581"></a>    <span class="k">except</span> <span class="n">FlashError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+</span><span id="cntrl.maker.morningstar.mc.flash_target.main--source--__span-0-582"><a id="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-582" name="cntrl.maker.morningstar.mc.flash_target.main--source--__codelineno-0-582"></a>        <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">))</span>
+</span></code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+
+
+  </div>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../../../../../..","features":["navigation.indexes","content.code.copy"],"redirect":null,"search":"../../../../../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../../../../../assets/javascripts/bundle.d31f0ffa.min.js"></script>
+      
+    
+  </body>
+</html>
