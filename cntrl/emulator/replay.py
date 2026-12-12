@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import tomllib
+from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self, TextIO
 
 import tomlkit
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -75,6 +77,16 @@ class Event(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
+def write_event(stream: TextIO, **fields: str | float | int | list[int]) -> None:
+    """Stream one flat TOML event with finite numbers and byte arrays."""
+    stream.write('\n[[events]]\n')
+    for key, value in fields.items():
+        literal = (
+            tomlkit.string(value).as_string() if isinstance(value, str) else str(value)
+        )
+        stream.write(f'{key} = {literal}\n')
+
+
 class Scenario(BaseModel, frozen=True):
     seed: int = Field(default=1, ge=0, le=0xFFFFFFFF)
     until: Annotated[
@@ -84,8 +96,9 @@ class Scenario(BaseModel, frozen=True):
 
     @model_validator(mode='after')
     def chronological(self) -> Self:
-        times = [e.at for e in self.events]
-        if times != sorted(times) or (times and times[-1] > self.until):
+        if (self.events and self.events[-1].at > self.until) or any(
+            a.at > b.at for a, b in pairwise(self.events)
+        ):
             raise EmulatorError(
                 'scenario events must be chronological and end by until'
             )
@@ -96,7 +109,12 @@ class Scenario(BaseModel, frozen=True):
         try:
             with emulator_files():
                 text = path.read_text()
-            return cls.model_validate(tomlkit.loads(text).unwrap())
+            try:
+                document = tomllib.loads(text)
+            except tomllib.TOMLDecodeError:
+                # Python 3.13's reader lacks TOML 1.1 authoring syntax.
+                document = tomlkit.loads(text).unwrap()
+            return cls.model_validate(document)
         except (UnicodeDecodeError, ParseError, ValidationError) as error:
             raise EmulatorError(f'{path}: {error}') from error
 

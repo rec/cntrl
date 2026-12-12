@@ -15,7 +15,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from .. import models
 from ..maker.morningstar.mc.emulator import doom, doom_cards
-from .backend import Session
+from .backend import Session, swap_rgb565
 from .corrections import Correction, CorrectionBatch, TranslationRegion, issue_body
 from .host_midi import MIDI_ERRORS, HostMidi
 from .layout import Canvas, Placement
@@ -383,11 +383,8 @@ class ControllerCanvas(QtWidgets.QWidget):
                 pixels
             ) == d.width * d.height * 2:
                 # QImage RGB16 is native-endian; the protocol is RGB565 BE.
-                native = bytearray(pixels)
-                if sys.byteorder == 'little':
-                    native[0::2], native[1::2] = pixels[1::2], pixels[0::2]
                 image = QtGui.QImage(
-                    bytes(native),
+                    swap_rgb565(pixels) if sys.byteorder == 'little' else pixels,
                     d.width,
                     d.height,
                     d.width * 2,
@@ -1383,8 +1380,9 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         # A step can finish after the user resumes the live clock.
         elapsed_us = (monotonic_ns() - self.origin) // 1000
         self.origin_us = max(self.origin_us, self.time_us - elapsed_us)
-        if not self.session.doom:
+        if not self.session.doom and self.canvas.frames != self.session.frames:
             self.canvas.frames = self.session.frames.copy()
+            self.canvas.update()
         if self.correction_mode.isChecked():
             self.correction_regions = self.session.correction_regions
             self.correction_language_name = self.session.correction_language_name
@@ -1469,7 +1467,6 @@ class EmulatorWindow(QtWidgets.QMainWindow):
             )
             return
         self.clock_label.setText(f'{self.session.time_us / 1_000_000:.3f} s')
-        self.canvas.update()
 
     def start_doom(self) -> None:
         self.canvas.frames.clear()

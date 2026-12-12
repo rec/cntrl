@@ -6,15 +6,15 @@ import subprocess
 import sys
 import threading
 import time
+from array import array
 from collections.abc import Iterator
 from contextlib import ExitStack
 from functools import cache
-from hashlib import sha256
 from heapq import merge
 from pathlib import Path
 from queue import Empty, Full, Queue
 from tempfile import SpooledTemporaryFile
-from threading import Thread, Timer
+from threading import Condition, Thread
 from types import TracebackType
 from typing import Literal
 
@@ -29,13 +29,14 @@ from ..firmware.build_info import commit_id
 from ..firmware.capabilities import header
 from ..fonts.catalogue import FONT_IDS
 from ..localization import catalogue
+from ..source_files import file_sha256
 from . import font_comparison
 from .corrections import TranslationRegion
 from .errors import EmulatorError, emulator_files
 from .layout import EmulatorLayout
 from .localization import TOOLTIP_PAGES
 from .midi_history import MidiHistory
-from .replay import Event, validate_name_key
+from .replay import Event, validate_name_key, write_event
 
 MAX_REPLAY_ADVANCE_US = 10_000_000
 
@@ -56,6 +57,13 @@ class OutputEvent(BaseModel, frozen=True):
     time_us: int = 0
     message: str = ''
     value: int = 0
+
+
+def swap_rgb565(pixels: bytes) -> bytes:
+    """Swap the two bytes of each RGB565 pixel without changing pixel order."""
+    words = array('H', pixels)
+    words.byteswap()
+    return words.tobytes()
 
 
 def bind_target(layout: EmulatorLayout, target: Target) -> models.Controller:
@@ -228,15 +236,16 @@ class Session:
         self.memory_usage: dict[str, int] = {}
         self.frames = {d.id: bytes(d.width * d.height * 2) for d in target.displays}
         with emulator_files():
-            source_hash = sha256(setup.read_bytes()).hexdigest()
+            source_hash = file_sha256(setup)
             source_record = storage / 'setup-source.sha256'
+            unchanged = (
+                source_record.is_file() and source_record.read_text() == source_hash
+            )
             command = [
                 str(executable.resolve()),
                 str(storage.resolve()),
                 str(setup.resolve()),
-                '0'
-                if source_record.is_file() and source_record.read_text() == source_hash
-                else '1',
+                '0' if unchanged else '1',
             ]
         for name in dict.fromkeys(
             [*target.ui_fonts, *(n for n in target.font_sources if n in FONT_IDS)]
@@ -255,6 +264,9 @@ class Session:
         self.reader_stop = threading.Event()
         self.reader_error: OSError | None = None
         self.reader = Thread(target=self.read_stdout, daemon=True)
+        self.watchdog = Thread(target=self.watch_requests, daemon=True)
+        self.watch_changed = Condition()
+        self.request_deadline: float | None = None
         self.closed = False
         self._cleanup_complete = False
         with ExitStack() as startup:
@@ -269,6 +281,7 @@ class Session:
                 )
             startup.callback(self.close)
             self.reader.start()
+            self.watchdog.start()
             self.receive()
             if self.mode == 'pedal mirror':
                 with emulator_files():
@@ -279,8 +292,9 @@ class Session:
                 raise EmulatorError(
                     'native emulator startup failed: ' + '; '.join(errors)
                 )
-            with emulator_files():
-                source_record.write_text(source_hash)
+            if not unchanged:
+                with emulator_files():
+                    source_record.write_text(source_hash)
             startup.pop_all()
 
     def __enter__(self) -> 'Session':
@@ -303,7 +317,11 @@ class Session:
     def close(self) -> None:
         if self._cleanup_complete:
             return
-        self.closed = True
+        with self.watch_changed:
+            self.closed = True
+            if self.request_deadline is not None:
+                self.process.kill()
+            self.watch_changed.notify()
         self.reader_stop.set()
         with ExitStack() as cleanup:
             cleanup.callback(self._other_events.close)
@@ -313,6 +331,8 @@ class Session:
                 cleanup.callback(self.process.stdout.close)
             if self.reader.ident is not None:
                 cleanup.callback(self.join_reader)
+            if self.watchdog.ident is not None:
+                cleanup.callback(self.watchdog.join)
             cleanup.callback(self.stop_process)
             if self.process.stdin is not None:
                 try:
@@ -378,15 +398,29 @@ class Session:
         del self.pending[:size]
         return result
 
+    def watch_requests(self) -> None:
+        # A blocked pipe write cannot enforce its own deadline. One worker
+        # covers the session, including long runs of short clock ticks.
+        with self.watch_changed:
+            while not self.closed:
+                if self.request_deadline is None:
+                    self.watch_changed.wait()
+                elif (remaining := self.request_deadline - time.monotonic()) > 0:
+                    self.watch_changed.wait(remaining)
+                else:
+                    self.failed = True
+                    self.process.kill()
+                    return
+
     def request(self, payload: bytes) -> None:
-        if self.failed or self.closed:
-            raise EmulatorError('native emulator session is no longer usable')
         if len(payload) > 65536:
             raise EmulatorError('emulator request exceeds 65536 bytes')
         assert self.process.stdin is not None
-        watchdog = Timer(self.response_timeout, self.process.kill)
-        watchdog.daemon = True
-        watchdog.start()
+        with self.watch_changed:
+            if self.failed or self.closed:
+                raise EmulatorError('native emulator session is no longer usable')
+            self.request_deadline = time.monotonic() + self.response_timeout
+            self.watch_changed.notify()
         try:
             self.process.stdin.write(struct.pack('<I', len(payload)) + payload)
             self.process.stdin.flush()
@@ -395,9 +429,11 @@ class Session:
             raise
         except (OSError, ValueError):
             self.failed = True
+            self.process.kill()
             raise
         finally:
-            watchdog.cancel()
+            with self.watch_changed:
+                self.request_deadline = None
 
     def capture_corrections(self, enabled: bool) -> None:
         self.request(bytes((18, enabled)))
@@ -418,7 +454,9 @@ class Session:
         self.request(bytes((19, apply)))
 
     def receive(self) -> None:
-        self.deadline = time.monotonic() + self.response_timeout
+        self.deadline = (
+            self.request_deadline or time.monotonic() + self.response_timeout
+        )
         updated: dict[str, bytearray] = {}
         regions: list[TranslationRegion] | None = None
         language_name = ''
@@ -709,8 +747,7 @@ class Session:
                 )
             )
             for event in self.iter_events():
-                stream.write('\n')
-                stream.write(tomlkit.dumps({'events': [event.model_dump(mode='json')]}))
+                write_event(stream, **event.model_dump(exclude_defaults=True))
 
     def _record_event(
         self, kind: str, *, target: str = '', value: int = 0, text: str = ''
@@ -725,9 +762,8 @@ class Session:
                     'text': text,
                 }
             )
-            self._other_events.write(
-                f'{self.time_us} {event.model_dump_json()}\n'.encode()
-            )
+            record = event.model_dump_json(exclude_defaults=True)
+            self._other_events.write(f'{self.time_us} {record}\n'.encode())
 
     def key(self, key: int) -> None:
         validate_name_key(key)

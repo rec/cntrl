@@ -10,6 +10,7 @@ from pydantic import BaseModel, ValidationError
 from tomlkit.exceptions import ParseError
 
 from ..browser import data_files, setup_compiler
+from ..source_files import file_sha256
 
 
 class PreviewRecord(BaseModel, frozen=True):
@@ -24,9 +25,8 @@ class PreviewRecord(BaseModel, frozen=True):
             for name, digest in self.inputs.items():
                 path = Path(name)
                 data = trace.files.get(path)
-                if data is None:
-                    data = path.read_bytes()
-                if sha256(data).hexdigest() != digest:
+                actual = file_sha256(path) if data is None else sha256(data).hexdigest()
+                if actual != digest:
                     return False
             return output_digests(output) == self.outputs
         except OSError:
@@ -82,7 +82,7 @@ def read_record(path: Path) -> PreviewRecord | None:
 def output_digests(output: Path) -> dict[str, str]:
     directory = output.parent
     return {
-        p.relative_to(directory).as_posix(): sha256(p.read_bytes()).hexdigest()
+        p.relative_to(directory).as_posix(): file_sha256(p)
         for p in (
             output,
             *(directory / 'fonts').glob('*.cfont'),

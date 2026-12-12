@@ -10,7 +10,7 @@ import tyro
 from cntrl.browser import cli, transport
 from cntrl.browser.cli import compile_to_file
 from cntrl.emulator import mirror
-from cntrl.emulator.cli import Emulate, prepare
+from cntrl.emulator.cli import Emulate, emulate, prepare
 from cntrl.emulator.errors import EmulatorError
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.emulator.replay import Scenario
@@ -104,3 +104,34 @@ def test_mirror_preserves_unexpected_host_file_failures(
     with pytest.raises(FileNotFoundError) as caught:
         mirror.capture(client, tmp_path, 'CNTRL READY')
     assert caught.value is failure
+
+
+def test_replay_accepts_multiline_inline_events_with_durations(tmp_path: Path) -> None:
+    scenario = tmp_path / 'take.toml'
+    scenario.write_text(
+        "until = '1 s'\nevents = [{\n"
+        "at = '20 ms', kind = 'button', target = 'a', value = 1,\n}]\n"
+    )
+    (event,) = Scenario.load(scenario).events
+    assert event.at == 0.02 and event.target == 'a' and event.value == 1
+
+
+def test_preview_preserves_a_large_saved_movie_with_a_different_tail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / 'session'
+    setup = tmp_path / 'setup.bin'
+    original = tmp_path / 'movies' / '12345678.cnsa'
+    saved = storage / 'cntrl/movies' / original.name
+    original.parent.mkdir()
+    saved.parent.mkdir(parents=True)
+    prefix = bytes(1024 * 1024)
+    original.write_bytes(prefix + b'A')
+    saved.write_bytes(prefix + b'B')
+    command = Emulate(setup=setup, storage=storage)
+    monkeypatch.setattr(
+        'cntrl.emulator.cli.prepare', Mock(return_value=(None, None, setup, storage))
+    )
+    with pytest.raises(EmulatorError, match='asset differs'):
+        emulate(command, compile_to_file)
+    assert saved.read_bytes() == prefix + b'B'

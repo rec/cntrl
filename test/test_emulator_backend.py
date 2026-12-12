@@ -1,7 +1,7 @@
 """Native controller scenarios use the production compiler, renderer and MIDI."""
 
 import struct
-from collections.abc import Callable
+import tomllib
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -870,6 +870,7 @@ def test_interrupted_startup_reaps_the_native_session(
     assert session.process.stdin is not None and session.process.stdin.closed
     assert session.process.stdout is not None and session.process.stdout.closed
     assert not session.reader.is_alive()
+    assert not session.watchdog.is_alive()
 
 
 def test_a_pipe_close_failure_still_reaps_the_process_and_reader(
@@ -923,52 +924,43 @@ def test_an_unresponsive_native_request_has_a_deadline(
 
         clock = Clock()
 
-        class Watchdog:
-            def __init__(self, interval: float, action: Callable[[], object]) -> None:
-                self.deadline = clock.now + interval
-                self.action = action
-                self.started = self.cancelled = self.fired = False
-                self.daemon = False
-
-            def start(self) -> None:
-                self.started = True
-
-            def cancel(self) -> None:
-                self.cancelled = True
-
-        watchdogs: list[Watchdog] = []
-
-        def timer(interval: float, action: Callable[[], object]) -> Watchdog:
-            watchdog = Watchdog(interval, action)
-            watchdogs.append(watchdog)
-            return watchdog
-
         def get(timeout: float) -> bytes:
             clock.now += timeout / 2 if partial and clock.now == 0 else timeout
-            watchdog = watchdogs[0]
-            if (
-                watchdog.started
-                and not watchdog.cancelled
-                and clock.now >= watchdog.deadline
-            ):
-                watchdog.action()  # Kill the real native process at its deadline.
-                watchdog.fired = True
             if partial:
                 return b'\0'  # Incomplete frames must not restart the deadline.
             raise backend.Empty
 
         monkeypatch.setattr(backend, 'time', clock)
-        monkeypatch.setattr(backend, 'Timer', timer)
         monkeypatch.setattr(session.output, 'get', get)
         with pytest.raises(ValueError, match='native emulator response timed out'):
             session.advance(0xFFFFFFFFFFFFFFFF, replay=replay)
         assert clock.now == pytest.approx(session.response_timeout)
-        assert watchdogs[0].started and watchdogs[0].fired and watchdogs[0].cancelled
         assert session.failed
         with pytest.raises(ValueError, match='no longer usable'):
             session.request(b'\0')
     assert session.process.returncode is not None
     assert not session.reader.is_alive()
+
+
+def test_blocked_native_write_stops_the_process(
+    backend_files: BackendFiles, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = backend_files
+    with backend.Session(
+        files.layout, files.target, files.executable, tmp_path, files.setup
+    ) as session:
+        session.response_timeout = 0.1
+        assert session.process.stdin is not None
+
+        def blocked_write(data: bytes) -> int:
+            session.process.wait(timeout=3)
+            raise BrokenPipeError
+
+        monkeypatch.setattr(session.process.stdin, 'write', blocked_write)
+        with pytest.raises(BrokenPipeError):
+            session.advance(1)
+        assert session.failed
+    assert not session.watchdog.is_alive()
 
 
 def test_bundle_references_execute_the_other_setup(
@@ -1258,3 +1250,62 @@ def test_preview_key_tracks_compiler_but_ignores_gui_changes(
     assert preview_cache.key_for(inputs, trace) == original
     changed = Path(setup_compiler.__file__)
     assert preview_cache.key_for(inputs, trace) != original
+
+
+def test_dense_replay_and_output_trace_round_trip(
+    backend_files: BackendFiles, tmp_path: Path
+) -> None:
+    files = backend_files
+    capture = tmp_path / 'capture.toml'
+    with backend.Session(
+        files.layout, files.target, files.executable, tmp_path, files.setup
+    ) as session:
+        session.record_replay(True)
+        session.midi('din', b'\xf8' * 4096)
+        session.text('Cue "A" \\ intro', False)
+        session.record_replay(False)
+        session.write_replay(capture)
+        loaded = Scenario.load(capture)
+        assert len(loaded.events) == 4097
+        assert all(e.data == [248] and e.target == 'din' for e in loaded.events[:-1])
+        assert loaded.events[-1].text == 'Cue "A" \\ intro'
+        session.messages.clear()
+        session.messages.extend(
+            backend.OutputEvent(kind='midi', endpoint='din', data=b'\xff', time_us=i)
+            for i in range(4096)
+        )
+        session.messages.append(backend.OutputEvent(kind='memon-note'))
+        session.messages.append(backend.OutputEvent(kind='error', message='a\n"b"'))
+        cli.save(session, tmp_path)
+        trace = tomllib.loads((tmp_path / 'trace.toml').read_text())['events']
+        assert len(trace) == 4097
+        assert trace[-1]['message'] == 'a\n"b"'
+        assert trace[4095] == dict(
+            kind='midi', endpoint='din', data=[255], time_us=4095, message='', value=0
+        )
+
+    with backend.Session(
+        files.layout, files.target, files.executable, tmp_path / 'replayed', files.setup
+    ) as replayed:
+        loaded.run(replayed)
+        assert not replayed.failed
+
+
+def test_saved_display_preserves_rgb565_levels(
+    backend_files: BackendFiles, tmp_path: Path
+) -> None:
+    files = backend_files
+    with backend.Session(
+        files.layout, files.target, files.executable, tmp_path, files.setup
+    ) as session:
+        display = files.target.displays[0]
+        colors = [(i % 32, i, 31 - i % 32) for i in range(64)]
+        row = b''.join(struct.pack('>H', r << 11 | g << 5 | b) for r, g, b in colors)
+        session.frames[display.id] = row * (display.width * display.height // 64)
+        session.messages.clear()
+        cli.save(session, tmp_path)
+        with Image.open(tmp_path / f'{display.id}.png') as image:
+            assert [image.getpixel((i, 0)) for i in range(64)] == [
+                (r * 255 // 31, g * 255 // 63, b * 255 // 31) for r, g, b in colors
+            ]
+        assert tomllib.loads((tmp_path / 'trace.toml').read_text()) == {'events': []}

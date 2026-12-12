@@ -132,3 +132,17 @@ def test_vertical_stream_transform_uses_requested_geometry() -> None:
     assert data[asset.HEADER.size + 4 :] == bytes(
         [8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3]
     )
+
+
+def test_movie_preserves_rgb565_bits_and_timing_across_frames(tmp_path: Path) -> None:
+    source = tmp_path / 'colors.gif'
+    colors = [(i, 255 - i, i ^ 85) for i in range(0, 256, 2)]
+    frames = [Image.new('RGB', (8, 8), c) for c in colors]
+    frames[0].save(source, save_all=True, append_images=frames[1:], duration=30)
+    movie = asset.prepare_movie(source, GEOMETRY)
+    assert asset.inspect_asset(movie).duration_ms == len(colors) * 30
+    for i, (red, green, blue) in enumerate(colors):
+        pixel = struct.pack('>H', (red >> 3) << 11 | (green >> 2) << 5 | blue >> 3)
+        start = asset.HEADER.size + i * GEOMETRY.frame_bytes + 4
+        size = GEOMETRY.frame_bytes - 4
+        assert movie[start : start + size] == pixel * (size // 2)

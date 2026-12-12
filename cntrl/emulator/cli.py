@@ -18,15 +18,16 @@ from tomlkit.exceptions import ParseError
 from ..browser import data_files, device_globals, languages, setup_compiler
 from ..browser.models import Target
 from ..browser.setup_bundle import SetupBundle
+from ..browser.setup_sync_store import atomic_output
 from ..file_lock import writer_lock
 from ..localization import catalogue
 from ..maker.morningstar.mc.emulator.profiles import built_doom_host
-from .backend import Session, bind_target, build
+from .backend import Session, bind_target, build, swap_rgb565
 from .errors import EmulatorError, emulator_files
 from .layout import EmulatorLayout
 from .mirror import download
 from .preview_cache import PreviewRecord, key_for, output_digests, read_record
-from .replay import Scenario
+from .replay import Scenario, write_event
 
 
 class CompileSetup(Protocol):
@@ -255,38 +256,34 @@ def save(session: Session, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)
     for display in session.target.displays:
         frame = session.frames[display.id]
-        pixels = bytearray(display.width * display.height * 3)
-        for index in range(display.width * display.height):
-            value = int.from_bytes(frame[index * 2 : index * 2 + 2], 'big')
-            pixels[index * 3 : index * 3 + 3] = bytes(
-                [
-                    (value >> 11) * 255 // 31,
-                    ((value >> 5) & 63) * 255 // 63,
-                    (value & 31) * 255 // 31,
-                ]
-            )
+        # Pillow's BGR;16 decoder expects little-endian RGB565.
+        pixels = swap_rgb565(frame)
         image = Image.frombytes(
-            'RGB',
-            (display.width, display.height),
-            bytes(pixels),
+            'RGB', (display.width, display.height), pixels, 'raw', 'BGR;16'
         )
         with emulator_files():
             image.save(directory / f'{display.id}.png')
-    records = [
-        dict(
-            kind=e.kind,
-            endpoint=e.endpoint,
-            time_us=e.time_us,
-            data=list(e.data),
-            message=e.message,
-            value=e.value,
-        )
-        for e in session.messages
-        if e.kind != 'memon-note'
-    ]
-    trace = tomlkit.dumps({'events': records})
-    with emulator_files():
-        (directory / 'trace.toml').write_text(trace)
+    with (
+        emulator_files(),
+        atomic_output(directory / 'trace.toml') as temporary,
+        temporary.open('w', encoding='utf-8') as stream,
+    ):
+        empty = True
+        for event in session.messages:
+            if event.kind == 'memon-note':
+                continue
+            write_event(
+                stream,
+                kind=event.kind,
+                endpoint=event.endpoint,
+                time_us=event.time_us,
+                data=list(event.data),
+                message=event.message,
+                value=event.value,
+            )
+            empty = False
+        if empty:
+            stream.write('events = []\n')
 
 
 def preview_storage(command: Emulate) -> Path:
@@ -322,7 +319,7 @@ def emulate_locked(command: Emulate, compile_setup: CompileSetup) -> None:
             destination = storage / 'cntrl' / kind / asset.name
             with emulator_files():
                 if destination.exists():
-                    if destination.read_bytes() != asset.read_bytes():
+                    if not _same_asset(destination, asset):
                         raise EmulatorError(
                             f'emulator asset differs from saved session: {destination}'
                         )
@@ -349,3 +346,13 @@ def emulate_locked(command: Emulate, compile_setup: CompileSetup) -> None:
                 doom_host=command.playable_doom_host,
             ):
                 return
+
+
+def _same_asset(destination: Path, source: Path) -> bool:
+    if destination.stat().st_size != source.stat().st_size:
+        return False
+    with destination.open('rb') as saved, source.open('rb') as original:
+        while chunk := original.read(256 * 1024):
+            if saved.read(len(chunk)) != chunk:
+                return False
+        return not saved.read(1)

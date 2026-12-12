@@ -1395,3 +1395,22 @@ def test_save_and_host_dialogs_use_the_pedals_language(
     assert window.save_path('screenshot_title', 'controller.png', 'png') == ''
     assert not window.host_choice('host_input', 'DIN', ['Port 1'])[1]
     wait_for(window.close)
+
+
+def test_clock_ticks_repaint_the_controller_only_when_pixels_change(
+    application: QtWidgets.QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = CapturedSession()
+    window = EmulatorWindow(session)
+    window.timer.stop()
+    paints = []
+    monkeypatch.setattr(window.canvas, 'update', lambda: paints.append(session.time_us))
+    for tick in range(1, 101):
+        session.time_us = tick * 10000
+        if tick == 50:
+            session.frames['screen'] = b'\\0' * 64
+        window.display_updates()
+    assert window.canvas.frames == session.frames
+    assert window.clock_label.text() == '1.000 s'
+    assert paints == [500000]
+    wait_for(window.close)

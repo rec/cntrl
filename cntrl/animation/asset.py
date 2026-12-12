@@ -1,10 +1,11 @@
 """Prepare dimension-driven RGB565 animation streams for bounded playback."""
 
 import struct
+from collections.abc import Iterator
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageSequence
+from PIL import Image, ImageChops, ImageSequence
 from pydantic import BaseModel, Field
 
 from .. import source_files
@@ -44,37 +45,16 @@ def encode_frames(frames: bytes, durations: list[int], geometry: Geometry) -> by
     """Encode normal images, applying explicit transforms to each output stream."""
     if not 1 <= len(durations) <= 65535:
         raise ValueError('animation needs 1..65535 frames')
-    if len(frames) != len(durations) * geometry.width * geometry.height * 2:
+    stride = geometry.width * geometry.height * 2
+    if len(frames) != len(durations) * stride:
         raise ValueError('RGB565 data does not match the frame count and geometry')
-    if any(type(d) is not int or not 1 <= d <= 0x7FFFFFFF for d in durations):
-        raise ValueError('frame durations must be integers in 1..2147483647 ms')
-    size = HEADER.size + len(durations) * geometry.frame_bytes
-    if size > 0xFFFFFFFF:
+    if HEADER.size + len(durations) * geometry.frame_bytes > 0xFFFFFFFF:
         raise ValueError('prepared animation exceeds the 32-bit asset size')
-    result = bytearray(
-        HEADER.pack(
-            b'CNSA',
-            2,
-            geometry.width,
-            geometry.height,
-            len(geometry.streams),
-            len(durations),
-            1,
-            size,
-        )
+    pixels = memoryview(frames)
+    return _encode(
+        ((d, pixels[i * stride : (i + 1) * stride]) for i, d in enumerate(durations)),
+        geometry,
     )
-    row_bytes = geometry.width * 2
-    for i, duration in enumerate(durations):
-        result.extend(struct.pack('<I', duration))
-        for y in range(geometry.height):
-            for s in geometry.streams:
-                source_y = geometry.height - y - 1 if s.mirror_y else y
-                start = (i * geometry.height + source_y) * row_bytes
-                row = frames[start : start + row_bytes]
-                if s.mirror_x:
-                    row = b''.join(row[x : x + 2] for x in range(row_bytes - 2, -1, -2))
-                result.extend(row)
-    return bytes(result)
 
 
 def inspect_asset(data: bytes) -> AnimationInfo:
@@ -95,15 +75,15 @@ def inspect_asset(data: bytes) -> AnimationInfo:
         or size != HEADER.size + count * frame_bytes
     ):
         raise AnimationFormatError('animation geometry, frame count and size disagree')
-    durations = [
-        struct.unpack_from('<I', data, HEADER.size + i * frame_bytes)[0]
-        for i in range(count)
-    ]
-    if any(not 1 <= d <= 0x7FFFFFFF for d in durations):
-        raise AnimationFormatError('invalid animation frame duration')
+    total = 0
+    for offset in range(HEADER.size, size, frame_bytes):
+        (duration,) = struct.unpack_from('<I', data, offset)
+        if not 1 <= duration <= 0x7FFFFFFF:
+            raise AnimationFormatError('invalid animation frame duration')
+        total += duration
     return AnimationInfo(
         frames=count,
-        duration_ms=sum(durations),
+        duration_ms=total,
         size=size,
         width=width,
         height=height,
@@ -118,37 +98,83 @@ def prepare_movie(
     source_snapshots: dict[Path, bytes] | None = None,
 ) -> bytes:
     """Convert image animations or stills to logical output streams."""
-    frames = bytearray()
-    durations: list[int] = []
     with Image.open(BytesIO(source_files.read(source, source_snapshots))) as image:
         if image.format not in ('GIF', 'WEBP', 'PNG', 'JPEG'):
             raise ValueError(f'{source}: expected GIF, WebP, PNG or JPEG')
-        default_duration = 100 if getattr(image, 'is_animated', False) else 1000
-        for f in ImageSequence.Iterator(image):
-            f.load()
-            durations.append(
-                int(f.info.get('duration', default_duration) or default_duration)
-            )
-            scale = max(
-                round(geometry.width * 1.2) / f.width,
-                round(geometry.height * 1.2) / f.height,
-            )
-            enlarged = f.convert('RGB').resize(
-                (round(f.width * scale), round(f.height * scale)),
-                Image.Resampling.LANCZOS,
-            )
-            left = (enlarged.width - geometry.width) // 2
-            top = (enlarged.height - geometry.height) // 2
-            cropped = enlarged.crop(
-                (left, top, left + geometry.width, top + geometry.height)
-            )
-            pixels = cropped.tobytes()
-            for i in range(0, len(pixels), 3):
-                r, g, b = pixels[i : i + 3]
-                frames.extend(
-                    struct.pack('>H', (r >> 3) << 11 | (g >> 2) << 5 | b >> 3)
-                )
-    return encode_frames(bytes(frames), durations, geometry)
+        return _encode(_movie_frames(image, geometry), geometry)
 
 
+def _movie_frames(
+    image: Image.Image, geometry: Geometry
+) -> Iterator[tuple[int, memoryview]]:
+    default_duration = 100 if getattr(image, 'is_animated', False) else 1000
+    for f in ImageSequence.Iterator(image):
+        f.load()
+        duration = int(f.info.get('duration', default_duration) or default_duration)
+        scale = max(
+            round(geometry.width * 1.2) / f.width,
+            round(geometry.height * 1.2) / f.height,
+        )
+        enlarged = f.convert('RGB').resize(
+            (round(f.width * scale), round(f.height * scale)),
+            Image.Resampling.LANCZOS,
+        )
+        left = (enlarged.width - geometry.width) // 2
+        top = (enlarged.height - geometry.height) // 2
+        cropped = enlarged.crop(
+            (left, top, left + geometry.width, top + geometry.height)
+        )
+        # Pack the two big-endian bytes using Pillow's channel operations.
+        red, green, blue = cropped.split()
+        high = ImageChops.add(red.point(RED), green.point(GREEN_HIGH))
+        low = ImageChops.add(green.point(GREEN_LOW), blue.point(BLUE))
+        yield duration, memoryview(Image.merge('LA', (high, low)).tobytes())
+
+
+def _encode(frames: Iterator[tuple[int, memoryview]], geometry: Geometry) -> bytes:
+    output = BytesIO()
+    output.seek(HEADER.size)
+    row_bytes = geometry.width * 2
+    frame_bytes = geometry.frame_bytes
+    count = 0
+    for count, (duration, pixels) in enumerate(frames, 1):
+        if count > 65535:
+            raise ValueError('animation needs 1..65535 frames')
+        if type(duration) is not int or not 1 <= duration <= 0x7FFFFFFF:
+            raise ValueError('frame durations must be integers in 1..2147483647 ms')
+        if output.tell() + frame_bytes > 0xFFFFFFFF:
+            raise ValueError('prepared animation exceeds the 32-bit asset size')
+        output.write(struct.pack('<I', duration))
+        for y in range(geometry.height):
+            for stream in geometry.streams:
+                source_y = geometry.height - y - 1 if stream.mirror_y else y
+                start = source_y * row_bytes
+                row = pixels[start : start + row_bytes]
+                if stream.mirror_x:
+                    output.write(row.cast('H')[::-1].tobytes())
+                else:
+                    output.write(row)
+    if not count:
+        raise ValueError('animation needs 1..65535 frames')
+    size = output.tell()
+    output.seek(0)
+    output.write(
+        HEADER.pack(
+            b'CNSA',
+            2,
+            geometry.width,
+            geometry.height,
+            len(geometry.streams),
+            count,
+            1,
+            size,
+        )
+    )
+    return output.getvalue()
+
+
+RED = [i & 0xF8 for i in range(256)]
+GREEN_HIGH = [i >> 5 for i in range(256)]
+GREEN_LOW = [(i & 0x1C) << 3 for i in range(256)]
+BLUE = [i >> 3 for i in range(256)]
 HEADER = struct.Struct('<4s6HI')

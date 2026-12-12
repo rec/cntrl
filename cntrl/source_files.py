@@ -1,6 +1,12 @@
 """Read and retain the exact source bytes used by one compilation."""
 
+from hashlib import file_digest
 from pathlib import Path
+
+
+def file_sha256(path: Path) -> str:
+    with path.open('rb') as stream:
+        return file_digest(stream, 'sha256').hexdigest()
 
 
 def write_if_changed(path: Path, data: bytes) -> None:

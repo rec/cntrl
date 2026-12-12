@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationError
 from tomlkit.exceptions import ParseError
 
 from ..localization import catalogue
+from ..source_files import file_sha256
 from . import (
     binary_format,
     compiler_inputs,
@@ -120,6 +121,11 @@ class BackupManifest(BaseModel, frozen=True):
     files: list[SavedFile]
 
 
+def _checksum(path: Path) -> str:
+    with sync_files():
+        return file_sha256(path)
+
+
 def validate_manifest(directory: Path, *, raw_recovery: bool = False) -> None:
     if _exists(directory / 'backup-pending.toml'):
         raise BackupError(f'{directory}: interrupted backup')
@@ -127,6 +133,8 @@ def validate_manifest(directory: Path, *, raw_recovery: bool = False) -> None:
         raise BackupError(
             f'{directory}: interrupted conversion; retain the original backup'
         )
+    with sync_files():
+        root = directory.resolve()
     report = directory / 'conversion.toml'
     if not _exists(report):
         report = directory / 'backup.toml'
@@ -141,12 +149,11 @@ def validate_manifest(directory: Path, *, raw_recovery: bool = False) -> None:
                 )
             for record in backup.files:
                 with sync_files():
-                    path = (directory / record.path).resolve()
-                    root = directory.resolve()
+                    path = (root / record.path).resolve()
                 if (
                     not path.is_relative_to(root)
                     or not _is_file(path)
-                    or sha256(read_sync_file(path)).hexdigest() != record.sha256
+                    or _checksum(path) != record.sha256
                 ):
                     raise BackupError(f'{record.path}: backup file checksum differs')
         return
@@ -155,13 +162,12 @@ def validate_manifest(directory: Path, *, raw_recovery: bool = False) -> None:
         raise BackupError(f'{directory}: incomplete conversion')
     for record in conversion.files:
         with sync_files():
-            path = (directory / record.path).resolve()
-            root = directory.resolve()
+            path = (root / record.path).resolve()
         if not path.is_relative_to(root) or not _is_file(path):
             raise BackupError(
                 f'{record.path}: converted file missing or outside backup'
             )
-        if sha256(read_sync_file(path)).hexdigest() != record.destination_sha256:
+        if _checksum(path) != record.destination_sha256:
             raise BackupError(f'{record.path}: converted file checksum differs')
 
 
@@ -450,7 +456,7 @@ def write_backup_manifest(directory: Path, *, complete: bool, raw_state: bool) -
         files=[
             SavedFile(
                 path=p.relative_to(directory).as_posix(),
-                sha256=sha256(read_sync_file(p)).hexdigest(),
+                sha256=_checksum(p),
             )
             for p in files
             if p.name not in ('backup-pending.toml', 'backup.toml')
@@ -1403,8 +1409,7 @@ def prepare_restore(
             and p.name not in ('conversion.toml', 'conversion-pending.toml')
         ]
     originals = {
-        p.relative_to(directory).as_posix(): sha256(read_sync_file(p)).hexdigest()
-        for p in original_paths
+        p.relative_to(directory).as_posix(): _checksum(p) for p in original_paths
     }
     _create_directory(destination)
     write_record(destination / 'conversion-pending.toml', {'source': str(source_root)})
@@ -1461,7 +1466,7 @@ def prepare_restore(
                 else 'generated',
                 destination_format=artifact_format(p),
                 source_sha256=originals.get(p.relative_to(destination).as_posix(), ''),
-                destination_sha256=sha256(read_sync_file(p)).hexdigest(),
+                destination_sha256=_checksum(p),
             )
             for p in converted_paths
         ],
