@@ -1244,7 +1244,7 @@ class Memon(BaseModel, frozen=True):
     gap_duration: MemonDuration = 0.5
     error_duration: MemonDuration = 4.0
     error_chord: list[MemonInterval] = Field(default_factory=list, max_length=4)
-    timeout: MemonDuration = 10.0
+    timeout: MemonDuration = 5.0
     show_remaining_time: bool = True
     repeat_requests: bool = False
     timed: bool = True

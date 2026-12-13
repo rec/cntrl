@@ -72,14 +72,14 @@ def test_pong_spans_screens_and_releases_navigation_controls(
         # Exit is available before the first serve, as advertised by the legend.
         press('e')
         advance(500000)
-        assert not any(ball_on(s) for s in session.frames)
+        assert session.tooltip_context[0] != 'pong'
         for _ in range(steps_back_to_pong):
             press('f')
         advance(500000)
         assert ball_on('lcd-2')
         press('f')  # Before serving, F browses past Pong.
         advance(500000)
-        assert not any(ball_on(s) for s in session.frames)
+        assert session.tooltip_context[0] != 'pong'
         if default_catalogue:
             for _ in range(steps_back_to_pong):
                 press('f')
@@ -144,7 +144,7 @@ def test_pong_spans_screens_and_releases_navigation_controls(
         assert session.frames['lcd-2'] == paused['lcd-2']
         press('e')  # Leave the paused game for the next page.
         advance(500000)
-        assert not any(ball_on(s) for s in session.frames)
+        assert session.tooltip_context[0] != 'pong'
         for _ in range(steps_back_to_pong):
             press('f')  # Cycle back to the paused game.
         advance(500000)

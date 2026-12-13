@@ -361,12 +361,16 @@ static void utility_titles_use_the_status_title_font() {
     const auto memon = pages.memon_view(game, artwork, 0, 2, 0);
     assert(memon.bitmap.source && !std::strcmp(memon.lines[0].text, "High Score"));
     assert(!std::strcmp(memon.lines[1].text, "----"));
+    assert(!memon.lines[2].text[0] && memon.lines[1].graphics.foreground == 0xffe0);
     assert(!std::strcmp(memon.lines[3].text, "Memon") && memon.lines[3].graphics.font == 21);
+    assert(memon.lines[3].graphics.size == 24);
     const auto scores = pages.memon_view(game, artwork, 0, 0, 0);
     assert(scores.bitmap.source && !std::strcmp(scores.lines[0].text, "0000"));
     assert(!std::strcmp(scores.lines[1].text, "0000/0000") && !scores.lines[2].text[0]);
     assert(scores.lines[0].graphics.font == 12 && scores.lines[0].graphics.size == 32);
     assert(scores.lines[1].graphics.font == 12 && scores.lines[1].graphics.size == 24);
+    assert(memon.lines[1].graphics.size == scores.lines[0].graphics.size);
+    assert(memon.bitmap.offset == scores.bitmap.offset + 2 * 160 * 128 * 2);
 }
 static void cable_test_preserves_its_labels_font_and_indicators() {
     Fonts fonts; cntrl::ui::Pages pages(fonts, {160, 128, 0, 0});

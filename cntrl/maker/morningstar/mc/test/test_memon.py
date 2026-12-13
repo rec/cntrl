@@ -65,6 +65,7 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
         tap('c')
         session.advance(2_490_000)
         assert not packets()
+        assert session.frames['lcd-3'] == idle['lcd-3']
         session.advance(2_600_000)
         cue, breath = packets()[-2:]
         assert cue[0] == 0x92 and cue[1] in (60, 64, 67, 70)
@@ -76,6 +77,7 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
         assert packets()[-2:] == [cue, breath]
         session.advance(3_050_000)
         assert packets()[-2:] == [bytes((0x82, cue[1], 0)), b'\xb2\x02\x00']
+        assert session.frames['lcd-3'] == idle['lcd-3']
         tap('deab'[(60, 64, 67, 70).index(cue[1])])
         assert any(
             struct.unpack_from('<I', f.read_bytes(), 4)[0] == 1
@@ -106,10 +108,10 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
         assert session.frames['lcd-1'] == idle['lcd-1']
         restored_frame = session.frames['lcd-3']
         assert (
-            restored_frame[32 * 160 * 2 : 56 * 160 * 2]
-            != idle['lcd-3'][32 * 160 * 2 : 56 * 160 * 2]
+            restored_frame[32 * 160 * 2 : 66 * 160 * 2]
+            != idle['lcd-3'][32 * 160 * 2 : 66 * 160 * 2]
         )
-        assert restored_frame[56 * 160 * 2 :] == idle['lcd-3'][56 * 160 * 2 :]
+        assert restored_frame[66 * 160 * 2 :] == idle['lcd-3'][66 * 160 * 2 :]
 
 
 BASE = Path(__file__).parents[1]

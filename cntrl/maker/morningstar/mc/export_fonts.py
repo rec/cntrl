@@ -25,7 +25,7 @@ from .native_raster import NativeRaster
 
 MEMON_FONT_SIZES = {
     'CollegeBlock': ((24, 32), '-./0123456789'),
-    'BungeeShade': ((32,), 'Memon'),
+    'BungeeShade': ((24,), 'Memon'),
 }
 
 

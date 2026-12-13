@@ -311,7 +311,7 @@ public:
         pane.graphics.background = MemonArtwork::color(style.colors[5]);
         pane.graphics.foreground = MemonArtwork::color(style.colors[4]);
         pane.graphics.pad = 4;
-        pane.bitmap = art.background();
+        pane.bitmap = art.background(display);
         const auto caption = [&](unsigned i, const char *text, unsigned y, unsigned height,
                                  unsigned face, unsigned size, bool right = false) {
             line(pane, i, text, vertical(y), vertical(height), face, !right, nullptr,
@@ -355,21 +355,9 @@ public:
             caption(0, "High Score", 8, 24, style.font, 20);
             char text[16] = "----";
             if (high) std::snprintf(text, sizeof(text), "%04u", high);
-            caption(1, text, 32, 24, college_block, 24);
-            using Phase = Memon::Phase;
-            using Result = Memon::Result;
-            const auto phase = game.phase();
-            const char *prompt = "";
-            if (phase == Phase::ready || phase == Phase::over) prompt = "C Start";
-            if (phase == Phase::starting) prompt = "Get ready";
-            if (phase == Phase::add) prompt = "Add a note";
-            if (phase == Phase::answer) prompt = "Your turn";
-            if (phase == Phase::cue || phase == Phase::gap || phase == Phase::replay_wait) prompt = "Watch";
-            if (game.result() != Result::none)
-                prompt = game.result() == Result::timeout ? "Time out" :
-                         game.result() == Result::wrong ? "Wrong tile" : "Complete";
-            caption(2, prompt, 59, 24, style.font, 18);
-            caption(3, "Memon", 92, 29, bungee_shade, 32, true);
+            caption(1, text, 32, 34, college_block, 32);
+            pane.lines[1].graphics.foreground = 0xffe0;
+            caption(3, "Memon", 100, 24, bungee_shade, 24, true);
         }
         return pane;
     }

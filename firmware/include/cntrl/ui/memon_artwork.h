@@ -23,7 +23,9 @@ public:
         }
     }
 
-    Bitmap background() const { return {this, 0, 0, photo_width, photo_height}; }
+    Bitmap background(unsigned display) const {
+        return {this, 0, display * photo_width * photo_height * 2, photo_width, photo_height};
+    }
 
     Bitmap bitmap(Viewport view, unsigned lit) const {
         return {this, uint32_t(view.width << 18 | view.height << 4 | lit), 0,
@@ -50,7 +52,8 @@ public:
             const unsigned index = offset / 2 + i;
             const unsigned column = index % width, row = index / width;
             const auto background = photo_palette[
-                photo_pixels[(row * photo_height / height) * photo_width + column * photo_width / width]];
+                photo_pixels[photo_width * photo_height
+                    + (row * photo_height / height) * photo_width + column * photo_width / width]];
             const unsigned x = column - left, y = row - top;
             if (x >= 2 * size || y >= 2 * size) { pixels[i] = background; continue; }
             const unsigned tile = (y / size) * 2 + x / size;
@@ -82,7 +85,7 @@ private:
 #endif
 #include "memon_background.inc"
 #undef CNTRL_MEMON_PHOTO
-    static_assert(sizeof(photo_pixels) == photo_width * photo_height);
+    static_assert(sizeof(photo_pixels) == 3 * photo_width * photo_height);
 
     struct Layer {
         int left, top, right, bottom, radius;
