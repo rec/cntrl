@@ -41,4 +41,4 @@ def generate(options: Table) -> None:
 
 
 if __name__ == '__main__':
-    generate(tyro.cli(Table))
+    generate(tyro.cli(Table, prog='generate_lfo_sine.py'))

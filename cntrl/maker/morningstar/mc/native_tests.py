@@ -79,4 +79,4 @@ TESTS = [
 
 
 if __name__ == '__main__':
-    run(tyro.cli(Tests))
+    run(tyro.cli(Tests, prog='native_tests.py'))

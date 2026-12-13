@@ -137,4 +137,4 @@ OVERLAYS = {
 
 
 if __name__ == '__main__':
-    run(tyro.cli(Build))
+    run(tyro.cli(Build, prog='build_entry.py'))

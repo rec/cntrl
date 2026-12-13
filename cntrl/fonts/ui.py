@@ -144,7 +144,7 @@ def embedded_header(fonts: dict[str, bytes]) -> str:
 
 
 def main() -> None:
-    options = tyro.cli(Prepare)
+    options = tyro.cli(Prepare, prog='python -m cntrl.fonts.ui')
     options.output.parent.mkdir(parents=True, exist_ok=True)
     options.output.write_bytes(
         prepare(options.name, options.sizes, hinting=options.hinting)

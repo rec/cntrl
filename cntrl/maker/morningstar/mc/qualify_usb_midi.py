@@ -967,7 +967,7 @@ def run(options: Options) -> None:
 
 
 def main() -> None:
-    run(tyro.cli(Options))
+    run(tyro.cli(Options, prog='qualify_usb_midi.py'))
 
 
 if __name__ == '__main__':

@@ -322,4 +322,4 @@ DOWNLOADS = {
 
 
 if __name__ == '__main__':
-    ensure(tyro.cli(Provision).root.resolve())
+    ensure(tyro.cli(Provision, prog='toolchain.py').root.resolve())

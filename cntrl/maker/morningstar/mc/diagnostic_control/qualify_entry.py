@@ -36,4 +36,4 @@ def run(command: Setup) -> None:
 
 
 if __name__ == '__main__':
-    run(tyro.cli(Setup))
+    run(tyro.cli(Setup, prog='qualify_entry.py'))

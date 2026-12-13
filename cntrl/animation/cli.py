@@ -32,7 +32,7 @@ def upload_asset(port: Path, data: bytes) -> str:
 
 
 def main() -> None:
-    options = tyro.cli(Prepare | Upload)
+    options = tyro.cli(Prepare | Upload, prog='python -m cntrl.animation.cli')
     try:
         if isinstance(options, Prepare):
             target = Target.model_validate(read_document(options.target))

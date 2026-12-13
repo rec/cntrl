@@ -118,7 +118,7 @@ def regenerate_fixtures() -> None:
 
 
 def main() -> None:
-    tyro.cli(RegenerateFixtures)
+    tyro.cli(RegenerateFixtures, prog='regenerate_fixtures.py')
     try:
         regenerate_fixtures()
     except (OSError, ValueError) as error:

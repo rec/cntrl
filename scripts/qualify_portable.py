@@ -433,4 +433,4 @@ GEOMETRY_NAME = re.compile(
 
 
 if __name__ == '__main__':
-    qualify(tyro.cli(Qualification))
+    qualify(tyro.cli(Qualification, prog='qualify_portable.py'))

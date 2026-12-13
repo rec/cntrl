@@ -160,7 +160,7 @@ def query_storage_info(port: Path) -> StorageInfo:
 
 
 def main() -> None:
-    options = tyro.cli(Options)
+    options = tyro.cli(Options, prog='python -m cntrl.browser.storage_info')
     try:
         result = query_storage_info(options.port)
         report = tomlkit.dumps(result.model_dump(exclude_none=True))

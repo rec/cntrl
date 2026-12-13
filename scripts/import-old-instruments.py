@@ -126,4 +126,6 @@ BANK_IDS = {'A': 0, 'B': 1}
 
 
 if __name__ == '__main__':
-    import_instruments(tyro.cli(ImportOldInstruments).output)
+    import_instruments(
+        tyro.cli(ImportOldInstruments, prog='import-old-instruments.py').output
+    )

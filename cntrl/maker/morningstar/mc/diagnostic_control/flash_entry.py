@@ -34,4 +34,4 @@ def run(command: Flash) -> None:
 
 
 if __name__ == '__main__':
-    run(tyro.cli(Flash))
+    run(tyro.cli(Flash, prog='flash_entry.py'))

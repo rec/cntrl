@@ -162,7 +162,7 @@ def run(options: Experiment) -> None:
 
 
 def main() -> None:
-    run(tyro.cli(Experiment))
+    run(tyro.cli(Experiment, prog='code_footprint.py'))
 
 
 VARIANTS = [

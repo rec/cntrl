@@ -174,4 +174,4 @@ SOURCES = {
 
 
 if __name__ == '__main__':
-    provision(tyro.cli(Provision))
+    provision(tyro.cli(Provision, prog='python -m cntrl.fonts.provision'))

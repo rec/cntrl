@@ -236,7 +236,7 @@ def collect(directory: Path) -> None:
 
 
 if __name__ == '__main__':
-    options = tyro.cli(Inventory)
+    options = tyro.cli(Inventory, prog='backup_inventory.py')
     if options.collect:
         collect(options.directory)
     else:

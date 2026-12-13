@@ -19,7 +19,7 @@ class PreparePerformanceFonts(BaseModel, frozen=True):
 
 
 def main() -> None:
-    tyro.cli(PreparePerformanceFonts)
+    tyro.cli(PreparePerformanceFonts, prog='prepare_performance_fonts.py')
     root = Path(__file__).resolve().parent
     target = root / 'browser-target.json'
     data = json.loads(target.read_text())

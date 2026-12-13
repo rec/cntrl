@@ -78,4 +78,4 @@ def inspect(command: Inspect) -> None:
 
 
 if __name__ == '__main__':
-    inspect(tyro.cli(Inspect))
+    inspect(tyro.cli(Inspect, prog='stock_usb.py'))

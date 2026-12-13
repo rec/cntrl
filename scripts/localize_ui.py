@@ -118,7 +118,7 @@ def convert(path: Path, write: bool) -> None:
 
 
 def main() -> None:
-    options = tyro.cli(Convert)
+    options = tyro.cli(Convert, prog='localize_ui.py')
     for path in options.files:
         convert(path, options.write)
 

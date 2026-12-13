@@ -1063,7 +1063,7 @@ def run_reliability(recipe: Path, report: Path | None, *, execute: bool) -> None
 
 
 def worker_main() -> None:
-    worker(tyro.cli(Worker))
+    worker(tyro.cli(Worker, prog='usb_reliability.py'))
 
 
 def recovery_commands(

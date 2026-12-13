@@ -321,7 +321,7 @@ def build(command: Build, *, source_root: Path | None = None) -> Components:
 
 
 def main() -> None:
-    command = tyro.cli(Build)
+    command = tyro.cli(Build, prog='boot_switch.py')
     try:
         build(command)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

@@ -60,7 +60,7 @@ def check(artifact: Path) -> None:
 
 
 def main() -> None:
-    options = tyro.cli(Check)
+    options = tyro.cli(Check, prog='check_package.py')
     for artifact in options.artifacts:
         check(artifact)
     if options.installation is not None:

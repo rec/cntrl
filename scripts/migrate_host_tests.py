@@ -176,4 +176,4 @@ def migrate(options: Options) -> None:
 
 
 if __name__ == '__main__':
-    migrate(tyro.cli(Options))
+    migrate(tyro.cli(Options, prog='migrate_host_tests.py'))

@@ -544,4 +544,4 @@ def finish(directory: Path, original: str) -> None:
 
 
 if __name__ == '__main__':
-    tyro.cli(Split).run()
+    tyro.cli(Split, prog='split_midi_routing.py').run()

@@ -17,7 +17,7 @@ class FlashCache(BaseModel, frozen=True):
 
 
 def main() -> None:
-    options = tyro.cli(FlashCache)
+    options = tyro.cli(FlashCache, prog='flash_cache.py')
     try:
         build(options.profiler, options.image, options.output)
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:

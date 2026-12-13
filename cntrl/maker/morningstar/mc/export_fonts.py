@@ -239,7 +239,7 @@ def faces(directory: Path, sources: dict[str, str]) -> list[models.FontFace]:
 
 
 def main() -> None:
-    export(tyro.cli(FontExport))
+    export(tyro.cli(FontExport, prog='export_fonts.py'))
 
 
 if __name__ == '__main__':

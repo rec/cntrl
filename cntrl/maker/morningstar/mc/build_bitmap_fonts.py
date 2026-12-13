@@ -130,7 +130,7 @@ def font_sizes(name: str) -> list[int]:
 
 
 def main() -> None:
-    generate(tyro.cli(Options).output)
+    generate(tyro.cli(Options, prog='build_bitmap_fonts.py').output)
 
 
 FAMILIES = [

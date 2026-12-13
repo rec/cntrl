@@ -26,4 +26,4 @@ def report(options: Reports) -> None:
 
 
 if __name__ == '__main__':
-    report(tyro.cli(Reports))
+    report(tyro.cli(Reports, prog='ci_failures.py'))

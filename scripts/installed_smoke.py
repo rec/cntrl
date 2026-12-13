@@ -66,4 +66,4 @@ def run(options: Smoke) -> None:
 
 
 if __name__ == '__main__':
-    run(tyro.cli(Smoke))
+    run(tyro.cli(Smoke, prog='installed_smoke.py'))

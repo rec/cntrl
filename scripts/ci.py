@@ -284,4 +284,4 @@ def wheel_smoke(root: Path, output: Path) -> None:
 
 
 if __name__ == '__main__':
-    run(tyro.cli(QualificationRun))
+    run(tyro.cli(QualificationRun, prog='ci.py'))

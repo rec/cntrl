@@ -577,7 +577,7 @@ def install_starter(directory: Path, port: Path) -> None:
 
 def main() -> None:
     try:
-        run(tyro.cli(Flash))
+        run(tyro.cli(Flash, prog='flash_target.py'))
     except FlashError as error:
         sys.exit(str(error))
 

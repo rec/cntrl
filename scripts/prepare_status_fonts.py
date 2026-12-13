@@ -41,7 +41,7 @@ def download(url: str) -> bytes:
 
 
 def main() -> None:
-    options = tyro.cli(PrepareStatusFonts)
+    options = tyro.cli(PrepareStatusFonts, prog='prepare_status_fonts.py')
     options.output.mkdir(parents=True, exist_ok=True)
     archive = download(UW_URL)
     if sha256(archive).hexdigest() != UW_SHA256:

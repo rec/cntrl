@@ -706,6 +706,7 @@ def main() -> None:
     with nullcontext() if verbose else _errors.on_parse_error(_show_parse_validation):
         options = tyro.cli(
             CommandLine,
+            prog='cntrl',
             config=(tyro.conf.OmitSubcommandPrefixes,),
             args=arguments,
         )

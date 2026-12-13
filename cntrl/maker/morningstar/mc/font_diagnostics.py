@@ -57,4 +57,4 @@ def diagnose(options: Diagnostic) -> None:
 
 
 if __name__ == '__main__':
-    diagnose(tyro.cli(Diagnostic))
+    diagnose(tyro.cli(Diagnostic, prog='font_diagnostics.py'))

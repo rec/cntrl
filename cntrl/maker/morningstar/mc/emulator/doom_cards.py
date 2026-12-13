@@ -76,4 +76,4 @@ FONT = Path(__file__).resolve().parents[4] / 'fonts/metal-lord/MetalLord.otf'
 
 
 if __name__ == '__main__':
-    export_control_cards(tyro.cli(ControlCardExport).output)
+    export_control_cards(tyro.cli(ControlCardExport, prog='doom_cards.py').output)

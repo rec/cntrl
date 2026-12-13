@@ -100,7 +100,7 @@ def native_tables(source: str, name: str) -> dict[int, tuple[bytes, bytes, list[
 def main() -> None:
     from .export_fonts import faces
 
-    options = tyro.cli(Options)
+    options = tyro.cli(Options, prog='build_font_metrics.py')
     sources = {n: f'{n}.cfont' for n in FONT_IDS}
     exported = faces(Path(__file__).with_name('font_sources'), sources)
     text = options.output.read_text()

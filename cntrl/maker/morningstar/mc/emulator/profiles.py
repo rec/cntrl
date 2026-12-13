@@ -186,7 +186,7 @@ def export(
 
 
 def main() -> None:
-    options = tyro.cli(Export)
+    options = tyro.cli(Export, prog='profiles.py')
     print(export(options.target, options.controller, options.output))
 
 

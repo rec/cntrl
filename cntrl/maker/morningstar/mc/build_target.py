@@ -101,7 +101,7 @@ def build_export(command: Build, root: Path) -> None:
 
 
 def main() -> None:
-    run(tyro.cli(Build))
+    run(tyro.cli(Build, prog='build_target.py'))
 
 
 if __name__ == '__main__':
