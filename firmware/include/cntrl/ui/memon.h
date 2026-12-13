@@ -8,7 +8,7 @@ class Memon {
 public:
     enum class Phase { ready, replay_wait, cue, gap, answer, add, next_round, error, over };
     enum class Result { none, wrong, timeout, complete };
-    static constexpr unsigned double_click_ms = 250;
+    static constexpr unsigned double_click_ms = 500;
 
     void configure(MemonSettings settings) { settings_ = settings; }
     const MemonSettings &settings() const { return settings_; }
@@ -62,7 +62,7 @@ public:
                 queued_count_ = 0;
                 stop_sound(now, hardware);
                 replay_phase_ = phase_;
-                phase_ = Phase::replay_wait; deadline_ = now + 1000;
+                phase_ = Phase::replay_wait; deadline_ = now + 2000;
                 return;
             }
             accept(previous, now, hardware);

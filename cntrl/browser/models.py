@@ -1238,11 +1238,11 @@ class Memon(BaseModel, frozen=True):
     )
     note_offset: Annotated[int, Field(strict=True, ge=0, le=127)] = 60
     velocity: Annotated[int, Field(strict=True, ge=1, le=127)] = 100
-    note_duration: MemonDuration = 0.250
-    gap_duration: MemonDuration = 0.250
-    error_duration: MemonDuration = 2.0
+    note_duration: MemonDuration = 0.5
+    gap_duration: MemonDuration = 0.5
+    error_duration: MemonDuration = 4.0
     error_chord: list[MemonInterval] = Field(default_factory=list, max_length=4)
-    timeout: MemonDuration = 5.0
+    timeout: MemonDuration = 10.0
     show_remaining_time: bool = True
     repeat_requests: bool = False
     timed: bool = True

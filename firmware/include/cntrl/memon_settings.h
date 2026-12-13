@@ -8,7 +8,7 @@ struct MemonSettings {
 
     uint8_t route = 0, channel = 1, velocity = 100, flags = countdown | timed;
     uint8_t chord_size = 4, font = 16, color_offset = 64;
-    uint16_t note_ms = 250, gap_ms = 250, error_ms = 2000, timeout_ms = 5000;
+    uint16_t note_ms = 500, gap_ms = 500, error_ms = 4000, timeout_ms = 10000;
     uint8_t notes[4] = {60, 64, 67, 70}, chord[4] = {60, 64, 67, 70};
     uint8_t colors[6][3] = {{136,77,255}, {255,122,26}, {0,184,160}, {255,241,214},
                             {255,255,255}, {0,0,0}};

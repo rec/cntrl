@@ -26,6 +26,9 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
     restored = tomlkit.parse(resolved.export(raw)).unwrap()
     assert restored['page_settings']['memon']['channel'] == 3
     assert restored['page_settings']['memon']['timeout'] == 1.0
+    assert restored['page_settings']['memon']['note_duration'] == 0.5
+    assert restored['page_settings']['memon']['gap_duration'] == 0.5
+    assert restored['page_settings']['memon']['error_duration'] == 4.0
     assert restored['page_settings']['memon']['mono'] is True
     assert restored['pages']['Memon']['min_displays'] == 3
     bundle = tmp_path / 'setup.bin'
@@ -65,15 +68,17 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
         assert note.data == cue and note.value == 0
         assert session.frames['lcd-2'] != idle['lcd-2']
         session.advance(1_350_000)
+        assert packets()[-2:] == [cue, breath]
+        session.advance(1_550_000)
         assert packets()[-2:] == [bytes((0x82, cue[1], 0)), b'\xb2\x02\x00']
         tap('deab'[(60, 64, 67, 70).index(cue[1])])
         assert any(
             struct.unpack_from('<I', f.read_bytes(), 4)[0] == 1
             for f in directory.glob('cntrl/memon-*.bin')
         )
-        session.advance(4_000_000)
+        session.advance(5_250_000)
         assert packets()[-2:] == [b'\x92\x3c\x64', b'\xb2\x02\x64']
-        session.advance(4_300_000)
+        session.advance(6_250_000)
         assert packets()[-1] == b'\x92\x40\x64'
         assert [
             m.data for m in session.messages if m.kind == 'memon-note' and m.value
