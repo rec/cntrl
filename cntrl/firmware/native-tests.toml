@@ -46,3 +46,6 @@
 "test/test_midi_runtime.cpp" = []
 "test/test_midi_looper.cpp" = []
 "test/test_looper_document.cpp" = ["test/looper.golden"]
+
+[definitions]
+"test/test_ui.cpp" = ["CNTRL_EMULATOR=1"]

@@ -53,6 +53,23 @@ def build_native(
         configuration = arguments
     identity = sha256(repr((configuration, environment)).encode()).hexdigest()[:16]
     build = base / f'{name}-{identity}'
+    core_include = next(
+        (p for p in includes if (p.parent / 'src/document.cpp').is_file()), None
+    )
+    if core_include is not None:
+        core_configuration = (
+            core_include.as_posix(),
+            tools,
+            options,
+            definitions,
+            bool(revision),
+            environment,
+        )
+        core_identity = sha256(repr(core_configuration).encode()).hexdigest()[:16]
+        arguments['CORE_DIRECTORY'] = (
+            Path('build/native').resolve() / f'core-{core_identity}'
+        ).as_posix()
+        arguments['CORE_INCLUDE'] = core_include.as_posix()
     arguments.update(
         BUILD_DIRECTORY=build.as_posix(),
         PROGRAM='native_program.exe' if windows else 'native_program',

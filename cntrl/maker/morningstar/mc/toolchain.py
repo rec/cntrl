@@ -148,6 +148,7 @@ def compile_command(
     cli = ensure(root)
     include = (
         f'"-I{(source_root / "firmware/include").as_posix()}" '
+        f'"-I{(source_root / "firmware/src").as_posix()}" '
         f'"-I{(root / "usb_probe").as_posix()}"'
     )
     common = '-DCNTRL_EXTERNAL_FLASH_CONFIG -DCNTRL_USB_INTERFACE'

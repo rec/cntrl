@@ -1,6 +1,24 @@
 cmake_minimum_required(VERSION 3.21)
 
 # Pytest workers can ask for the same program in different fixture directories.
+if(CORE_DIRECTORY)
+    file(LOCK "${CORE_DIRECTORY}/build.lock" TIMEOUT 180)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_LIST_DIR}" -B "${CORE_DIRECTORY}" -G Ninja
+            "-DCMAKE_CXX_COMPILER=${COMPILER}"
+            "-DCMAKE_MAKE_PROGRAM=${NINJA}"
+            "-DCNTRL_CORE_INCLUDE=${CORE_INCLUDE}"
+            "-DCNTRL_DEFINITIONS=${DEFINITIONS}"
+            "-DCNTRL_OPTIONS=${OPTIONS}"
+        TIMEOUT 60
+        COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${CORE_DIRECTORY}"
+        TIMEOUT 180
+        COMMAND_ERROR_IS_FATAL ANY)
+    file(LOCK "${CORE_DIRECTORY}/build.lock" RELEASE)
+endif()
+
 file(LOCK "${BUILD_DIRECTORY}/build.lock" TIMEOUT 180)
 
 execute_process(
@@ -13,6 +31,7 @@ execute_process(
         "-DCNTRL_OPTIONS=${OPTIONS}"
         "-DCNTRL_REVISION=${REVISION}"
         "-DCNTRL_OUTPUT_DIRECTORY=${OUTPUT_DIRECTORY}"
+        "-DCNTRL_CORE_DIRECTORY=${CORE_DIRECTORY}"
     TIMEOUT 60
     COMMAND_ERROR_IS_FATAL ANY)
 execute_process(

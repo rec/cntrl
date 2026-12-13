@@ -1,5 +1,4 @@
 #define CNTRL_GIT_COMMIT 0x000a1b2
-#define CNTRL_EMULATOR 1
 #include <cntrl/ui/renderer.h>
 #include <cntrl/ui/pages.h>
 #include <cntrl/ui/page_host.h>

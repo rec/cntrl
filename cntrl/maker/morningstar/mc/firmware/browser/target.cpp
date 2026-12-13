@@ -4,8 +4,7 @@
 #include "factory.h"
 #include "qualification.h"
 // Capability declarations include shared UI headers, so placement comes first.
-#define CNTRL_FLASH_ROUTINE(name) __attribute__((section(".flashmem.cntrl_" #name), noinline))
-#define CNTRL_NOINLINE __attribute__((noinline))
+#include "flash_routine.h"
 #include "target_capabilities.h"
 #if CNTRL_ORIGINAL_FIRMWARE
 #include "../boot_switch/selection.h"

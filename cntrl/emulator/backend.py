@@ -127,6 +127,7 @@ def build(target: Target, directory: Path, source_root: Path) -> Path:
             executable,
             includes=[include, directory],
             options=['-Wall', '-Wextra', '-Werror', '-pedantic'],
+            definitions=['CNTRL_EMULATOR=1'],
             revision=commit_id(source_root) or 'unknown',
         )
     revision = subprocess.run(

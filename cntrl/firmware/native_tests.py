@@ -12,6 +12,7 @@ from .native_build import build_native
 
 class Suite(BaseModel, frozen=True):
     tests: dict[str, list[str]]
+    definitions: dict[str, list[str]] = {}
 
 
 class NativePrograms:
@@ -21,6 +22,7 @@ class NativePrograms:
         self.source_root = source_root
         self.output = output
         self.programs: dict[str, Path] = {}
+        self.definitions = _suite().definitions
 
     def build(self, source: str) -> Path:
         if source not in self.programs:
@@ -36,6 +38,7 @@ class NativePrograms:
                     '-pedantic',
                     '-fsanitize=address,undefined',
                     '-fno-omit-frame-pointer',
+                    *(f'-D{d}' for d in self.definitions.get(source, ())),
                     f'-I{root / "include"}',
                     str(root / source),
                     '-o',
@@ -47,11 +50,15 @@ class NativePrograms:
 
 
 def cases() -> dict[str, list[str]]:
+    return _suite().tests
+
+
+def _suite() -> Suite:
     return Suite.model_validate(
         tomlkit.parse(
             Path(__file__).with_name('native-tests.toml').read_text()
         ).unwrap()
-    ).tests
+    )
 
 
 def executable(path: Path) -> Path:
