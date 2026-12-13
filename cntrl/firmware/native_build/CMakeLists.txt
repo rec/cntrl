@@ -8,7 +8,9 @@ endif()
 
 if(CNTRL_CORE_INCLUDE)
     set(target cntrl_core)
-    set(CNTRL_SOURCES "${CNTRL_CORE_INCLUDE}/../src/document.cpp")
+    set(CNTRL_SOURCES
+        "${CNTRL_CORE_INCLUDE}/../src/document.cpp"
+        "${CNTRL_CORE_INCLUDE}/../src/messages.cpp")
     add_library(${target} STATIC ${CNTRL_SOURCES})
     set(CNTRL_INCLUDES "${CNTRL_CORE_INCLUDE}")
 else()

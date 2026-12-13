@@ -13,6 +13,7 @@ from . import catalogue
 class Build(BaseModel, frozen=True):
     output: Path = Path(__file__).with_name('packs')
     header: Path = Path('firmware/include/cntrl/ui/messages.h')
+    source: Path = Path('firmware/src/messages.cpp')
 
 
 def build(output: Path) -> None:

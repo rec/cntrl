@@ -40,7 +40,7 @@ def pack(language: str) -> bytes:
 def run(command: Install | build.Build) -> None:
     if isinstance(command, build.Build):
         build.build(command.output)
-        catalogue.generate(command.header)
+        catalogue.generate(command.header, command.source)
         return
     packs = {tag: pack(tag) for tag in dict.fromkeys(['en', command.language])}
     with transport.SerialConnection(devices.select_port(command.port)) as connection:

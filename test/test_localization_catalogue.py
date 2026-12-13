@@ -33,17 +33,20 @@ def test_all_requested_european_locales_are_supplied() -> None:
     }
 
 
-def test_reference_header_is_reproducible(
+def test_reference_catalogue_is_reproducible(
     tmp_path: Path,
 ) -> None:
     source = catalogue.load()
     assert all(m.context for m in source.messages.values())
     header = tmp_path / 'messages.h'
-    catalogue.generate(header)
+    implementation = tmp_path / 'messages.cpp'
+    catalogue.generate(header, implementation)
     assert (
         header.read_bytes()
         == (ROOT / 'firmware/include/cntrl/ui/messages.h').read_bytes()
     )
+    reference = ROOT / 'firmware/src/messages.cpp'
+    assert implementation.read_bytes() == reference.read_bytes()
 
 
 @pytest.mark.parametrize(
