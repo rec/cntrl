@@ -242,6 +242,7 @@ def test_real_setup_browser_remains_operable_beside_tools(
         ]
         assert all(row == center[0][:2] * 144 for row in center)
         press('a')
+        session.advance(session.time_us + 500_000)
         assert session.frames['lcd-2'] != empty_sent
         press('b')
         press('a')
@@ -678,12 +679,15 @@ def test_computer_keyboard_edits_song_and_setlist_names(tmp_path: Path) -> None:
         session.advance(session.time_us + 500000)
         launcher = session.frames['lcd-3']
         press('c')  # Open the song library tools directly.
+        session.advance(session.time_us + 500_000)
         press('f')  # Back restores the utility page.
         session.advance(session.time_us + 500000)
         assert session.frames['lcd-3'] == launcher
         press('f')  # Page cycling remains available.
+        session.advance(session.time_us + 500_000)
         assert session.frames['lcd-3'] != launcher
         press('f')
+        session.advance(session.time_us + 500_000)
         assert session.frames['lcd-3'] == launcher
         press('c')  # Songs and setlists.
         for _ in range(3):

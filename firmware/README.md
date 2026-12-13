@@ -511,7 +511,7 @@ The setup's `[scrolling]` table controls animation speed and direction:
 
 ```toml
 [scrolling]
-horizontal_duration = '75 ms'
+horizontal_duration = '250 ms'
 vertical_duration = '200 ms'
 send = 'right'
 patches = 'right'

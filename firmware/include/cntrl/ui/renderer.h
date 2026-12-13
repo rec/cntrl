@@ -195,7 +195,7 @@ public:
         if (frame_count_ == 2) for (const auto &screen : screens_) std::copy(cache_ + screen.offset, cache_ + screen.offset + screen.viewport.width * screen.viewport.height, previous_ + screen.offset);
         drawing_ = -1; undo_ = undo; selected_ = pane; reserved_ = std::min(reserved, unsigned(screens_.size())); vertical_ = vertical; panorama_ = panorama;
         selected_count_ = pane_count;
-        duration_ = duration.value_or(vertical ? 200 : 75); preparing_ = true;
+        duration_ = duration.value_or(vertical ? 200 : 250); preparing_ = true;
         for (auto &screen : screens_) screen.dirty = true;
     }
     void draw(uint32_t now = 0) {

@@ -475,7 +475,7 @@ void test_undo_restores_undone_candidate(const cntrl::Document &doc) {
     assert(hw.sent.size() == sent + 1); // Restore Flute for the same instrument.
     assert(!std::strcmp(hw.panes[0].lines[1].text, "Sax"));
     assert((hw.transitions == std::vector<bool>{false, false, true}));
-    assert((hw.durations == std::vector<std::optional<unsigned>>{75, 75, 75}));
+    assert((hw.durations == std::vector<std::optional<unsigned>>{250, 250, 250}));
     app.action(5);
     assert(!std::strcmp(hw.panes[0].lines[1].text, "Sax"));
     assert(!hw.panes[2].lines[1].text[0] && !std::strcmp(hw.panes[1].lines[1].text, "Flute"));
@@ -856,7 +856,7 @@ int main(int argc, char **argv) {
         assert(!std::strcmp(settings.lines[0].text, "false"));
         assert(!std::strcmp(settings.lines[1].text, "0"));
         assert(!std::strcmp(settings.lines[2].text, "1.5"));
-        assert(!std::strcmp(settings.lines[3].text, "0.075"));
+        assert(!std::strcmp(settings.lines[3].text, "0.25"));
         app.action(2);
         assert(output.panes[0].lines[1].stippled);
         assert(output.panes[0].lines[1].graphics.foreground == 65535);

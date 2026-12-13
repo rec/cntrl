@@ -855,7 +855,7 @@ def test_source_sync_retains_pedal_editable_fields(
             elif field == 'output':
                 edited[76 + 32 : 76 + 64] = b'trs'.ljust(32, b'\0')
             elif field == 'scroll':
-                struct.pack_into('<H', edited, meta + 6, 250)
+                struct.pack_into('<H', edited, meta + 6, 300)
             elif field == 'clock_timeout':
                 struct.pack_into('<H', edited, meta + 18, 375)
             elif field == 'clock_outputs':

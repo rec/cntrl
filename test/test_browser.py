@@ -229,7 +229,7 @@ def test_scroll_durations_and_directions_survive_resolved_export(
 
 def test_scroll_defaults_use_horizontal_motion(show: dict[str, object]) -> None:
     assert models.Setup.model_validate(show).scrolling.model_dump() == {
-        'horizontal_duration': 0.075,
+        'horizontal_duration': 0.25,
         'vertical_duration': 0.2,
         'send': 'right',
         'patches': 'right',

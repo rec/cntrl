@@ -66,8 +66,8 @@ Other performance chords are mirrored too. Pages retain their own
 pane layouts, button mappings and displayed instructions. MIDI/history
 semantics and stored setup data remain unchanged.
 
-The default movement target is now 75 ms with a 0.5 ms quiet interval, following
-the user-approved speed trial. Two-column batches and faster panel refresh from
+The November 2026 speed trial used a 75 ms movement target with a 0.5 ms quiet
+interval. Two-column batches and faster panel refresh from
 `2354765` are retained. Shorter settling may reintroduce fringes; actual movement
 time includes transfer and polling overhead. Normal builds exclude temporary diagnostics. Native
 tests compare every scroll step with independently rendered card strips in

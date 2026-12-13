@@ -86,7 +86,7 @@ eight columns (2 KiB of pixel data). The renderer prepares one band while SPI
 transmits the other. Completion releases the shared SPI/button pins before the
 next button scan and transfer. Every frame moves thirty-two pixels through four
 positions. Only the changed span of each band is transmitted, and all positions are displayed even when
-redrawing runs behind. `scrolling.horizontal_duration` defaults to 75 ms and
+redrawing runs behind. `scrolling.horizontal_duration` defaults to 250 ms and
 `scrolling.vertical_duration` to 200 ms. Both accept seconds or duration strings
 such as `'200 ms'`. Actual duration can exceed
 the requested duration because a complete frame must finish before the next.
@@ -917,7 +917,7 @@ These settings can be changed in the setup TOML, then recompiled and uploaded:
 # Ceiling on weighted RGB brightness for generated patch list foregrounds.
 foreground_brightness_limit = '50%'
 # Existing settings: brightness = 192, transition = '500 ms'.
-# Omitted transition uses the renderer's 75 ms fallback.
+# In setup format 22, omitting transition used the renderer's 75 ms fallback.
 
 [target_pulse]
 delay = 2  # Seconds at full brightness before the throb; zero disables the delay.
