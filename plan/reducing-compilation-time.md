@@ -123,17 +123,17 @@ including comments and blanks, are below.
 
 | Method | Lines |
 |---|---:|
-| [`Routing::service`](../firmware/include/cntrl/midi_routing.h#L405) | 154 |
+| [`Routing::service`](../firmware/src/midi_routing.cpp) | 154 |
 | [`PageHost::display`](../firmware/include/cntrl/ui/page_host.h#L524) | 120 |
 | [`PageHost::page_button`](../firmware/include/cntrl/ui/page_host.h#L91) | 80 |
 | [`Routing::select_external`](../firmware/include/cntrl/midi_routing.h#L215) | 75 |
-| [`Routing::process_one`](../firmware/include/cntrl/midi_routing.h#L1395) | 69 |
+| [`Routing::process_one`](../firmware/include/cntrl/midi_routing.h#L1240) | 69 |
 | [`AssetCommands::command`](../firmware/include/cntrl/asset_commands.h#L36) | 68 |
 | [`Routing::finish_load`](../firmware/include/cntrl/midi_routing.h#L139) | 52 |
-| [`Routing::prepare_release`](../firmware/include/cntrl/midi_routing.h#L1203) | 49 |
+| [`Routing::prepare_release`](../firmware/include/cntrl/midi_routing.h#L1048) | 49 |
 
 The largest member-function templates on the ordinary
-[`AdvancedProcessing` class](../firmware/include/cntrl/midi_processing.h) are
+[`AdvancedProcessing` class](../firmware/include/cntrl/midi_processing.h) were
 `reverse_group` (108), `process_step` (86), `decode_step` (76), and
 `service_generators` (70).
 
@@ -152,6 +152,70 @@ The largest member-function templates on the ordinary
   flash placement on the pedal build. For routing changes, exercise both
   policies and compare code size and MIDI service timing with the baseline.
   Record platform and hardware checks that remain outstanding.
+
+## Implementation results
+
+The host build compiles [`document.cpp`](../firmware/src/document.cpp),
+[`messages.cpp`](../firmware/src/messages.cpp), and
+[`midi_routing.cpp`](../firmware/src/midi_routing.cpp) into one static library
+per compiler and flag configuration. The emulator's build definition applies
+to both the library and its callers because it changes the layout of shared
+types. Linux and Windows execution remains unverified locally.
+
+The macOS sample ran 29 cases from `test_switch_state.py`,
+`test_input_bindings.py`, and `test_binary_format.py` with Apple Clang 16,
+four pytest workers, `--dist=load`, and ccache disabled. These are individual
+wall-clock samples and include CMake configure and pytest startup.
+
+| Checkout | Cold | Unchanged |
+|---|---:|---:|
+| Before the extractions | 37.21 s | 3.81 s |
+| After the Document extraction | 28.64 s | 7.26 s |
+| After all three extractions | 33.02 s | 5.00 s |
+
+- Changing the timestamp of the old `document.h` rebuilt two caller objects
+  and relinked two executables. Touching the extracted `document.cpp` rebuilt
+  one loader object per flag configuration. The four programs in this
+  sample relinked from the updated archives with no caller recompilation.
+- Changing one English string and running `cntrl language build` updated
+  `messages.cpp` and the English language pack. `messages.h` kept the same
+  bytes and timestamp. Ninja selected only the catalogue object for
+  recompilation in each flag configuration.
+- Touching `midi_routing.cpp` rebuilt the routing object in each flag
+  configuration and relinked the four programs without rebuilding their
+  objects. Both policies use explicit instantiations of `service`. The four
+  large `AdvancedProcessing` members use explicit instantiations for `Streams`.
+
+The MC6 Pro compiles those routing definitions in the target translation unit
+and instantiates only `Streams`. The separate ARM object exceeded the
+instruction RAM budget. In the linked candidate, `Streams::service`
+remained a 2,924-byte flash function. Flash code grew by 32 bytes and ITCM
+usage fell by 80 bytes, leaving 4,216 bytes of ITCM headroom against the
+4,096-byte requirement. The service disassembly matched after normalizing
+addresses and their annotations.
+
+The macOS suite reported 2,442 passes, three skips, and four Language page
+screenshot failures reproduced on the baseline. One setup-creation test was
+deselected because it attempted to sync owner contact to the connected pedal.
+
+The first stress runs filled the baseline firmware's heap with retained queue
+allocations. That blocked setup changes and the candidate upload's backup
+check. After restarting the pedal, the comparison used a single USB-to-USB
+route with 16 identity transforms. Each trial sent 144 short messages at
+2 ms intervals to one USB endpoint. All 304 bytes returned exactly in each
+trial, with no UART drops or allocation failures.
+
+| MC6 Pro build | Maximum routing service per trial | Maximum interval between MIDI polls |
+|---|---:|---:|
+| Before routing extraction, `545f82ae` | 216, 227, 112 µs | 5.19–5.21 ms |
+| After routing extraction, `8d101a77` | 248, 193, 137 µs | 6.05–6.08 ms |
+
+Routing service times varied across the three trials on each build. The
+candidate had longer gaps between MIDI polls even before the test messages
+were sent. The diagnostics measure firmware execution and scheduling. Wire
+latency remains unmeasured.
+The flash verified the readable saved data. The original setup selection was
+restored, and the temporary test setups were removed.
 
 ## Additional work beyond the prompt
 
