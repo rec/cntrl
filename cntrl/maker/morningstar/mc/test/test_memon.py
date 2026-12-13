@@ -102,10 +102,14 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
 
     with backend.Session(layout, target, executable, directory, bundle) as session:
         session.advance(1_000_000)
-        restored_frame = session.frames['lcd-1']
-        # A fresh run resets the score and round. Only the high-score row differs.
-        assert restored_frame[: 26 * 160 * 2] != idle['lcd-1'][: 26 * 160 * 2]
-        assert restored_frame[26 * 160 * 2 :] == idle['lcd-1'][26 * 160 * 2 :]
+        # A fresh run resets the score and round. The high score persists on the right.
+        assert session.frames['lcd-1'] == idle['lcd-1']
+        restored_frame = session.frames['lcd-3']
+        assert (
+            restored_frame[32 * 160 * 2 : 56 * 160 * 2]
+            != idle['lcd-3'][32 * 160 * 2 : 56 * 160 * 2]
+        )
+        assert restored_frame[56 * 160 * 2 :] == idle['lcd-3'][56 * 160 * 2 :]
 
 
 BASE = Path(__file__).parents[1]

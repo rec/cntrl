@@ -13,6 +13,7 @@ from cntrl.fonts.bitmap import BitmapRaster
 from cntrl.fonts.catalogue import FONT_IDS, UI_FONTS, bundled_sources
 from cntrl.fonts.characters import printable_characters
 from cntrl.fonts.outline import Outline
+from cntrl.maker.morningstar.mc.export_fonts import MEMON_FONT_SIZES
 
 
 @pytest.fixture(scope='module')
@@ -38,9 +39,13 @@ def test_exported_fonts_preserve_automatically_hinted_supported_characters(
     expected = {
         c for c in printable_characters() if outline.face.get_char_index(ord(c))
     }
-    assert all(set(m.characters) == expected for m in face.sizes.values())
-    for size in face.sizes:
-        for char in expected:
+    for size, metrics in face.sizes.items():
+        characters = set(metrics.characters)
+        if name in MEMON_FONT_SIZES and size in MEMON_FONT_SIZES[name][0]:
+            assert characters == set(MEMON_FONT_SIZES[name][1])
+        else:
+            assert characters == expected
+        for char in characters:
             source = outline.glyph(size, outline.face.get_char_index(ord(char)))
             actual = bitmap.glyph(size, ord(char))
             assert (

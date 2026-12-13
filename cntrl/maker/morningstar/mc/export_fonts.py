@@ -14,7 +14,7 @@ from tomlkit.exceptions import ParseError
 
 from ....browser import models
 from ....fonts import status, ui
-from ....fonts.assets import decode, pack
+from ....fonts.assets import HEADER, decode, pack
 from ....fonts.bitmap import BitmapRaster
 from ....fonts.catalogue import FONT_IDS, SIZES, UI_FONTS, bundled_sources
 from ....fonts.outline import Glyph, Outline
@@ -22,6 +22,11 @@ from ....fonts.ui import embedded_header
 from ....source_files import write_if_changed
 from .build_font_metrics import native_face
 from .native_raster import NativeRaster
+
+MEMON_FONT_SIZES = {
+    'CollegeBlock': ((24, 32), '-./0123456789'),
+    'BungeeShade': ((32,), 'Memon'),
+}
 
 
 class FontExport(BaseModel, frozen=True):
@@ -189,6 +194,18 @@ def export(options: FontExport) -> dict[str, str]:
                 hinting='auto',
                 horizontal_scale=1.5 if name == 'StillTime' else 1.0,
             )
+            if name in MEMON_FONT_SIZES:
+                preferred, labels = MEMON_FONT_SIZES[name]
+                extra_sizes = [s for s in preferred if s not in sizes]
+                if extra_sizes:
+                    extra = ui.prepare(
+                        name, extra_sizes, characters=labels, hinting='auto'
+                    )
+                    data = (
+                        HEADER.pack(b'CFN2', len(sizes) + len(extra_sizes))
+                        + data[HEADER.size :]
+                        + extra[HEADER.size :]
+                    )
         resource = f'{name}.cfont'
         (options.output / resource).write_bytes(data)
         sources[name] = resource
@@ -225,6 +242,8 @@ def faces(directory: Path, sources: dict[str, str]) -> list[models.FontFace]:
                 }
             )
             for s, m in face.sizes.items()
+            if name not in MEMON_FONT_SIZES
+            or set(m.characters) != set(MEMON_FONT_SIZES[name][1])
         }
         result.append(
             face.model_copy(

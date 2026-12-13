@@ -21,8 +21,9 @@ public:
                 }
             }
         }
-        background_ = color(settings.colors[5]);
     }
+
+    Bitmap background() const { return {this, 0, 0, photo_width, photo_height}; }
 
     Bitmap bitmap(Viewport view, unsigned lit) const {
         return {this, uint32_t(view.width << 18 | view.height << 4 | lit), 0,
@@ -35,17 +36,26 @@ public:
     CNTRL_FLASH_ROUTINE(memon_artwork_read)
 #endif
     bool read_bitmap(uint32_t generation, unsigned offset, uint16_t *pixels, unsigned count) const override {
+        if (!generation) {
+            const unsigned first = offset / 2;
+            if (offset % 2 || first > sizeof(photo_pixels) || count > sizeof(photo_pixels) - first) return false;
+            for (unsigned i = 0; i < count; ++i) pixels[i] = photo_palette[photo_pixels[first + i]];
+            return true;
+        }
         const unsigned width = generation >> 18, height = (generation >> 4) & 0x3fff;
         const unsigned size = tile_size({width, height});
         if (!size || offset / 2 > width * height || count > width * height - offset / 2) return false;
         const unsigned left = (width - 2 * size) / 2, top = (height - 2 * size) / 2;
         for (unsigned i = 0; i < count; ++i) {
             const unsigned index = offset / 2 + i;
-            const unsigned x = index % width - left, y = index / width - top;
-            if (x >= 2 * size || y >= 2 * size) { pixels[i] = background_; continue; }
+            const unsigned column = index % width, row = index / width;
+            const auto background = photo_palette[
+                photo_pixels[(row * photo_height / height) * photo_width + column * photo_width / width]];
+            const unsigned x = column - left, y = row - top;
+            if (x >= 2 * size || y >= 2 * size) { pixels[i] = background; continue; }
             const unsigned tile = (y / size) * 2 + x / size;
             const bool on = generation & (1u << tile);
-            pixels[i] = pixel(x % size * 96 / size, y % size * 96 / size, tile, on);
+            pixels[i] = pixel(x % size * 96 / size, y % size * 96 / size, tile, on, background);
         }
         return true;
     }
@@ -64,6 +74,16 @@ public:
     }
 
 private:
+    static constexpr unsigned photo_width = 160, photo_height = 128;
+#ifdef __IMXRT1062__
+#define CNTRL_MEMON_PHOTO __attribute__((section(".progmem.memon_artwork")))
+#else
+#define CNTRL_MEMON_PHOTO
+#endif
+#include "memon_background.inc"
+#undef CNTRL_MEMON_PHOTO
+    static_assert(sizeof(photo_pixels) == photo_width * photo_height);
+
     struct Layer {
         int left, top, right, bottom, radius;
 #ifdef CNTRL_FLASH_ROUTINE
@@ -90,14 +110,12 @@ private:
         {{13,17,82,83,3}, {11,15,84,84,4}, {11,13,84,84,4}},
     };
     uint16_t cap_[4][2][3] = {};
-    uint16_t background_ = 0;
-
-    uint16_t pixel(unsigned x, unsigned y, unsigned tile, bool on) const {
+    uint16_t pixel(unsigned x, unsigned y, unsigned tile, bool on, uint16_t background) const {
         for (unsigned i = 0; i < 3; ++i)
             if (caps[on][i].covers(x, y)) return cap_[tile][on][2 - i];
         for (unsigned i = 0; i < 6; ++i)
             if (frame[i].covers(x, y)) return color(metal[i]);
-        return background_;
+        return background;
     }
 };
 } // namespace cntrl::ui

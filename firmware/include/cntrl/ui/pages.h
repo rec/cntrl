@@ -310,27 +310,34 @@ public:
         Pane pane;
         pane.graphics.background = MemonArtwork::color(style.colors[5]);
         pane.graphics.foreground = MemonArtwork::color(style.colors[4]);
-        pane.graphics.pad = 3;
-        auto row = [&](unsigned i, const char *text, bool center = false) {
-            line(pane, i, text, vertical(4 + 24 * i), vertical(22), style.font, center, nullptr, 0, 0, 21);
+        pane.graphics.pad = 4;
+        pane.bitmap = art.background();
+        const auto caption = [&](unsigned i, const char *text, unsigned y, unsigned height,
+                                 unsigned face, unsigned size, bool right = false) {
+            line(pane, i, text, vertical(y), vertical(height), face, !right, nullptr,
+                 0, right ? viewport_.width - std::min(5u, viewport_.width) : 0, size, right);
+            pane.lines[i].outline = TextOutline::black;
         };
+        constexpr unsigned college_block = 12, bungee_shade = 21;
         if (display == 0) {
             char text[48];
-            std::snprintf(text, sizeof(text), "High Score %u", high);
-            row(0, text);
-            std::snprintf(text, sizeof(text), "Score %u", game.score());
-            row(1, text);
-            std::snprintf(text, sizeof(text), "Round %u / Pos %u", game.round(), game.position());
-            row(2, text);
-            const auto seconds = game.elapsed_ms() / 1000;
-            std::snprintf(text, sizeof(text), "Time %lu:%02lu", static_cast<unsigned long>(seconds / 60),
-                          static_cast<unsigned long>(seconds % 60));
-            row(3, text);
-            if (game.countdown_visible()) {
-                std::snprintf(text, sizeof(text), "%u ms left", game.remaining_ms(now));
-                row(4, text);
+            std::snprintf(text, sizeof(text), "%04u", game.score());
+            caption(0, text, 7, 34, college_block, 32);
+            pane.lines[0].graphics.foreground = 0x07e0;
+            std::snprintf(text, sizeof(text), "%04u/%04u", game.round(), game.position());
+            caption(1, text, 51, 26, college_block, 24);
+            pane.lines[1].graphics.foreground = 0x04c0;
+            pane.lines[1].alternate_color = 0xf800;
+            pane.lines[1].color_mask = 0x1e0; // Characters after the slash.
+            if (game.countdown_visible()
+                || ((style.flags & MemonSettings::countdown) && game.result() == Memon::Result::timeout)) {
+                const unsigned remaining = game.remaining_ms(now);
+                std::snprintf(text, sizeof(text), "%u.%03u", remaining / 1000, remaining % 1000);
+                caption(2, text, 87, 34, college_block, 32);
+                pane.lines[2].graphics.foreground = memon_countdown_color(remaining, style.timeout_ms);
             }
         } else if (display == 1) {
+            pane.graphics.pad = 3;
             const unsigned square = MemonArtwork::tile_size(viewport_);
             if (!square) return pane;
             pane.bitmap = art.bitmap(viewport_, game.lit());
@@ -345,19 +352,24 @@ public:
                 pane.lines[i].graphics.foreground = art.label_color(i, on);
             }
         } else {
-            line(pane, 0, "Memon", vertical(4), vertical(22), title_face(), true, nullptr, 0, 0, 21);
+            caption(0, "High Score", 8, 24, style.font, 20);
+            char text[16] = "----";
+            if (high) std::snprintf(text, sizeof(text), "%04u", high);
+            caption(1, text, 32, 24, college_block, 24);
             using Phase = Memon::Phase;
             using Result = Memon::Result;
             const auto phase = game.phase();
-            if (phase == Phase::ready || phase == Phase::over) row(2, "C Start", true);
-            if (phase == Phase::starting) row(2, "Get ready", true);
-            if (phase == Phase::add) row(2, "Add a note", true);
-            if (phase == Phase::answer) row(2, "Your turn", true);
-            if (phase == Phase::cue || phase == Phase::gap || phase == Phase::replay_wait) row(2, "Watch", true);
+            const char *prompt = "";
+            if (phase == Phase::ready || phase == Phase::over) prompt = "C Start";
+            if (phase == Phase::starting) prompt = "Get ready";
+            if (phase == Phase::add) prompt = "Add a note";
+            if (phase == Phase::answer) prompt = "Your turn";
+            if (phase == Phase::cue || phase == Phase::gap || phase == Phase::replay_wait) prompt = "Watch";
             if (game.result() != Result::none)
-                row(1, game.result() == Result::timeout ? "Time out" :
-                       game.result() == Result::wrong ? "Wrong tile" : "Complete", true);
-            row(4, "F Exit", true);
+                prompt = game.result() == Result::timeout ? "Time out" :
+                         game.result() == Result::wrong ? "Wrong tile" : "Complete";
+            caption(2, prompt, 59, 24, style.font, 18);
+            caption(3, "Memon", 92, 29, bungee_shade, 32, true);
         }
         return pane;
     }
@@ -796,6 +808,19 @@ private:
     unsigned beat_source_ = 0;
     uint32_t beat_restart_ = 0, beat_source_restart_ = 0;
     static constexpr unsigned design_width = 5 * 32, design_height = 4 * 32;
+    static uint16_t memon_countdown_color(unsigned remaining, unsigned timeout) {
+        unsigned red = 255, green;
+        if (remaining <= 1000) green = remaining * 255 / 1000;
+        else if (remaining <= 2000) green = 255 - (remaining - 1000) * 127 / 1000;
+        else {
+            const unsigned span = std::max(timeout, 2001u) - 2000;
+            const unsigned elapsed = std::min(remaining - 2000, span);
+            red -= elapsed * 255 / span;
+            green = 128 + elapsed * 127 / span;
+        }
+        const uint8_t rgb[] = {uint8_t(red), uint8_t(green), 0};
+        return MemonArtwork::color(rgb);
+    }
     Controls controls_;
     char prompt_[64] = {};
     template<class... Indices> const char *prompt(i18n::Message message, Indices... indices) {
