@@ -119,6 +119,9 @@ def linker_script(original: str, *, diagnostics: bool = False) -> str:
             '*(.text._ZN5cntrl4midi7RoutingI*E12build_ownersI*)',
             '*(.text._ZN5cntrl4midi7RoutingI*E20prepare_output_stateE*)',
             '*(.text._ZN5cntrl4midi7RoutingI*E6Reader5matchE*)',
+            '*(.text._ZN5cntrl4midi18AdvancedProcessing11decode_stepI*)',
+            # GCC emits the explicit service instantiation in its own text section.
+            '*(.text._ZN5cntrl4midi7RoutingI*E7serviceE*)',
             # These policy templates were cold methods of Streams before the
             # routing/processing split. Keep their original placement.
             '*(.text._ZN5cntrl4midi18AdvancedProcessing10lfo_statusI*)',
@@ -218,6 +221,9 @@ def linker_script(original: str, *, diagnostics: bool = False) -> str:
             '*(.text._ZN5cntrl8Document12output_validE*)',
             '*(.text._ZN5cntrl8Document17output_mask_validE*)',
             '*(.text._ZN5cntrl8Document14graphics_validE*)',
+            # Boot-only initialization.
+            '*(.text._Z19initialize_switchesv*)',
+            '*(.text._ZN5cntrl6device11BoundedHeap10initializeEPvj*)',
             '*(.text._ZN5cntrl13HistoryImport11decode_nameE*)',
             '*(.text._ZNK5cntrl13HistoryImport12valid_recordE*)',
             '*(.text._ZN5cntrl10Deployment7recoverE*)',

@@ -528,11 +528,11 @@ share that directory and must run sequentially. A successful normal export has
 
 ```sh
 c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/include \
-  firmware/test/test_dynamic_memory_stress.cpp \
+  firmware/test/test_dynamic_memory_stress.cpp firmware/src/midi_routing.cpp \
   -o /private/tmp/cntrl-memory-refresh-stress
 /private/tmp/cntrl-memory-refresh-stress
 c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic -Ifirmware/include \
-  firmware/test/measure_midi_routing.cpp \
+  firmware/test/measure_midi_routing.cpp firmware/src/midi_routing.cpp \
   -o /private/tmp/cntrl-memory-refresh-routing
 /private/tmp/cntrl-memory-refresh-routing
 ```

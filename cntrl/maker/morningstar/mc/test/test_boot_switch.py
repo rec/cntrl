@@ -101,13 +101,21 @@ def test_linker_places_only_cold_container_methods_in_flash() -> None:
                 ('12build_ownersIZNS3_6decodeEPKhjNS0_7OutputsEjEUljE_EEbjT_', True),
                 ('20prepare_output_stateEj', True),
                 ('6Reader5matchERNS2_4StepE', True),
+                ('7serviceERNS0_4SinkEyjjjj', True),
                 ('7receiveEjNS0_6PacketEy', False),
                 ('7enqueueENS3_5EventE', False),
                 ('15prepare_releaseENS3_10ProcessingE', False),
                 ('16prepare_pressureENS3_10ProcessingE', False),
             ]
         ],
+        (
+            '_ZN5cntrl4midi18AdvancedProcessing11decode_stepINS0_7RoutingIS1_EEEEbRT_'
+            'RNS5_5RouteERNS5_4StepERNS5_6ReaderEjjjj',
+            True,
+        ),
         ('_Z19initialize_displaysb', True),
+        ('_Z19initialize_switchesv', True),
+        ('_ZN5cntrl6device11BoundedHeap10initializeEPvj', True),
         ('_ZN8SPIClass5beginEv', True),
         ('_ZN19HardwareSerialIMXRT5beginEmt', True),
         ('_ZN8TrsPorts9configureEPKh', True),

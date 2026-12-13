@@ -86,6 +86,10 @@ extern "C" char cntrl_memory_budget;
 #include "font_storage.h"
 #include "../../splash/board.h"
 #include <cntrl/animation/router.h>
+// Keep the routing helpers together for the pedal's instruction RAM budget.
+#define CNTRL_ADVANCED_ROUTING_ONLY
+#include <midi_routing.cpp>
+#undef CNTRL_ADVANCED_ROUTING_ONLY
 
 // Library graphics draw into RAM; only our bounded driver touches panel pins.
 
