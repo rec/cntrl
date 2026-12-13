@@ -30,11 +30,13 @@ FONT_IDS = {
     'SpecialElite': 15,
     'ArimoBold': 18,
     'BarlowCondensedSemiBold': 20,
+    'BungeeShade': 21,
     **UI_FONTS,
 }
 OUTLINE_SOURCES = {
     'ComicRelief': 'comic-relief/ComicRelief-Regular.ttf',
     'BarlowCondensedSemiBold': 'barlow-condensed/BarlowCondensed-SemiBold.ttf',
+    'BungeeShade': 'bungee-shade/BungeeShade-Regular.ttf',
     'Arimo': 'arimo/Arimo-Regular.ttf',
     'ArimoBold': 'arimo/Arimo-Bold.ttf',
     'Circuit': 'orbitron/Orbitron-Medium.ttf',

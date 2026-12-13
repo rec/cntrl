@@ -95,6 +95,7 @@ Only the generated bitmap versions use the selectable names below.
 | [Ewert](https://github.com/google/fonts/tree/6c1dbe27dcf7d817d4b62cec033ba77fa8e2a5ec/ofl/ewert) | `OrnamentalSlab` | [Ewert-Regular.ttf](ewert/Ewert-Regular.ttf) | [SIL OFL 1.1](ewert/OFL.txt) |
 | [Rubik Distressed](https://github.com/google/fonts/tree/6c1dbe27dcf7d817d4b62cec033ba77fa8e2a5ec/ofl/rubikdistressed) | `RubikDistressed` | [RubikDistressed-Regular.ttf](rubik-distressed/RubikDistressed-Regular.ttf) | [SIL OFL 1.1](rubik-distressed/OFL.txt) |
 | [Special Elite](https://github.com/google/fonts/tree/6c1dbe27dcf7d817d4b62cec033ba77fa8e2a5ec/apache/specialelite) | `SpecialElite` | [SpecialElite-Regular.ttf](special-elite/SpecialElite-Regular.ttf) | [Apache 2.0](special-elite/LICENSE.txt) |
+| [Bungee Shade](https://github.com/google/fonts/tree/6c1dbe27dcf7d817d4b62cec033ba77fa8e2a5ec/ofl/bungeeshade) | `BungeeShade` | [BungeeShade-Regular.ttf](bungee-shade/BungeeShade-Regular.ttf) | [SIL OFL 1.1](bungee-shade/OFL.txt) |
 
 Righteous, Graduate and Ewert reserve their original names. Their
 converted bitmap families use different names to respect those licenses.
@@ -115,6 +116,7 @@ SHA-256 checksums of the original source files:
 8a7eb23adce5193b61bc1843d752f37c208c163dd6db2fc1b64791791969f4ab  ewert/Ewert-Regular.ttf
 64a9962c862451507b5d8dbc1c4bf023ddbcad701bc73d277eae46723718327a  rubik-distressed/RubikDistressed-Regular.ttf
 a776fcb4ceb8bdf03e2967688ebdad42680de5b91a7e62c17e718ae212d14bc4  special-elite/SpecialElite-Regular.ttf
+665c626082682b462f4e696308eafa7071c114da8f8ff3fb73a289c7ff7df482  bungee-shade/BungeeShade-Regular.ttf
 ```
 
 
