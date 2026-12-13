@@ -34,7 +34,7 @@ from cntrl.browser import (
     transport,
 )
 from cntrl.browser.setup_compiler import compile_inputs
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 if TYPE_CHECKING:
     from pytest_regressions.file_regression import FileRegressionFixture

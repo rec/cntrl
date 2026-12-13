@@ -15,7 +15,7 @@ from cntrl.browser import (
     resolved,
     songs,
 )
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 @pytest.fixture(scope='session')

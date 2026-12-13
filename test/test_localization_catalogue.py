@@ -7,8 +7,8 @@ from zlib import crc32
 
 import pytest
 
+from cntrl.firmware import native_tests
 from cntrl.localization import catalogue
-from scripts import native_tests
 
 
 def test_all_requested_european_locales_are_supplied() -> None:

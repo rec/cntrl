@@ -6,7 +6,7 @@ import pytest
 import tomlkit
 
 from cntrl.browser import compiler, compiler_inputs, models, resolved
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 @pytest.mark.parametrize(

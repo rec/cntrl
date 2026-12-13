@@ -6,7 +6,7 @@ import pytest
 import tomlkit
 
 from cntrl.browser import compiler, compiler_inputs, models, resolved
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_hotplug_descriptors_and_bidirectional_midi(tmp_path: Path) -> None:

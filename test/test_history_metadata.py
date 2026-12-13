@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from cntrl.browser import compiler, compiler_inputs, history, models, transport
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 class Client(transport.SetupClient):

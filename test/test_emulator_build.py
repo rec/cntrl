@@ -22,7 +22,7 @@ class BuildFiles:
         self.protocol = self.source.with_name('protocol.h')
         self.header = self.root / 'firmware/include/cntrl/example.h'
         self.artwork = self.header.with_suffix('.inc')
-        self.manifest = self.root / 'scripts/windows-native.manifest'
+        self.manifest = self.root / 'cntrl/firmware/windows-native.manifest'
         for p in (self.source, self.protocol, self.header, self.artwork, self.manifest):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text('original input\n')

@@ -21,7 +21,7 @@ from cntrl.browser import (
     setup_sync_store,
 )
 from cntrl.browser.setup_compiler import compile_inputs
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 @pytest.mark.parametrize(

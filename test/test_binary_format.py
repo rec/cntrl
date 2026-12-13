@@ -12,7 +12,7 @@ from cntrl.browser import (
     models,
     resolved,
 )
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_envelope_has_deterministic_bytes_and_covers_its_header() -> None:

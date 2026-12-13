@@ -17,7 +17,7 @@ from cntrl.browser import (
     resolved,
 )
 from cntrl.browser.models import MidiEndpoint
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def configuration(**updates: object) -> dict[str, object]:

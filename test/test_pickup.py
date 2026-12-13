@@ -13,7 +13,7 @@ from cntrl.browser import (
     pickup,
     resolved,
 )
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 @pytest.mark.parametrize(

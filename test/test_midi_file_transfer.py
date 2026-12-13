@@ -7,7 +7,7 @@ import pytest
 from native_peer import NativePeer
 
 from cntrl.browser import transport
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 @pytest.fixture(scope='module')

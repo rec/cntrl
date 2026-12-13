@@ -1,6 +1,6 @@
 """Explicit qualification: select this file to test every interrupted-write byte."""
 
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_exhaustive_interrupted_write_recovery(

@@ -1,11 +1,18 @@
 """Keep host operating-system headers out of the shared firmware core."""
 
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from shutil import copyfile
 
 import pytest
 
-from scripts.qualify_portable import check_dependencies
+spec = spec_from_file_location(
+    'qualify_portable',
+    Path(__file__).resolve().parents[1] / 'scripts/qualify_portable.py',
+)
+assert spec is not None and spec.loader is not None
+qualify_portable = module_from_spec(spec)
+spec.loader.exec_module(qualify_portable)
 
 
 @pytest.mark.parametrize(
@@ -24,10 +31,10 @@ def test_host_headers_stay_at_host_boundaries(
     source.parent.mkdir(parents=True)
     source.write_text(''.join(f'#include <{h}>\n' for h in headers))
     if allowed:
-        check_dependencies(tmp_path)
+        qualify_portable.check_dependencies(tmp_path)
     else:
         with pytest.raises(ValueError, match='nonportable external include'):
-            check_dependencies(tmp_path)
+            qualify_portable.check_dependencies(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -40,7 +47,7 @@ def test_replacement_output_is_checked_but_search_patterns_are_not(
     destination.parent.mkdir()
     copyfile(Path(__file__).parent / 'fixtures/portable' / fixture, destination)
     if allowed:
-        check_dependencies(tmp_path)
+        qualify_portable.check_dependencies(tmp_path)
     else:
         with pytest.raises(ValueError, match='nonportable external include'):
-            check_dependencies(tmp_path)
+            qualify_portable.check_dependencies(tmp_path)

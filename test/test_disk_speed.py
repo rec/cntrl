@@ -11,7 +11,7 @@ import tyro
 from native_peer import NativePeer
 
 from cntrl.browser import cli, devices, disk_speed, transport
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 if TYPE_CHECKING:
     from pytest_regressions.file_regression import FileRegressionFixture

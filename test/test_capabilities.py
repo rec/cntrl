@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from cntrl.browser import compiler_inputs, models
+from cntrl.firmware import native_tests
 from cntrl.firmware.capabilities import header
-from scripts import native_tests
 
 
 @pytest.mark.parametrize(

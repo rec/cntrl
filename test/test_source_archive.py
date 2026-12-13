@@ -14,7 +14,7 @@ from cntrl.browser import (
     source_archive,
     transport,
 )
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 @pytest.fixture(scope='module')

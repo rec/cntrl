@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_route_permutation_preserves_socket_and_usb_cable_binding(

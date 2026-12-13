@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from cntrl.browser.storage_info import read_storage_report
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_slot_and_asset_commits_and_directory_listing(tmp_path: Path) -> None:

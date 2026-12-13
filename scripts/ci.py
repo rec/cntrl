@@ -16,8 +16,7 @@ import tomlkit
 import tyro
 from PIL import features
 from pydantic import BaseModel, Field
-
-from scripts.qualify_portable import Qualification, qualify
+from qualify_portable import Qualification, qualify
 
 
 class QualificationRun(BaseModel, frozen=True):

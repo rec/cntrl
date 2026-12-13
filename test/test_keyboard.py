@@ -12,7 +12,7 @@ from cntrl.browser import (
     models,
     resolved,
 )
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_keyboard_actions_round_trip_and_require_capability() -> None:

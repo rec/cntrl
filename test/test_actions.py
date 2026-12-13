@@ -1,12 +1,20 @@
 """Switch assignments invoke the same Patch graph as the browser."""
 
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 import pytest
 import tomlkit
 
 from cntrl.browser import compiler, compiler_inputs, models, resolved
-from scripts import regenerate_fixtures
+
+spec = spec_from_file_location(
+    'regenerate_fixtures',
+    Path(__file__).resolve().parents[1] / 'scripts/regenerate_fixtures.py',
+)
+assert spec is not None and spec.loader is not None
+regenerate_fixtures = module_from_spec(spec)
+spec.loader.exec_module(regenerate_fixtures)
 
 
 def test_switches_round_trip_and_native_fixture() -> None:

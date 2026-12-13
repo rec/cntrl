@@ -7,7 +7,7 @@ from zlib import crc32
 import pytest
 
 from cntrl.browser import compiler_wire, resolved
-from scripts.native_tests import NativePrograms
+from cntrl.firmware.native_tests import NativePrograms
 
 
 @pytest.fixture(scope='session')

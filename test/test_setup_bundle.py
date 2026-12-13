@@ -18,7 +18,7 @@ from cntrl.browser import (
     setup_bundle,
 )
 from cntrl.browser.setup_compiler import compile_inputs
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_static_table_is_sorted_and_offsets_address_every_setup() -> None:

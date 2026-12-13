@@ -5,9 +5,9 @@ import subprocess
 from pathlib import Path
 from zlib import crc32
 
+from cntrl.firmware import native_tests
 from cntrl.fonts import assets
 from cntrl.localization import catalogue
-from scripts import native_tests
 
 
 def test_language_switch_preserves_the_old_ui_until_assets_are_ready(

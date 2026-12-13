@@ -13,8 +13,8 @@ from cntrl.browser import (
     resolved,
     songs,
 )
+from cntrl.firmware.native_tests import NativePrograms
 from cntrl.fonts import ui
-from scripts.native_tests import NativePrograms
 
 
 def test_scene_opens_from_browser_and_plays_in_songs(

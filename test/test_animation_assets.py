@@ -9,7 +9,7 @@ from native_peer import NativePeer
 from PIL import Image, ImageDraw
 
 from cntrl.animation import asset, cli
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_output_streams_apply_explicit_transforms() -> None:

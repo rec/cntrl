@@ -90,7 +90,7 @@ jobs:
           CNTRL_CI_PROFILE: ${{ inputs.profile }}
           CNTRL_CI_TARGET_DIR: ${{ inputs.target_dir }}
           CNTRL_CI_NATIVE_BACKTRACE: ${{ runner.os == 'Linux' && inputs.native_backtrace && '1' || '0' }}
-        run: uv run --no-sync python -m scripts.ci
+        run: uv run --no-sync scripts/ci.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

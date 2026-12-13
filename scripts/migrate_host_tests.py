@@ -80,12 +80,13 @@ def migrate(options: Options) -> None:
             source = (
                 source.replace(
                     '\nimport pytest\n',
-                    '\nimport pytest\n\nfrom scripts import native_tests\n',
+                    '\nimport pytest\n\nfrom cntrl.firmware import native_tests\n',
                 )
                 if '\nimport pytest\n' in source
                 else source.replace(
                     '\nfrom pathlib import Path\n',
-                    '\nfrom pathlib import Path\n\nfrom scripts import native_tests\n',
+                    '\nfrom pathlib import Path\n\n'
+                    'from cntrl.firmware import native_tests\n',
                 )
             )
             path.write_text(source)
@@ -141,8 +142,9 @@ def migrate(options: Options) -> None:
         source = re.sub(pattern, replace, source, flags=re.DOTALL)
         source = source.replace('import pty\n', '')
         source = source.replace(
-            'from scripts import native_tests\n',
-            'from scripts import native_tests\nfrom native_peer import NativePeer\n',
+            'from cntrl.firmware import native_tests\n',
+            'from cntrl.firmware import native_tests\n'
+            'from native_peer import NativePeer\n',
         )
         source = source.replace('        port = Path(port)\n', '').replace(
             '        port = port\n', ''
@@ -162,7 +164,7 @@ def migrate(options: Options) -> None:
                     a.removeprefix('$(ROOT)/') for a in shlex.split(line)[1:]
                 ]
                 pending = None
-        (options.root / 'scripts/native-tests.toml').write_text(
+        (options.root / 'cntrl/firmware/native-tests.toml').write_text(
             tomlkit.dumps({'tests': tests})
         )
         makefile.write_text(

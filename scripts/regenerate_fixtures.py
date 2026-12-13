@@ -1,6 +1,6 @@
 """Regenerate the shared Python/C++ setup fixtures from the repository root.
 
-Run with uv run --no-sync python -m scripts.regenerate_fixtures.
+Run with uv run --no-sync scripts/regenerate_fixtures.py.
 """
 
 import sys

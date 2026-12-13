@@ -115,7 +115,7 @@ def compile_native(
         inputs.extend(directory.rglob('*.inc'))
     if sys.platform == 'win32':
         inputs.append(Path(__file__).with_name('windows-native.manifest'))
-    cache = Path(__file__).resolve().parents[1] / 'build/native-cache'
+    cache = Path('build/native-cache').resolve()
     key = native_cache.build_key(command, output.parent, inputs)
     if native_cache.restore(cache, key, output):
         return subprocess.CompletedProcess(command, 0)

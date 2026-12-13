@@ -7,12 +7,12 @@ import pytest
 from PIL import Image
 
 from cntrl.browser import compiler_inputs, display, graphics, models
+from cntrl.firmware import native_tests
 from cntrl.fonts import assets, ui
 from cntrl.fonts.bitmap import BitmapRaster
 from cntrl.fonts.catalogue import FONT_IDS, UI_FONTS, bundled_sources
 from cntrl.fonts.characters import printable_characters
 from cntrl.fonts.outline import Outline
-from scripts import native_tests
 
 
 @pytest.fixture(scope='module')

@@ -9,8 +9,7 @@ from pathlib import Path
 import pytest
 
 from cntrl.file_lock import writer_lock
-from cntrl.firmware import native_cache
-from scripts import native_tests
+from cntrl.firmware import native_cache, native_tests
 
 
 class NativeBuild:
@@ -25,11 +24,12 @@ class NativeBuild:
         self.fail = False
         self.version = b'compiler 1'
         # Keep mocked binaries out of the checkout's real build cache.
+        monkeypatch.chdir(directory)
         monkeypatch.setattr(
-            native_tests, '__file__', str(directory / 'scripts/native_tests.py')
+            native_tests, '__file__', str(directory / 'cntrl/firmware/native_tests.py')
         )
-        manifest = directory / 'scripts/windows-native.manifest'
-        manifest.parent.mkdir()
+        manifest = directory / 'cntrl/firmware/windows-native.manifest'
+        manifest.parent.mkdir(parents=True)
         manifest.write_text('manifest')
         monkeypatch.setenv('CXX', str(self.compiler))
         monkeypatch.setattr(native_tests.subprocess, 'run', self.run)

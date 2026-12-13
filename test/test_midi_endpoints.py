@@ -13,7 +13,7 @@ from cntrl.browser import (
     models,
     resolved,
 )
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_file_and_clock_operations_use_declared_names_and_routes(

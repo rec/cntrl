@@ -135,7 +135,7 @@ def build(target: Target, directory: Path, source_root: Path) -> Path:
             f'/Fo{directory / "emulator.obj"}',
             '/link',
             '/MANIFEST:EMBED',
-            f'/MANIFESTINPUT:{source_root / "scripts/windows-native.manifest"}',
+            f'/MANIFESTINPUT:{source_root / "cntrl/firmware/windows-native.manifest"}',
         ]
     else:
         command = [
@@ -166,7 +166,7 @@ def build(target: Target, directory: Path, source_root: Path) -> Path:
             *(directory / n for n in generated),
         ]
     if sys.platform == 'win32':
-        inputs.append(source_root / 'scripts/windows-native.manifest')
+        inputs.append(source_root / 'cntrl/firmware/windows-native.manifest')
     with emulator_files():
         key = native_cache.build_key(command, directory, inputs)
         cache = source_root / 'build/native-cache'

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_recordings_and_calibrations_survive_file_reload(tmp_path: Path) -> None:

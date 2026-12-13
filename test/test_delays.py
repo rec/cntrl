@@ -6,7 +6,7 @@ import pytest
 import tomlkit
 
 from cntrl.browser import compiler, compiler_inputs, models, patch_graph, resolved
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 @pytest.mark.parametrize('duration', [0, -1, True, 65.536, '1 Hz', '0.1 ms'])

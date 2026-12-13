@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_setup_history_preserves_commits_and_reserved_revisions(tmp_path: Path) -> None:

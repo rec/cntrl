@@ -10,7 +10,7 @@ from threading import Thread, Timer
 from types import TracebackType
 from unittest.mock import patch
 
-from scripts.native_tests import executable
+from cntrl.firmware.native_tests import executable
 
 
 class NativePeer:

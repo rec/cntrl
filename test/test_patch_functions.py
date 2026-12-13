@@ -14,7 +14,7 @@ from cntrl.browser import (
     resolved,
     songs,
 )
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_function_patch_round_trip_and_controller_activation(tmp_path: Path) -> None:

@@ -16,12 +16,12 @@ from cntrl.browser import (
     models,
     page_settings,
 )
+from cntrl.firmware import native_tests
 from cntrl.fonts import assets, status, ui
 from cntrl.fonts.bitmap import BitmapRaster
 from cntrl.fonts.catalogue import bundled_sources
 from cntrl.fonts.characters import printable_characters
 from cntrl.fonts.outline import Glyph, Outline
-from scripts import native_tests
 
 
 @pytest.mark.parametrize(

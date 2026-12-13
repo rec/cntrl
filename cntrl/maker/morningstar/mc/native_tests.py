@@ -6,7 +6,7 @@ from pathlib import Path
 import tyro
 from pydantic import BaseModel, Field
 
-from scripts.native_tests import compile_native, run_native
+from cntrl.firmware.native_tests import compile_native, run_native
 
 
 class Tests(BaseModel, frozen=True):

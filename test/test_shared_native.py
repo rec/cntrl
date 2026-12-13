@@ -2,7 +2,7 @@
 
 import pytest
 
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 @pytest.mark.parametrize('source,arguments', native_tests.cases().items())

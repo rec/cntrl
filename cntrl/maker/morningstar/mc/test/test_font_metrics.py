@@ -6,9 +6,9 @@ import pytest
 from PIL import Image
 
 from cntrl.browser import compiler_inputs, display, graphics, models
+from cntrl.firmware import native_tests
 from cntrl.fonts.bitmap import BitmapRaster
 from cntrl.maker.morningstar.mc import build_font_metrics
-from scripts import native_tests
 
 
 def test_utility_pages_render_with_the_embedded_fonts(tmp_path: Path) -> None:

@@ -23,9 +23,9 @@ from cntrl.browser import (
     transport,
 )
 from cntrl.browser.setup_compiler import compile_inputs
+from cntrl.firmware import native_tests
 from cntrl.fonts import assets
 from cntrl.fonts.outline import Outline
-from scripts import native_tests
 
 
 @pytest.fixture(scope='module')

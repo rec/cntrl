@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 
 from cntrl.browser import compiler, compiler_inputs, models, setup_bundle
-from scripts import native_tests
+from cntrl.firmware import native_tests
 
 
 def test_device_settings_survive_reboot_and_preserve_setup_overrides(
