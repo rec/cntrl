@@ -137,13 +137,13 @@ Routine interrupted-write tests cover headers, commit markers and representative
 cuts in every payload write. Run the exhaustive byte-by-byte qualification
 explicitly with `uv run pytest -q -s test/qualification_interrupted_writes.py`.
 
-Native test executables and emulator builds share a persistent binary cache in
-`build/native-cache/`. Unchanged builds are copied into each test's temporary
-directory instead of being compiled again. Tests still execute on every run.
-Cache keys include source and header contents, generated capabilities, compiler
-identity, compilation flags and build environment settings. Only successful
-builds are cached. Delete `build/native-cache/` to force a cold build.
-The emulator also rebuilds when its displayed Git commit changes.
+Native tests and the emulator require CMake 3.21 or newer and Ninja on PATH.
+Install ccache to reuse compiled C++ objects across builds. CMake detects it
+automatically. Ninja keeps test build directories in `build/native/`, with
+builds that depend on generated fixture files kept beside those files. Ninja
+tracks the headers each compiler invocation actually reads. Pytest still
+executes the tests on every run. A change to the emulator's displayed Git
+commit recompiles its revision file and relinks the executable.
 
 The native test compiler helper uses `-O1` and `-UNDEBUG` to optimize tests while
 keeping assertions enabled. Shared native tests retain

@@ -4,7 +4,7 @@ You’ll use a picture of an MC6 Pro with clickable footswitches. The goal is to
 
 ## Install once
 
-Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Git downloads CNTRL and uv installs the software it needs. You’ll also need a C++17 compiler.
+Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Git downloads CNTRL and uv installs the Python dependencies. The emulator also needs CMake 3.21 or newer, Ninja, and a C++17 compiler.
 
 - On macOS, install the Xcode Command Line Tools with `xcode-select --install`.
 - On Linux, install G++, pkg-config and the development packages for ALSA and udev.

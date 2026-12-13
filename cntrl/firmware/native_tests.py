@@ -1,6 +1,5 @@
 """Shared native compilation and execution for the ordinary pytest suite."""
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -8,7 +7,7 @@ from pathlib import Path
 import tomlkit
 from pydantic import BaseModel
 
-from cntrl.firmware import native_cache
+from .native_build import build_native
 
 
 class Suite(BaseModel, frozen=True):
@@ -63,73 +62,19 @@ def compile_native(
     arguments: list[str], *, check: bool = True
 ) -> subprocess.CompletedProcess[bytes]:
     output_index = arguments.index('-o') + 1
-    output = executable(Path(arguments[output_index])).resolve()
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = output.parent / 'tmp'
-    temporary.mkdir(exist_ok=True)
-    arguments = [
-        f'-I{Path(a[2:]).resolve()}' if a.startswith('-I') else a for a in arguments
-    ]
-    if sys.platform == 'win32':
-        command = [
-            os.environ.get('CXX', 'cl'),
-            '/nologo',
-            '/std:c++17',
-            '/EHsc',
-            '/W4',
-            '/WX',
-            '/D_CRT_SECURE_NO_WARNINGS',
-            '/DNOMINMAX',
-            '/utf-8',
-            '/Zc:__cplusplus',
-        ]
-        for a in arguments[1 : output_index - 1]:
-            if a.startswith(('-I', '-D')):
-                command.append('/' + a[1:])
-            elif not a.startswith('-'):
-                command.append(a)
-        command.extend(['/O1', '/UNDEBUG'])
-        objects = output.parent / (output.stem + '-objects')
-        objects.mkdir(exist_ok=True)
-        command.extend([f'/Fe{output}', f'/Fo{objects}{os.sep}'])
-        command.extend(
-            [
-                '/link',
-                '/MANIFEST:EMBED',
-                f'/MANIFESTINPUT:{Path(__file__).with_name("windows-native.manifest")}',
-            ]
-        )
-    else:
-        command = [os.environ.get('CXX', arguments[0]), *arguments[1:]]
-        command[output_index] = str(output)
-        command.extend(['-O1', '-UNDEBUG'])
-    inputs = [
-        Path(a).resolve()
-        for a in arguments[1 : output_index - 1]
-        if not a.startswith('-')
-    ]
-    includes = [Path(a[2:]).resolve() for a in arguments if a.startswith('-I')]
-    for directory in [*includes, *(p.parent for p in inputs)]:
-        inputs.extend(directory.rglob('*.h'))
-        inputs.extend(directory.rglob('*.hpp'))
-        inputs.extend(directory.rglob('*.inc'))
-    if sys.platform == 'win32':
-        inputs.append(Path(__file__).with_name('windows-native.manifest'))
-    cache = Path('build/native-cache').resolve()
-    key = native_cache.build_key(command, output.parent, inputs)
-    if native_cache.restore(cache, key, output):
-        return subprocess.CompletedProcess(command, 0)
-    result = subprocess.run(
-        command,
+    inputs = arguments[1 : output_index - 1]
+    return build_native(
+        [Path(a) for a in inputs if not a.startswith('-')],
+        Path(arguments[output_index]),
+        includes=[Path(a[2:]) for a in inputs if a.startswith('-I')],
+        definitions=[a[2:] for a in inputs if a.startswith('-D')],
+        options=[
+            a
+            for a in inputs
+            if a.startswith('-') and not a.startswith(('-I', '-D', '-std='))
+        ],
         check=check,
-        timeout=180,
-        env=dict(
-            os.environ, TMPDIR=str(temporary), TMP=str(temporary), TEMP=str(temporary)
-        ),
     )
-    if result.returncode == 0:
-        native_cache.store(cache, key, output)
-    return result
 
 
 def run_native(

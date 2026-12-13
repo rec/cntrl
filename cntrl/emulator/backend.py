@@ -24,9 +24,9 @@ from pydantic import BaseModel
 from .. import crashes, models
 from ..browser.models import Target
 from ..browser.setup_sync_store import atomic_output
-from ..firmware import native_cache
 from ..firmware.build_info import commit_id
 from ..firmware.capabilities import header
+from ..firmware.native_build import build_native
 from ..fonts.catalogue import FONT_IDS
 from ..localization import catalogue
 from ..source_files import file_sha256
@@ -116,73 +116,19 @@ def build(target: Target, directory: Path, source_root: Path) -> Path:
         raise EmulatorError(
             'the emulator requires a cntrl source checkout; specify --source-root'
         )
-    generated = {'target_capabilities.h': header(target)}
     executable = directory / ('emulator.exe' if sys.platform == 'win32' else 'emulator')
-    if sys.platform == 'win32':
-        command = [
-            os.environ.get('CXX', 'cl'),
-            '/nologo',
-            '/std:c++17',
-            '/EHsc',
-            '/W4',
-            '/WX',
-            '/D_CRT_SECURE_NO_WARNINGS',
-            '/DNOMINMAX',
-            f'/I{include}',
-            f'/I{directory}',
-            str(source),
-            f'/Fe{executable}',
-            f'/Fo{directory / "emulator.obj"}',
-            '/link',
-            '/MANIFEST:EMBED',
-            f'/MANIFESTINPUT:{source_root / "cntrl/firmware/windows-native.manifest"}',
-        ]
-    else:
-        command = [
-            os.environ.get('CXX', 'c++'),
-            '-std=c++17',
-            '-O1',
-            '-Wall',
-            '-Wextra',
-            '-Werror',
-            '-pedantic',
-            f'-I{include}',
-            f'-I{directory}',
-            str(source),
-            '-o',
-            str(executable),
-        ]
     with emulator_files():
-        for name, text in generated.items():
-            (directory / name).write_text(text)
-        inputs = [
-            source,
-            *(
-                p
-                for d in (source.parent, include)
-                for p in d.rglob('*')
-                if p.suffix in ('.h', '.inc')
-            ),
-            *(directory / n for n in generated),
-        ]
-    if sys.platform == 'win32':
-        inputs.append(source_root / 'cntrl/firmware/windows-native.manifest')
-    with emulator_files():
-        key = native_cache.build_key(command, directory, inputs)
-        cache = source_root / 'build/native-cache'
-        record = directory / 'emulator.sha256'
-        if not (
-            executable.is_file() and record.is_file() and record.read_text() == key
-        ):
-            # A failed compiler may truncate an old executable. Never reuse its old key.
-            record.write_text('')
-            if not native_cache.restore(cache, key, executable):
-                if commit := commit_id(source_root):
-                    define = '/D' if sys.platform == 'win32' else '-D'
-                    command.insert(1, f'{define}CNTRL_GIT_COMMIT=0x{commit}')
-                subprocess.run(command, check=True)
-                native_cache.store(cache, key, executable)
-            record.write_text(key)
+        capabilities = directory / 'target_capabilities.h'
+        generated = header(target)
+        if not capabilities.is_file() or capabilities.read_text() != generated:
+            capabilities.write_text(generated)
+        build_native(
+            [source],
+            executable,
+            includes=[include, directory],
+            options=['-Wall', '-Wextra', '-Werror', '-pedantic'],
+            revision=commit_id(source_root) or 'unknown',
+        )
     revision = subprocess.run(
         [str(executable), '--build-gitref'], check=False, capture_output=True
     )

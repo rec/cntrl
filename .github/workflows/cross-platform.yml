@@ -54,7 +54,13 @@ jobs:
         if: runner.os == 'Windows'
       - name: Linux MIDI and offscreen GUI prerequisites
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libegl1 libopengl0
+        run: sudo apt-get update && sudo apt-get install -y ninja-build ccache libasound2-dev libudev-dev pkg-config libegl1 libopengl0
+      - name: macOS native build prerequisites
+        if: runner.os == 'macOS'
+        run: brew install ninja ccache
+      - name: Windows native build prerequisites
+        if: runner.os == 'Windows'
+        run: choco install ninja ccache --yes --no-progress
       - name: Linux native crash debugger
         if: runner.os == 'Linux' && inputs.native_backtrace
         run: sudo apt-get install -y gdb

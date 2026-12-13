@@ -939,15 +939,12 @@ void Session::command(const std::vector<uint8_t> &bytes) {
     }
     else throw std::runtime_error("unsupported or malformed emulator command");
 }
+const char *build_git_ref();
 } // namespace cntrl::emulator
 
-#define CNTRL_STRINGIFY_VALUE(value) #value
-#define CNTRL_STRINGIFY(value) CNTRL_STRINGIFY_VALUE(value)
 int main(int argc,char **argv) {
     if (argc == 2 && !std::strcmp(argv[1], "--build-gitref")) {
-#ifdef CNTRL_GIT_COMMIT
-        std::cout << CNTRL_STRINGIFY(CNTRL_GIT_COMMIT) << '\n';
-#endif
+        std::cout << cntrl::emulator::build_git_ref() << '\n';
         return 0;
     }
 #ifdef _WIN32

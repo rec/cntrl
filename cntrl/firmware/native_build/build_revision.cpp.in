@@ -1,0 +1,9 @@
+#include <cstdint>
+
+extern "C" const uint32_t cntrl_build_revision = @revision_number@;
+
+namespace cntrl::emulator {
+const char *build_git_ref() {
+    return "@CNTRL_REVISION@";
+}
+} // namespace cntrl::emulator

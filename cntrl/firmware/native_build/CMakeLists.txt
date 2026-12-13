@@ -1,0 +1,57 @@
+cmake_minimum_required(VERSION 3.21)
+project(cntrl_native LANGUAGES CXX)
+
+find_program(CCACHE ccache NO_CACHE)
+if(CCACHE)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE}")
+endif()
+
+add_executable(native_program ${CNTRL_SOURCES})
+if(CNTRL_REVISION)
+    if(CNTRL_REVISION STREQUAL "unknown")
+        set(revision_number 0)
+    else()
+        set(revision_number "0x${CNTRL_REVISION}")
+    endif()
+    configure_file(build_revision.cpp.in build_revision.cpp @ONLY)
+    target_sources(native_program PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/build_revision.cpp")
+    target_compile_definitions(native_program PRIVATE CNTRL_FIRMWARE_REVISION)
+endif()
+set_target_properties(native_program PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED YES
+    CXX_EXTENSIONS NO
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(CNTRL_OUTPUT_DIRECTORY)
+    if(MSVC)
+        set(include_flag /I)
+    else()
+        set(include_flag -I)
+    endif()
+    foreach(directory IN LISTS CNTRL_INCLUDES)
+        if(directory STREQUAL CNTRL_OUTPUT_DIRECTORY)
+            # Keep generated-header includes stable across pytest temp directories.
+            file(RELATIVE_PATH directory "${CMAKE_CURRENT_BINARY_DIR}" "${directory}")
+        endif()
+        target_compile_options(native_program PRIVATE "${include_flag}${directory}")
+    endforeach()
+else()
+    target_include_directories(native_program PRIVATE ${CNTRL_INCLUDES})
+endif()
+target_compile_definitions(native_program PRIVATE ${CNTRL_DEFINITIONS})
+set_source_files_properties(${CNTRL_SOURCES} PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_CXX_COMPILER}")
+
+if(MSVC)
+    target_compile_options(native_program PRIVATE
+        /nologo /EHsc /W4 /WX /utf-8 /Zc:__cplusplus /O1 /UNDEBUG)
+    target_compile_definitions(native_program PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+    target_sources(native_program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../windows-native.manifest")
+else()
+    target_compile_options(native_program PRIVATE ${CNTRL_OPTIONS} -O1 -UNDEBUG)
+    foreach(option IN LISTS CNTRL_OPTIONS)
+        if(option MATCHES "^-fsanitize=")
+            target_link_options(native_program PRIVATE "${option}")
+        endif()
+    endforeach()
+endif()
