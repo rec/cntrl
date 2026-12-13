@@ -908,7 +908,12 @@ private:
             const unsigned height = std::min(20u, (bottom - top) / 2);
             constexpr unsigned semibold = 16;
             line(pane, 1, i18n::text(i18n::Message::select), bottom - 2 * height, height, semibold, false, nullptr, 0, right, 16, true);
-            line(pane, 2, i18n::translated_ui ? title : "language", bottom - height, height, semibold, false, nullptr, 0, right, 16, true);
+            line(pane, 2, title, bottom - height, height, semibold, false, nullptr, 0, right, 16, true);
+            const unsigned selected = language.selected();
+            if (languages && selected < languages->language_count()
+                && !std::strcmp(languages->current_language(), languages->language_tag(selected))) {
+                pane.lines[1].graphics.foreground = pane.lines[2].graphics.foreground = 0x8410;
+            }
             return;
         }
         if (!languages) return;

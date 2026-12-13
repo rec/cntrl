@@ -741,6 +741,19 @@ void test_time_sources_and_clock_output() {
     assert(pages.clock_selection() == 0);
 }
 static void language_prompt_uses_two_right_aligned_rows() {
+    struct Languages : cntrl::Hardware {
+        bool send(const char *, const uint8_t *, unsigned) override { return false; }
+        bool supports(const char *) const override { return false; }
+        bool supports_font(unsigned, unsigned) const override { return true; }
+        unsigned display_width() const override { return 160; }
+        unsigned display_height() const override { return 128; }
+        void show(unsigned, const cntrl::Pane &) override {}
+        void set_brightness(uint8_t, bool) override {}
+        void set_splash(bool, uint32_t) override {}
+        void error(const char *) override { assert(false); }
+        unsigned language_count() const override { return 2; }
+        const char *language_tag(unsigned index) const override { return index ? "fr" : "en"; }
+    } languages;
     Fonts fonts;
     cntrl::ui::Pages pages(fonts, {160, 128, 0, 8});
     cntrl::PageSettings settings;
@@ -749,16 +762,23 @@ static void language_prompt_uses_two_right_aligned_rows() {
     pages.configure(settings);
     auto layout = page_fixture(2, {cntrl::PageLayout::language}, {{0}});
     pages.layout({layout.data()});
+    pages.languages = &languages;
+    pages.language.reset(languages.language_count());
     const auto pane = pages.view(0, {}, {}, {}, 1, 2);
     assert(pane.heading_band && !std::strcmp(pane.lines[0].text, "Language"));
     const auto &first = pane.lines[1], &second = pane.lines[2];
-    assert(!std::strcmp(first.text, "Select") && !std::strcmp(second.text, "language"));
+    assert(!std::strcmp(first.text, "Select") && !std::strcmp(second.text, "Language"));
     assert(!pane.lines[3].text[0] && first.y > 64 && second.y > first.y);
     for (const auto *row : {&first, &second}) {
         assert(row->graphics.font == 16 && row->graphics.size == 16);
+        assert(row->graphics.foreground == 0x8410);
         const auto ink = fonts.bounds(row->graphics.font, row->graphics.size, 0, row->text);
         assert(row->x + ink.left + ink.width == 152);
     }
+    assert(pages.language.move(false, 1));
+    const auto other = pages.view(1, {}, {}, {}, 1, 2);
+    assert(other.lines[1].graphics.foreground == other.graphics.foreground);
+    assert(other.lines[2].graphics.foreground == other.graphics.foreground);
 }
 void test_calibration_table_shows_raw_percentages_and_capture_status() {
     Fonts fonts;
