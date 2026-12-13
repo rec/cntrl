@@ -3,16 +3,18 @@
 
 namespace cntrl {
 struct MemonSettings {
-    static constexpr unsigned legacy_size = 47, current_size = 49;
+    static constexpr unsigned base_size = 47;
+    static constexpr unsigned start_delay_offset = base_size;
+    static constexpr unsigned round_delay_offset = start_delay_offset + 2;
     static unsigned record_size(uint8_t version) {
-        return version == 1 ? legacy_size : version == 2 ? current_size : 0;
+        return version >= 1 && version <= 3 ? base_size + (version - 1) * 2 : 0;
     }
     enum Flag : unsigned { countdown = 1, repeat = 2, timed = 4, cooperative = 8, polyphonic = 32 };
 
     uint8_t route = 0, channel = 1, velocity = 100, flags = countdown | timed;
     uint8_t chord_size = 4, font = 16, color_offset = 64;
     uint16_t note_ms = 500, gap_ms = 500, error_ms = 4000, timeout_ms = 5000;
-    uint16_t start_delay_ms = 2000;
+    uint16_t start_delay_ms = 2000, round_delay_ms = 1000;
     uint8_t notes[4] = {60, 64, 67, 70}, chord[4] = {60, 64, 67, 70};
     uint8_t colors[6][3] = {{136,77,255}, {255,122,26}, {0,184,160}, {255,241,214},
                             {255,255,255}, {0,0,0}};
@@ -40,7 +42,8 @@ struct MemonSettings {
         value.error_ms = binary::read16(p + 17); value.timeout_ms = binary::read16(p + 19);
         std::memcpy(value.notes, p + 21, 4); std::memcpy(value.chord, p + 25, 4);
         std::memcpy(value.colors, p + 29, sizeof(value.colors));
-        if (p[4] == 2) value.start_delay_ms = binary::read16(p + legacy_size);
+        if (p[4] >= 2) value.start_delay_ms = binary::read16(p + start_delay_offset);
+        if (p[4] >= 3) value.round_delay_ms = binary::read16(p + round_delay_offset);
         return value;
     }
 };

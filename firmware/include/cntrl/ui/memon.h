@@ -251,7 +251,8 @@ private:
                 wait_for(Phase::add, now); return;
             }
         }
-        phase_ = Phase::next_round; deadline_ = now + settings_.note_ms + settings_.gap_ms;
+        phase_ = Phase::next_round;
+        deadline_ = now + settings_.note_ms + settings_.gap_ms + settings_.round_delay_ms;
     }
 };
 

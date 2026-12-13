@@ -22,13 +22,19 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
     pages['Time'] = {'type': 'time'}
     source['regions'] = {'main': {'pages': list(pages)}}
     source['page_settings'] = {
-        'memon': {'channel': 3, 'timeout': 1.0, 'start_delay': '1.5 s'}
+        'memon': {
+            'channel': 3,
+            'timeout': 1.0,
+            'start_delay': '1.5 s',
+            'round_delay': '1.5 s',
+        }
     }
     raw = compiler.compile_show(source, {}, [], target)
     restored = tomlkit.parse(resolved.export(raw)).unwrap()
     assert restored['page_settings']['memon']['channel'] == 3
     assert restored['page_settings']['memon']['timeout'] == 1.0
     assert restored['page_settings']['memon']['start_delay'] == 1.5
+    assert restored['page_settings']['memon']['round_delay'] == 1.5
     assert restored['page_settings']['memon']['note_duration'] == 0.5
     assert restored['page_settings']['memon']['gap_duration'] == 0.5
     assert restored['page_settings']['memon']['error_duration'] == 4.0
@@ -83,9 +89,13 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
             struct.unpack_from('<I', f.read_bytes(), 4)[0] == 1
             for f in directory.glob('cntrl/memon-*.bin')
         )
-        session.advance(6_750_000)
+        session.advance(5_490_000)
+        assert [p for p in packets() if p[0] == 0x92] == [cue, cue]
+        session.advance(5_650_000)
+        assert [p for p in packets() if p[0] == 0x92] == [cue, cue, cue]
+        session.advance(8_250_000)
         assert packets()[-2:] == [b'\x92\x3c\x64', b'\xb2\x02\x64']
-        session.advance(7_750_000)
+        session.advance(9_250_000)
         assert packets()[-1] == b'\x92\x40\x64'
         assert [
             m.data for m in session.messages if m.kind == 'memon-note' and m.value

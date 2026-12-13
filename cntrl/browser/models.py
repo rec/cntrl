@@ -1215,6 +1215,7 @@ MemonDuration = Annotated[
 ]
 MemonInterval = Annotated[int, Field(strict=True, ge=-127, le=127)]
 DEFAULT_MEMON_START_DELAY = 2.0
+DEFAULT_MEMON_ROUND_DELAY = 1.0
 
 
 class MemonStyle(BaseModel, frozen=True):
@@ -1240,6 +1241,7 @@ class Memon(BaseModel, frozen=True):
     note_offset: Annotated[int, Field(strict=True, ge=0, le=127)] = 60
     velocity: Annotated[int, Field(strict=True, ge=1, le=127)] = 100
     start_delay: MemonDuration = DEFAULT_MEMON_START_DELAY
+    round_delay: MemonDuration = DEFAULT_MEMON_ROUND_DELAY
     note_duration: MemonDuration = 0.5
     gap_duration: MemonDuration = 0.5
     error_duration: MemonDuration = 4.0

@@ -55,10 +55,14 @@ def pack(show: models.Setup, target: models.Target) -> bytes:
             )
         )
     )
-    custom_delay = settings.start_delay != models.DEFAULT_MEMON_START_DELAY
+    version = 1
+    if settings.round_delay != models.DEFAULT_MEMON_ROUND_DELAY:
+        version = 3
+    elif settings.start_delay != models.DEFAULT_MEMON_START_DELAY:
+        version = 2
     record = CONFIG.pack(
         b'CMEM',
-        2 if custom_delay else 1,
+        version,
         endpoint.route,
         settings.channel,
         settings.velocity,
@@ -83,8 +87,10 @@ def pack(show: models.Setup, target: models.Target) -> bytes:
             for c in graphics.color(v)
         ),
     )
-    if custom_delay:
-        record += START_DELAY.pack(round(settings.start_delay * 1000))
+    if version >= 2:
+        record += DELAY.pack(round(settings.start_delay * 1000))
+    if version >= 3:
+        record += DELAY.pack(round(settings.round_delay * 1000))
     return record
 
 
@@ -112,12 +118,13 @@ def section_end(data: bytes, offset: int) -> int:
         chord,
         _,
     ) = CONFIG.unpack_from(data, offset)
-    size = CONFIG.size + (START_DELAY.size if version == 2 else 0)
+    if version not in (1, 2, 3):
+        raise DocumentFormatError('invalid Memon configuration')
+    size = CONFIG.size + (version - 1) * DELAY.size
     if offset + size > len(data):
         raise DocumentFormatError('truncated Memon configuration')
     if (
-        version not in (1, 2)
-        or route >= 16
+        route >= 16
         or not 1 <= channel <= 16
         or not 1 <= velocity <= 127
         or flags > 63
@@ -166,9 +173,14 @@ def unpack(data: bytes, offset: int, names: dict[int, str]) -> dict[str, object]
         notes=[n - base for n in notes],
         **({'error_chord': [n - base for n in chord[:count]]} if flags & 16 else {}),
         start_delay=(
-            START_DELAY.unpack_from(data, offset + CONFIG.size)[0] / 1000
-            if version == 2
+            DELAY.unpack_from(data, offset + CONFIG.size)[0] / 1000
+            if version >= 2
             else models.DEFAULT_MEMON_START_DELAY
+        ),
+        round_delay=(
+            DELAY.unpack_from(data, offset + CONFIG.size + DELAY.size)[0] / 1000
+            if version >= 3
+            else models.DEFAULT_MEMON_ROUND_DELAY
         ),
         note_duration=note / 1000,
         gap_duration=gap / 1000,
@@ -192,4 +204,4 @@ def unpack(data: bytes, offset: int, names: dict[int, str]) -> dict[str, object]
 
 
 CONFIG = struct.Struct('<4s9B4H4s4s18s')
-START_DELAY = struct.Struct('<H')
+DELAY = struct.Struct('<H')

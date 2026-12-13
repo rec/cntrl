@@ -118,6 +118,7 @@ notes = [0, 4, 7, 10]
 note_offset = 60
 velocity = 100
 start_delay = 2.0
+round_delay = 1.0
 note_duration = 0.5
 gap_duration = 0.5
 error_duration = 4.0
