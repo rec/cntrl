@@ -315,13 +315,14 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
     const bool memon = names + 4 <= length && !std::memcmp(bytes + names, "CMEM", 4);
     if (memon) {
         const auto *p = bytes + names;
-        if (length - names < MemonSettings::record_size || !MemonSettings::valid(p)
+        const unsigned size = length - names > 4 ? MemonSettings::record_size(p[4]) : 0;
+        if (!size || length - names < size || !MemonSettings::valid(p)
             || !(output_routes & (1u << p[5]))
             || !output_mask_valid(1u << p[5], effective_ports, flags, hardware)) return false;
         bool font = false;
         for (unsigned size = 8; size <= 96 && !font; ++size) font = hardware.supports_font(p[11], size);
         if (!font) return false;
-        names += MemonSettings::record_size;
+        names += size;
     }
     for (unsigned i = 0; i < page_count; ++i)
     for (unsigned i = 0; i < page_count; ++i)

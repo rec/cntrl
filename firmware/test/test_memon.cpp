@@ -29,6 +29,22 @@ int main() {
     MemonHardware hardware;
     Memon game;
     MemonSettings settings;
+    game.start(0, 1, hardware);
+    game.press(1, 1000, hardware);
+    game.tick(1999, hardware);
+    assert(game.phase() == Memon::Phase::starting && !game.lit());
+    assert(hardware.packets.empty() && game.remaining_ms(1999) == 0);
+    game.tick(2000, hardware);
+    assert(game.phase() == Memon::Phase::cue && game.lit() == 2);
+    assert(hardware.packets.size() == 1);
+    game.leave(2000, hardware);
+    hardware.packets.clear();
+    game.start(3000, 1, hardware);
+    game.leave(4000, hardware);
+    game.tick(5000, hardware);
+    assert(game.phase() == Memon::Phase::ready && hardware.packets.empty());
+
+    settings.start_delay_ms = 0;
     settings.flags |= MemonSettings::repeat;
     game.configure(settings);
     game.start(0, 1, hardware);
@@ -81,9 +97,10 @@ int main() {
     assert(hardware.packets == Packets({{0x80, 60, 0}, {0x80, 64, 0, 0xb0, 2, 0}}));
 
     settings.flags = MemonSettings::cooperative | MemonSettings::polyphonic;
+    settings.start_delay_ms = 2000;
     game.configure(settings);
     game.start(46000, 1, hardware);
-    assert(game.phase() == Memon::Phase::add && !game.countdown_visible());
+    assert(game.phase() == Memon::Phase::starting && !game.countdown_visible());
     game.tick(50000, hardware);
     assert(game.phase() == Memon::Phase::add);
     game.press(2, 50000, hardware);
@@ -102,6 +119,7 @@ int main() {
 
     game.leave(53200, hardware);
     settings.flags = MemonSettings::polyphonic;
+    settings.start_delay_ms = 0;
     game.configure(settings);
     game.start(54000, 1, hardware);
     game.tick(54500, hardware);

@@ -350,6 +350,7 @@ public:
             using Result = Memon::Result;
             const auto phase = game.phase();
             if (phase == Phase::ready || phase == Phase::over) row(2, "C Start", true);
+            if (phase == Phase::starting) row(2, "Get ready", true);
             if (phase == Phase::add) row(2, "Add a note", true);
             if (phase == Phase::answer) row(2, "Your turn", true);
             if (phase == Phase::cue || phase == Phase::gap || phase == Phase::replay_wait) row(2, "Watch", true);

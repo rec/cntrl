@@ -285,7 +285,7 @@ public:
     unsigned page_section_size() const {
         const uint8_t *end = arpeggiator_section();
         if (!std::memcmp(end,"CARP",4)) end += end[4] == 2 ? 52 : 50;
-        if (!std::memcmp(end, "CMEM", 4)) end += MemonSettings::record_size;
+        if (!std::memcmp(end, "CMEM", 4)) end += MemonSettings::record_size(end[4]);
         return unsigned(end - bank(patches()));
     }
     const uint8_t *movie_section() const {

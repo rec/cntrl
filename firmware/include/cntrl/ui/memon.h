@@ -6,7 +6,7 @@ namespace cntrl::ui {
 
 class Memon {
 public:
-    enum class Phase { ready, replay_wait, cue, gap, answer, add, next_round, error, over };
+    enum class Phase { ready, starting, replay_wait, cue, gap, answer, add, next_round, error, over };
     enum class Result { none, wrong, timeout, complete };
     static constexpr unsigned double_click_ms = 500;
 
@@ -35,8 +35,9 @@ public:
         if (phase_ != Phase::ready && phase_ != Phase::over) return;
         score_ = length_ = position_ = 0; round_ = 1; elapsed_ = 0; updated_ = now;
         result_ = Result::none; random_ = seed ? seed : 1;
-        if (settings_.flags & MemonSettings::cooperative) wait_for(Phase::add, now);
-        else begin_round(now, hardware);
+        phase_ = Phase::starting;
+        deadline_ = now + settings_.start_delay_ms;
+        if (!settings_.start_delay_ms) tick(now, hardware);
     }
 
     void leave(uint32_t now, Hardware &hardware) {
@@ -93,6 +94,10 @@ public:
         }
         if (!reached(now, deadline_)) return;
         switch (phase_) {
+        case Phase::starting:
+            if (settings_.flags & MemonSettings::cooperative) wait_for(Phase::add, now);
+            else begin_round(now, hardware);
+            break;
         case Phase::replay_wait: play_sequence(replay_phase_, now, hardware); break;
         case Phase::cue:
             if (playback_ + 1 == length_) {

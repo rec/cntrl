@@ -21,11 +21,14 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
     pages = cast('dict[str, object]', source['pages'])
     pages['Time'] = {'type': 'time'}
     source['regions'] = {'main': {'pages': list(pages)}}
-    source['page_settings'] = {'memon': {'channel': 3, 'timeout': 1.0}}
+    source['page_settings'] = {
+        'memon': {'channel': 3, 'timeout': 1.0, 'start_delay': '1.5 s'}
+    }
     raw = compiler.compile_show(source, {}, [], target)
     restored = tomlkit.parse(resolved.export(raw)).unwrap()
     assert restored['page_settings']['memon']['channel'] == 3
     assert restored['page_settings']['memon']['timeout'] == 1.0
+    assert restored['page_settings']['memon']['start_delay'] == 1.5
     assert restored['page_settings']['memon']['note_duration'] == 0.5
     assert restored['page_settings']['memon']['gap_duration'] == 0.5
     assert restored['page_settings']['memon']['error_duration'] == 4.0
@@ -60,25 +63,27 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
         )
         assert all(any(frame) for frame in idle.values())
         tap('c')
-        session.advance(1_210_000)
+        session.advance(2_490_000)
+        assert not packets()
+        session.advance(2_600_000)
         cue, breath = packets()[-2:]
         assert cue[0] == 0x92 and cue[1] in (60, 64, 67, 70)
         assert breath == b'\xb2\x02\x64'
         note = next(m for m in session.messages if m.kind == 'memon-note')
         assert note.data == cue and note.value == 0
         assert session.frames['lcd-2'] != idle['lcd-2']
-        session.advance(1_350_000)
+        session.advance(2_850_000)
         assert packets()[-2:] == [cue, breath]
-        session.advance(1_550_000)
+        session.advance(3_050_000)
         assert packets()[-2:] == [bytes((0x82, cue[1], 0)), b'\xb2\x02\x00']
         tap('deab'[(60, 64, 67, 70).index(cue[1])])
         assert any(
             struct.unpack_from('<I', f.read_bytes(), 4)[0] == 1
             for f in directory.glob('cntrl/memon-*.bin')
         )
-        session.advance(5_250_000)
+        session.advance(6_750_000)
         assert packets()[-2:] == [b'\x92\x3c\x64', b'\xb2\x02\x64']
-        session.advance(6_250_000)
+        session.advance(7_750_000)
         assert packets()[-1] == b'\x92\x40\x64'
         assert [
             m.data for m in session.messages if m.kind == 'memon-note' and m.value
