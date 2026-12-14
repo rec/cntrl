@@ -86,7 +86,7 @@ jobs:
         env:
           # middy's native CoreMIDI backend requires macOS 11 or later.
           MACOSX_DEPLOYMENT_TARGET: '11.0'
-        run: uv sync --frozen --group dev --extra emulator --no-editable
+        run: uv sync --frozen --no-editable
       - name: Provision pinned native rasterizer
         run: uv run --no-sync python -m cntrl.fonts.provision
       - name: Record tested revision

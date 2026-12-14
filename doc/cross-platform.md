@@ -4,7 +4,7 @@ You’ll use a picture of an MC6 Pro with clickable footswitches. The goal is to
 
 ## Install once
 
-Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Git downloads CNTRL and uv installs the Python dependencies. The emulator also needs CMake 3.21 or newer, Ninja, and a C++17 compiler.
+Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Git downloads CNTRL and uv installs its Python dependencies, including the emulator. The emulator also needs Rust, CMake 3.21 or newer, Ninja, and a C++17 compiler.
 
 - On macOS, install the Xcode Command Line Tools with `xcode-select --install`.
 - On Linux, install G++, pkg-config and the development packages for ALSA and udev.
@@ -15,8 +15,12 @@ Open a terminal in the folder where you want to keep CNTRL. The clone command us
 ```sh
 git clone git@github.com:rec/cntrl.git
 cd cntrl
-uv sync --frozen --extra emulator --no-editable
+uv sync
 ```
+
+Run `uv sync` again after pulling updates that change dependencies. When
+installing CNTRL as a standalone tool, select the `emulator` extra if you
+want the desktop emulator.
 
 ## Open the example
 
