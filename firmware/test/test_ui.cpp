@@ -115,6 +115,87 @@ static void ring_transition_preserves_hidden_columns_and_retries() {
     }
     }
 }
+static void page_scroll_reveals_both_windows_and_finishes_on_the_new_page() {
+    struct Panels : cntrl::ui::Display {
+        RingDisplay panel[3];
+        unsigned count() const override { return 3; }
+        cntrl::ui::Viewport viewport(unsigned i) const override { return panel[i].viewport(0); }
+        void poll() override {}
+        bool ready() const override { return true; }
+        bool failed() override { return false; }
+        bool priority_due() const override { return false; }
+        bool submit(unsigned i, unsigned x, unsigned y, unsigned width, unsigned height, const uint8_t *pixels) override {
+            if (!panel[i].submit(0, x, y, width, height, pixels)) return false;
+            panel[i].complete();
+            return true;
+        }
+        bool ring_column(unsigned i, unsigned column, const uint8_t *pixels, unsigned height) override {
+            return submit(i, column, 0, 1, height, pixels);
+        }
+        unsigned scroll_columns(unsigned i) const override { return panel[i].scroll_columns(0); }
+        unsigned scroll_quantum(unsigned i) const override { return panel[i].scroll_quantum(0); }
+        unsigned band_width(unsigned i, unsigned column) const override { return panel[i].band_width(0, column); }
+        void scroll(unsigned i, unsigned offset) override { panel[i].scroll(0, offset); }
+    };
+    for (unsigned frames : {1u, 2u}) {
+        Panels display; Fonts fonts;
+        uint16_t work[24 * 18] = {};
+        cntrl::ui::Renderer renderer(display, fonts, work, 24 * 18);
+        assert(renderer.prepare(frames, true)); renderer.finish(true);
+        const unsigned steady_memory = cntrl::memory_used;
+        const auto show = [&](unsigned i, uint16_t background) {
+            cntrl::Pane pane; pane.graphics.pad = 0; pane.graphics.background = background;
+            renderer.show(i, pane);
+        };
+        uint32_t now = 0;
+        const auto draw = [&] { now += 100; renderer.draw(now); };
+        for (unsigned i = 0; i < 3; ++i) show(i, uint16_t(0x1110 + i));
+        for (unsigned i = 0; i < 1000 && !renderer.ready(); ++i) draw();
+        assert(renderer.ready());
+        const auto fixed = display.panel[0].pixels;
+        const unsigned fixed_calls = display.panel[0].calls;
+        for (bool reverse : {false, true}) {
+            const auto prior = display.panel[1].reveals;
+            renderer.page_transition(reverse, 75, 1, 2);
+            for (unsigned i : {1u, 2u}) show(i, uint16_t((reverse ? 0x1110 : 0x2220) + i));
+            for (unsigned i = 0; i < 2000 && display.panel[1].reveals == prior; ++i) draw();
+            assert(display.panel[1].reveals == prior + 1 && display.panel[2].reveals == prior + 1);
+            for (unsigned i : {1u, 2u}) {
+                const auto &pixels = display.panel[i].pixels;
+                const unsigned incoming = reverse ? 23 : 0, outgoing = reverse ? 0 : 23;
+                assert(pixels[incoming] == (reverse ? 0x1110 : 0x2220) + i);
+                assert(pixels[outgoing] == (reverse ? 0x2220 : 0x1110) + i);
+            }
+            for (unsigned i = 0; i < 2000 && display.panel[1].reveals != prior + 12; ++i) {
+                draw();
+                assert(display.panel[1].reveals == display.panel[2].reveals);
+            }
+            const unsigned last_writes = display.panel[1].calls + display.panel[2].calls;
+            for (unsigned i = 0; i < 100 && !renderer.ready(); ++i) draw();
+            assert(renderer.ready() && display.panel[1].reveals == prior + 12);
+            assert(last_writes == display.panel[1].calls + display.panel[2].calls);
+            for (unsigned i : {1u, 2u}) for (auto pixel : display.panel[i].pixels)
+                assert(pixel == (reverse ? 0x1110 : 0x2220) + i);
+            assert(display.panel[0].pixels == fixed && display.panel[0].calls == fixed_calls);
+            assert(cntrl::memory_used == steady_memory);
+        }
+    }
+}
+static void time_changes_the_center_and_right_windows_in_both_directions() {
+    using Layout = cntrl::PageLayout;
+    auto records = page_fixture(3, {Layout::browser, Layout::arpeggiator, Layout::time}, {{0}, {1, 2}});
+    const Layout layout{records.data()};
+    cntrl::PageAllocation allocation;
+    assert(allocation.prepare(layout)); allocation.finish(true); allocation.configure(layout);
+    uint32_t arpeggiator[3] = {};
+    for (unsigned i = 0; i < 3; ++i) arpeggiator[i] = allocation.display_content(i);
+    allocation.select(2);
+    assert(allocation.region(1).first == 1 && allocation.region(1).count == 2);
+    assert(allocation.display_content(0) == arpeggiator[0]);
+    for (unsigned i : {1u, 2u}) assert(allocation.display_content(i) != arpeggiator[i]);
+    allocation.select(1);
+    for (unsigned i = 0; i < 3; ++i) assert(allocation.display_content(i) == arpeggiator[i]);
+}
 static void portable_font_bearings_and_character_advances() {
     std::vector<uint8_t> bytes(8 + 23 + 48 + 4);
     std::memcpy(bytes.data(), "CFN2", 4); cntrl::put32(bytes.data() + 4, 1);
@@ -918,6 +999,8 @@ int main() {
     portable_font_bearings_and_character_advances();
     font_bounds_preserve_bearings_spaces_and_shaped_offsets();
     ring_transition_preserves_hidden_columns_and_retries();
+    page_scroll_reveals_both_windows_and_finishes_on_the_new_page();
+    time_changes_the_center_and_right_windows_in_both_directions();
     Fonts fonts; Display display;
     uint16_t work[24 * 18] = {};
     cntrl::ui::Renderer renderer(display, fonts, work, 24 * 18);

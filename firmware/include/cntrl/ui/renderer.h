@@ -126,6 +126,7 @@ public:
     }
     void invalidate() {
         drawing_ = -1; preparing_ = animating_ = false;
+        finish_page_scroll();
         incoming_screen_ = -1;
         for (auto &screen : screens_) { screen.dirty = true; screen.valid = false; screen.ring = 0; }
         reset_scroll_ = true;
@@ -188,28 +189,57 @@ public:
         }
         show(screen, pane);
     }
+    void page_transition(bool undo, unsigned duration, unsigned first, unsigned count) {
+        begin_transition(undo, duration, int(first), 0, false, false, count, true);
+    }
     void transition(bool undo, std::optional<unsigned> duration, int pane = -1, unsigned reserved = 0, bool vertical = false, bool panorama = true, unsigned pane_count = 1) {
+        begin_transition(undo, duration, pane, reserved, vertical, panorama, pane_count, false);
+    }
+private:
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(renderer_begin_transition)
+#endif
+    void begin_transition(bool undo, std::optional<unsigned> duration, int pane, unsigned reserved, bool vertical, bool panorama, unsigned pane_count, bool page_scroll) {
         if (message_) return;
-        if (!frame_count_ || !animations_ || !usable_ || preparing_ || animating_ || !display_.ready()) return;
+        if (!frame_count_ || !animations_ || !usable_ || preparing_ || animating_) return;
+        if (!page_scroll && !display_.ready()) return;
         for (const auto &screen : screens_) if (!screen.valid) return;
+        if (page_scroll && frame_count_ == 1) {
+            bool ring = true;
+            for (unsigned i = unsigned(pane); i < screens_.size() && i - unsigned(pane) < pane_count; ++i)
+                ring = ring && ring_compatible(i);
+            // Hardware scroll retains the outgoing frames in the displays' RAM.
+            if (!ring) {
+                if (!page_previous_.resize(area_ * sizeof(uint16_t))) return;
+                previous_ = reinterpret_cast<uint16_t *>(page_previous_.data);
+                std::copy_n(cache_, area_, previous_);
+            }
+        }
         if (frame_count_ == 2) for (const auto &screen : screens_) std::copy(cache_ + screen.offset, cache_ + screen.offset + screen.viewport.width * screen.viewport.height, previous_ + screen.offset);
         drawing_ = -1; undo_ = undo; selected_ = pane; reserved_ = std::min(reserved, unsigned(screens_.size())); vertical_ = vertical; panorama_ = panorama;
         selected_count_ = pane_count;
         duration_ = duration.value_or(vertical ? 200 : 250); preparing_ = true;
+        if (page_scroll) {
+            page_scroll_ = true;
+            prepare_screen_ = unsigned(pane);
+            return;
+        }
         for (auto &screen : screens_) screen.dirty = true;
     }
+public:
     void draw(uint32_t now = 0) {
         display_.poll();
         if (!usable_ || display_.priority_due()) return;
         if (display_.failed()) { invalidate(); error(i18n::text(i18n::Message::display_transfer_failed)); }
         if (!display_.ready()) return;
         if (reset_scroll_) { display_.reset_scroll(); reset_scroll_ = false; }
+        if (preparing_ && page_scroll_) { prepare_page_scroll(now); return; }
         if (preparing_ && frame_count_ == 1) {
             for (unsigned i = 0; i < screens_.size(); ++i) { incoming_[i] = screens_[i].requested; screens_[i].dirty = false; }
             start_animation(now); return;
         }
         if (animating_) {
-            if (frame_count_ == 1 && !prepare_incoming()) return;
+            if (frame_count_ == 1 && !page_scroll_ && !prepare_incoming()) return;
             animate(now); return;
         }
         if (drawing_ < 0) {
@@ -236,6 +266,7 @@ private:
     Raster raster_;
     uint16_t *cache_ = nullptr, *previous_ = nullptr;
     MemoryBuffer frames_[2], pending_frames_[2];
+    MemoryBuffer page_previous_;
     CheckedArray<Pane> incoming_, pending_incoming_;
     unsigned area_ = 0, frame_count_ = 0, pending_count_ = 0;
     bool animations_ = true, pending_animations_ = true, prepared_ = false;
@@ -250,6 +281,8 @@ private:
     bool reset_scroll_ = true, ring_scroll_ = false, ring_step_ = false, reveal_ = false, settling_ = false, settle_anchor_ = false;
     unsigned reveal_screen_ = 0;
     unsigned ring_width_ = 0;
+    unsigned prepare_screen_ = 0;
+    bool page_scroll_ = false;
     uint32_t settled_ = 0;
     unsigned reserved_ = 0;
     unsigned selected_count_ = 1, brightness_screen_ = 0, next_screen_ = 0;
@@ -267,6 +300,32 @@ private:
     bool line_bitmap_loaded_ = false;
     bool second_bitmap_ = false;
     bool outline_painted_ = false;
+    void finish_page_scroll() {
+        page_scroll_ = false;
+        if (page_previous_.size) {
+            previous_ = cache_;
+            page_previous_.clear();
+        }
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(renderer_prepare_page_scroll)
+#endif
+    void prepare_page_scroll(uint32_t now) {
+        if (prepare_screen_ >= screens_.size() || !moving(prepare_screen_)) {
+            start_animation(now);
+            return;
+        }
+        if (drawing_ < 0) {
+            auto &screen = screens_[prepare_screen_];
+            screen.dirty = false;
+            begin_paint(prepare_screen_, screen.requested);
+        }
+        if (rendering_) paint_step();
+        else {
+            flush_paint();
+            if (drawing_ < 0) ++prepare_screen_;
+        }
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(renderer_flush_paint)
 #endif
@@ -594,9 +653,15 @@ private:
         animation_screen_ = animation_column_ = 0; incoming_screen_ = -1;
         ring_scroll_ = !vertical_; ring_step_ = false; reveal_ = settling_ = settle_anchor_ = false;
         for (unsigned i = 0; i < screens_.size(); ++i)
-            if (moving(i) && (display_.scroll_columns(i) <= screens_[i].viewport.width
-                || screens_[i].viewport.width != screens_[0].viewport.width
-                || screens_[i].viewport.gap != screens_[0].viewport.gap)) ring_scroll_ = false;
+            if (moving(i) && !ring_compatible(i)) ring_scroll_ = false;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(renderer_ring_compatible)
+#endif
+    bool ring_compatible(unsigned i) const {
+        const auto v = screens_[i].viewport;
+        return display_.scroll_columns(i) > v.width && v.width == screens_[0].viewport.width
+            && v.gap == screens_[0].viewport.gap;
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(renderer_prepare_incoming)
@@ -618,7 +683,7 @@ private:
     }
     uint16_t incoming_pixel(unsigned screen, unsigned x, unsigned y) const {
         const auto &s = screens_[screen];
-        return frame_count_ == 1 ? raster_.pixels()[y * s.viewport.width + x]
+        return frame_count_ == 1 && !page_scroll_ ? raster_.pixels()[y * s.viewport.width + x]
             : cache_[s.offset + y * s.viewport.width + x];
     }
     void encode(unsigned index, uint16_t pixel) { transfer_[2 * index] = uint8_t(pixel >> 8); transfer_[2 * index + 1] = uint8_t(pixel); }
@@ -786,11 +851,18 @@ private:
                 if (same && display_.scroll_all(screens_[0].ring)) { reveal_ = false; settle_anchor_ = true; return; }
             }
             while (reveal_screen_ < screens_.size() && !moving(reveal_screen_)) ++reveal_screen_;
-            if (reveal_screen_ < screens_.size()) { display_.scroll(reveal_screen_, screens_[reveal_screen_].ring); ++reveal_screen_; return; }
+            if (reveal_screen_ < screens_.size()) {
+                do {
+                    if (moving(reveal_screen_)) display_.scroll(reveal_screen_, screens_[reveal_screen_].ring);
+                    ++reveal_screen_;
+                } while (page_scroll_ && reveal_screen_ < screens_.size());
+                if (!page_scroll_) return;
+            }
             reveal_ = false; settle_anchor_ = true; return;
         }
         if (!ring_step_) {
             if (progress_ == distance()) {
+                if (page_scroll_) { animating_ = false; finish_page_scroll(); return; }
                 if (frame_count_ == 2) for (unsigned i = 0; i < screens_.size(); ++i) if (moving(i)) {
                     const auto &s = screens_[i];
                     const unsigned shift = screen_shift(s.viewport);
@@ -818,9 +890,17 @@ private:
         const unsigned physical = (ring + x) % columns;
         const unsigned width = std::min(ring_width_ - animation_column_, display_.band_width(animation_screen_, physical));
         const unsigned shift = screen_shift(v);
-        for (unsigned col = 0; col < width; ++col)
-            for (unsigned y = 0; y < v.height; ++y)
-                encode(col * v.height + y, dim_pixel(animation_screen_, sample(animation_screen_, x + col, y, shift)));
+        for (unsigned col = 0; col < width; ++col) {
+            if (page_scroll_) {
+                const unsigned incoming_x = undo_ ? x + col + shift - v.width : x + col + v.width - shift;
+                const auto *pixels = cache_ + screen.offset + incoming_x;
+                for (unsigned y = 0; y < v.height; ++y)
+                    encode(col * v.height + y, dim_pixel(animation_screen_, pixels[y * v.width]));
+            } else {
+                for (unsigned y = 0; y < v.height; ++y)
+                    encode(col * v.height + y, dim_pixel(animation_screen_, sample(animation_screen_, x + col, y, shift)));
+            }
+        }
         const bool sent = width == 1
             ? display_.ring_column(animation_screen_, physical, transfer_.data(), v.height)
             : display_.submit(animation_screen_, physical, 0, width, v.height, transfer_.data());
@@ -857,7 +937,11 @@ private:
         if (animation_column_ == v.width) { animation_column_ = 0; do { ++animation_screen_; } while (animation_screen_ < screens_.size() && !moving(animation_screen_)); }
         if (animation_screen_ == screens_.size()) {
             animation_screen_ = 0;
-            if (progress_ == distance()) { animating_ = false; for (auto &s : screens_) { s.valid = false; s.dirty = true; } }
+            if (progress_ == distance()) {
+                animating_ = false;
+                if (page_scroll_) finish_page_scroll();
+                else for (auto &s : screens_) { s.valid = false; s.dirty = true; }
+            }
         }
     }
 };

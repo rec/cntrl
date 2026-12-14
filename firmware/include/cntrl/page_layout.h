@@ -131,6 +131,24 @@ public:
         for (unsigned i = 0; i < logical; ++i) if (!removed[i]) ++physical;
         return int(physical);
     }
+    // Identify the page and the view presented on a physical display.
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(page_allocation_display_content)
+#endif
+    uint32_t display_content(unsigned screen) const {
+        for (const auto &r : regions_) {
+            if (screen < r.first || screen - r.first >= r.count) continue;
+            const uint32_t page = uint32_t(r.selected + 1) << 16;
+            if (layout.page(r.selected)[0] == PageLayout::browser) {
+                const unsigned slot = layout.controller_slot(r.selected);
+                for (unsigned i = 0; i < layout.displays(); ++i)
+                    if (controller_display(slot, i) == int(screen)) return page | i;
+                return 0;
+            }
+            return page | (r.count << 8) | (screen - r.first);
+        }
+        return 0;
+    }
 private:
     unsigned first_available(unsigned region, bool has_contact) const {
         for (unsigned i = 0; i < layout.region_size(region); ++i) {

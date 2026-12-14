@@ -10,6 +10,7 @@
 #include <cntrl/buttons.h>
 #include <cntrl/checked_array.h>
 #include <algorithm>
+#include <array>
 
 namespace cntrl::ui {
 // Platform supplies time, physical I/O, display arbitration and optional
@@ -411,22 +412,39 @@ public:
         pages_.browse(reverse, *documents_.name_and_contact());
         unsigned selected = pages_.index();
         pages_.restore_view(previous);
-        const auto &span = application_.allocation.region(application_.allocation.focus());
-        if (span.count) renderer_.transition(reverse,documents_.document().scroll_ms(),int(span.first),0,false,true,span.count);
-        select_page(selected);
+        select_page(selected, reverse);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_host_select_page)
 #endif
-    void select_page(unsigned index) {
+    void select_page(unsigned index, std::optional<bool> scroll = std::nullopt) {
         if (!application_.layout.available(index, *documents_.name_and_contact())) return;
         unsigned region = application_.layout.page_region(index);
         if (region == application_.layout.regions()) return;
         cancel_focus(); save_view();
         load_view(application_.allocation.region(region).selected); leave_page(); save_view();
-        application_.allocation.select(index); load_view(index);
+        if (scroll) select_with_scroll(index, *scroll);
+        else application_.allocation.select(index);
+        load_view(index);
         focus_controller(); enter_page(); save_view();
         application_.refresh(platform_);
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(page_host_select_with_scroll)
+#endif
+    void select_with_scroll(unsigned index, bool reverse) {
+        auto &allocation = application_.allocation;
+        const unsigned displays = application_.layout.displays();
+        std::array<uint32_t, UINT8_MAX> before;
+        for (unsigned i = 0; i < displays; ++i) before[i] = allocation.display_content(i);
+        allocation.select(index);
+        unsigned first = displays, end = 0;
+        for (unsigned i = 0; i < displays; ++i) {
+            if (before[i] == allocation.display_content(i)) continue;
+            first = std::min(first, i);
+            end = i + 1;
+        }
+        if (first < end) renderer_.page_transition(reverse, documents_.document().scroll_ms(), first, end - first);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_host_focus_region)
