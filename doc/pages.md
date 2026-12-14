@@ -23,6 +23,8 @@ When a guide names a control, use these switches in a menu.
 
 At **Setups**, **Songs and setlists**, **Switches** or **Settings**, press **C** to enter. Press **F** to back out before browsing pages again. During a [song](songs.md), hold **F** to browse tools. A short click advances the song.
 
+With the default page list, Browser mode puts the empty page last, after any available games. In song or setlist mode, the empty page comes first and shows the performance view. An explicit page list uses the order you give it.
+
 ## Choose a tool
 
 - **No sound?** [Watch MIDI traffic](midi-monitor.md), [check a cable](midi-cable-test.md) or [stop stuck notes](panic.md).

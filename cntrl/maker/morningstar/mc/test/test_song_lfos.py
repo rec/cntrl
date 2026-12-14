@@ -6,7 +6,7 @@ from zlib import crc32
 
 import pytest
 
-from cntrl.browser import compiler, device_globals, models, setup_bundle, songs
+from cntrl.browser import compiler, device_globals, setup_bundle, songs
 from cntrl.browser.global_overlay import Overlay
 from cntrl.emulator import backend, cli
 from cntrl.emulator.layout import EmulatorLayout
@@ -17,13 +17,29 @@ from cntrl.maker.morningstar.mc.emulator import profiles
 def test_utility_page_cycles_place_the_blank_stop(
     tmp_path: Path, rotation: str
 ) -> None:
-    target = cli.load_target(profiles.export(None, 'mc6_pro', tmp_path / 'profile'))
+    target = cli.load_target(
+        profiles.export(
+            None, 'mc6_pro', tmp_path / 'profile', doom_host=tmp_path / 'doom'
+        )
+    )
     source: dict[str, object] = {'use_animations': False}
     if rotation == 'default':
         utilities = [
-            p.type
-            for p in models.Setup().pages.values()
-            if p.type not in ('browser', 'contact')
+            'status',
+            'cable-test',
+            'panic',
+            'midi-monitor',
+            'arpeggiator',
+            'time',
+            'language',
+            'setups',
+            'songs-and-setlists',
+            'switches',
+            'settings',
+            'calibrate',
+            'pong',
+            'doom',
+            'memon',
         ]
     else:
         utilities = ['status', 'language']

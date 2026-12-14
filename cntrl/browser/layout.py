@@ -10,17 +10,26 @@ class LayoutError(ValueError):
     """The authored page layout cannot be packed with the declared displays."""
 
 
-def pack(show: models.Setup, displays: list[str], navigation: bytes = b'') -> bytes:
+def pack(
+    show: models.Setup,
+    displays: list[str],
+    navigation: bytes = b'',
+    *,
+    default_rotation: bool = False,
+) -> bytes:
     pages = show.pages
     regions = show.regions
     if not regions and pages:
+        cycle = list(pages)
+        if default_rotation:
+            # Browser ends at None. Setlist navigation starts there and wraps.
+            cycle.remove('None')
+            cycle.append('None')
         if len(displays) == 1:
-            regions = {'main': models.PageRegion(pages=list(pages))}
+            regions = {'main': models.PageRegion(pages=cycle)}
         else:
-            performance = [
-                n for n, p in pages.items() if p.type in ('browser', 'banked')
-            ]
-            tools = [n for n, p in pages.items() if p.type not in ('browser', 'banked')]
+            performance = [n for n in cycle if pages[n].type in ('browser', 'banked')]
+            tools = [n for n in cycle if pages[n].type not in ('browser', 'banked')]
             regions = {
                 n: models.PageRegion(pages=p)
                 for n, p in [('performance', performance), ('tools', tools)]

@@ -197,6 +197,29 @@ def test_insert_doom_preserves_the_compiled_data_outside_the_layout() -> None:
     assert resolved.insert_doom_page(updated, 'tools', 'None') == updated
 
 
+@pytest.mark.parametrize('default_rotation', [True, False])
+def test_empty_stop_placement_follows_rotation_source(default_rotation: bool) -> None:
+    show = models.Setup(
+        pages={
+            'browser': models.Page(min_displays=0),
+            'status': models.Page(type='status'),
+            'None': models.Page(type='None'),
+            'pong': models.Page(type='pong'),
+            'doom': models.Page(type='doom'),
+            'memon': models.Page(type='memon'),
+        }
+    )
+    data = layout.pack(
+        show, ['left', 'center', 'right'], default_rotation=default_rotation
+    )
+    expected = ['status', 'pong', 'doom', 'memon']
+    expected.insert(len(expected) if default_rotation else 1, 'None')
+    assert layout.unpack(data, 0)['regions'] == {
+        'performance': {'pages': ['browser']},
+        'tools': {'pages': expected},
+    }
+
+
 @pytest.mark.parametrize('kind', ['trs-ports', 'expression', 'menu'])
 def test_removed_utility_pages_cannot_be_authored(kind: str) -> None:
     with pytest.raises(compiler_errors.CompilationError, match='type'):

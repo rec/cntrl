@@ -113,7 +113,8 @@ def compile_show(
             ]
         }
     )
-    if 'pages' not in show.model_fields_set:
+    implicit_pages = 'pages' not in show.model_fields_set
+    if implicit_pages:
         if show.regions:
             selected = {n for r in show.regions.values() for n in r.pages}
             pages = {n: p for n, p in show.pages.items() if n in selected}
@@ -145,7 +146,6 @@ def compile_show(
                 and memon.output(show, target, defaults.device) is not None
             ):
                 pages['memon'] = show.pages['memon']
-            # Browse ends here. Setlist starts here and wraps to the first tool.
             pages['None'] = models.Page(type='None')
         show = show.model_copy(
             update={
@@ -638,6 +638,7 @@ def compile_show(
             show,
             [target.compiled_display_ids.get(d.id, d.id) for d in target.displays],
             inputs.navigation_masks(show.navigation, target),
+            default_rotation=implicit_pages and not show.regions,
         )
         banked_pages = banked.pack(show, named, compiler.nodes)
         relay_settings = relay_outputs.pack(show, target)
