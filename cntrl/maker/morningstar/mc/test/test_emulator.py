@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from zlib import crc32
 
 import pytest
 import tomlkit
@@ -152,10 +153,22 @@ def test_short_command_compiles_a_setup_and_preserves_session_data(
     saved.write_bytes(b'keep me')
     font = Path(next(iter(target.font_sources.values())))
     setup_time, font_time = setup.stat().st_mtime_ns, font.stat().st_mtime_ns
+    installed = storage / 'cntrl/languages'
+    french = installed / 'fr.bin'
+    german = installed / 'de.bin'
+    german_time = german.stat().st_mtime_ns
+    # Simulate the cached pack from another message catalogue, with a valid CRC.
+    stale = bytearray(french.read_bytes())
+    stale[64] ^= 1
+    stale[12:16] = bytes(4)
+    stale[12:16] = crc32(stale).to_bytes(4, 'little')
+    french.write_bytes(stale)
     _, _, second, _ = cli.prepare(command, compile_to_file)
     assert second.read_bytes() == compiled
     assert second.stat().st_mtime_ns == setup_time
     assert font.stat().st_mtime_ns == font_time
+    assert french.read_bytes() == languages.pack('fr')
+    assert german.stat().st_mtime_ns == german_time
     assert saved.read_bytes() == b'keep me'
     assert source.read_text().startswith('[patch_lists]')
     assert capsys.readouterr().out == ''

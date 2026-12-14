@@ -20,6 +20,7 @@ from ..browser.models import Target
 from ..browser.setup_bundle import SetupBundle
 from ..browser.setup_sync_store import atomic_output
 from ..file_lock import writer_lock
+from ..fonts.assets import FontDecodeError
 from ..localization import catalogue
 from ..maker.morningstar.mc.emulator.profiles import built_doom_host
 from .backend import Session, bind_target, build, swap_rgb565
@@ -178,13 +179,13 @@ def prepare(
             destination = language_folder / f'{tag}.bin'
             recovered = recovered_languages / f'{tag}.bin'
             with emulator_files():
-                if destination.exists():
+                if _compatible_language_pack(destination, tag) is not None:
                     continue
-                data = recovered.read_bytes() if recovered.exists() else None
+                data = _compatible_language_pack(recovered, tag)
             if data is None:
                 data = languages.pack(tag)
-            with emulator_files():
-                destination.write_bytes(data)
+            with emulator_files(), atomic_output(destination) as temporary:
+                temporary.write_bytes(data)
     overlay = setup_parent / 'device-globals.toml'
     global_folder = storage / 'cntrl' / 'global'
     with emulator_files():
@@ -236,6 +237,16 @@ def prepare(
                 )
                 record_path.write_text(tomlkit.dumps(record.model_dump()))
     return layout, target, setup, storage
+
+
+def _compatible_language_pack(path: Path, tag: str) -> bytes | None:
+    try:
+        data = path.read_bytes()
+        if catalogue.inspect(data).language == tag:
+            return data
+    except (FileNotFoundError, catalogue.CatalogueError, FontDecodeError):
+        pass
+    return None
 
 
 def load_target(path: Path) -> Target:

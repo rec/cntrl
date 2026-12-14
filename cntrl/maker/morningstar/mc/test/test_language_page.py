@@ -126,7 +126,8 @@ def test_language_page_scrolls_selects_and_keeps_the_language_after_restart(
         advance(500000)
         assert session.frames['lcd-2'] != first
         assert session.frames['lcd-1'] == performance
-        assert session.frames['lcd-3'] == english
+        assert session.language == 'en'
+        assert session.frames['lcd-3'] != english  # The selection prompt is enabled.
         assert marker_rows(session.frames['lcd-2']) == list(range(19, 29))
         session.capture_corrections(True)
         caption = next(r for r in session.correction_regions if r.message == 'language')
@@ -160,7 +161,8 @@ def test_language_page_scrolls_selects_and_keeps_the_language_after_restart(
         for _ in range(6):
             press('e')
         advance(500000)
-        assert session.frames['lcd-3'] == french
+        assert session.language == 'fr'
+        assert session.frames['lcd-3'] != french
         snapshot(2)
         top = session.frames['lcd-2']
         press('e')
