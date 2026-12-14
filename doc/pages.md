@@ -23,7 +23,7 @@ When a guide names a control, use these switches in a menu.
 
 At **Setups**, **Songs and setlists**, **Switches** or **Settings**, press **C** to enter. Press **F** to back out before browsing pages again. During a [song](songs.md), hold **F** to browse tools. A short click advances the song.
 
-With the default page list, Browser mode puts the empty page last, after any available games. In song or setlist mode, the empty page comes first and shows the performance view. An explicit page list uses the order you give it.
+The built-in page catalogue contains no blank page. When a setup leaves both the page definitions and the region page lists unspecified, CNTRL inserts one blank stop into the default rotation. Browser mode puts it last, after any available games. Song and setlist mode start on that stop and show the performance view. If you supply a page list, include a blank page yourself wherever you want one.
 
 ## Choose a tool
 
