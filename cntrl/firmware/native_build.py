@@ -7,6 +7,8 @@ from hashlib import sha256
 from pathlib import Path
 from shutil import which
 
+from ..file_lock import writer_lock
+
 
 def build_native(
     sources: list[Path],
@@ -53,23 +55,53 @@ def build_native(
         configuration = arguments
     identity = sha256(repr((configuration, environment)).encode()).hexdigest()[:16]
     build = base / f'{name}-{identity}'
+    cmake = tools['cmake']
+    project = Path(__file__).with_name('native_build')
     core_include = next(
         (p for p in includes if (p.parent / 'src/document.cpp').is_file()), None
     )
     if core_include is not None:
         core_configuration = (
             core_include.as_posix(),
+            project.resolve().as_posix(),
             tools,
             options,
             definitions,
             bool(revision),
             environment,
+            which('ccache'),
         )
         core_identity = sha256(repr(core_configuration).encode()).hexdigest()[:16]
-        arguments['CORE_DIRECTORY'] = (
-            Path('build/native').resolve() / f'core-{core_identity}'
-        ).as_posix()
-        arguments['CORE_INCLUDE'] = core_include.as_posix()
+        core = Path('build/native').resolve() / f'core-{core_identity}'
+        arguments['CORE_DIRECTORY'] = core.as_posix()
+        with writer_lock(core, operation='native library build', timeout=180):
+            # Ninja regenerates its build graph if the CMake inputs change.
+            if not (core / 'build.ninja').is_file():
+                result = subprocess.run(
+                    [
+                        cmake,
+                        '-S',
+                        str(project),
+                        '-B',
+                        str(core),
+                        '-G',
+                        'Ninja',
+                        f'-DCMAKE_CXX_COMPILER={tools[compiler]}',
+                        f'-DCMAKE_MAKE_PROGRAM={tools["ninja"]}',
+                        f'-DCNTRL_CORE_INCLUDE={core_include.as_posix()}',
+                        f'-DCNTRL_DEFINITIONS={arguments["DEFINITIONS"]}',
+                        f'-DCNTRL_OPTIONS={arguments["OPTIONS"]}',
+                    ],
+                    check=check,
+                    timeout=60,
+                )
+                if result.returncode:
+                    return result
+            result = subprocess.run(
+                [cmake, '--build', str(core)], check=check, timeout=180
+            )
+            if result.returncode:
+                return result
     arguments.update(
         BUILD_DIRECTORY=build.as_posix(),
         PROGRAM='native_program.exe' if windows else 'native_program',
@@ -78,10 +110,10 @@ def build_native(
     )
     return subprocess.run(
         [
-            tools['cmake'],
+            cmake,
             *(f'-D{k}={v}' for k, v in arguments.items()),
             '-P',
-            str(Path(__file__).with_name('native_build') / 'build.cmake'),
+            str(project / 'build.cmake'),
         ],
         check=check,
         timeout=420,
