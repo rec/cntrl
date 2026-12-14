@@ -52,9 +52,14 @@ struct RingDisplay final : Display {
     bool reject_once = false;
     unsigned scroll_columns(unsigned) const override { return 26; }
     unsigned scroll_quantum(unsigned) const override { return 2; }
+    unsigned band_width(unsigned, unsigned column) const override { return std::min(8u, 26u - column); }
     bool ring_column(unsigned s, unsigned col, const uint8_t *p, unsigned h) override {
-        if (reject_once) { reject_once = false; return false; }
         return submit(s, col, 0, 1, h, p);
+    }
+    bool submit(unsigned s, unsigned col, unsigned row, unsigned w, unsigned h, const uint8_t *p) override {
+        if (reject_once) { reject_once = false; return false; }
+        assert(col + w <= 26);
+        return Display::submit(s, col, row, w, h, p);
     }
     void scroll(unsigned, unsigned value) override { offset = value; ++reveals; refresh(); }
     void reset_scroll() override { offset = 0; }
@@ -64,12 +69,15 @@ struct RingDisplay final : Display {
     }
     void complete() {
         if (!pending) return;
-        for (unsigned row = 0; row < height; ++row) ring[(y + row) * 26 + x] = uint16_t(borrowed[2 * row]) << 8 | borrowed[2 * row + 1];
+        for (unsigned col = 0; col < width; ++col) for (unsigned row = 0; row < height; ++row) {
+            const unsigned i = 2 * (col * height + row);
+            ring[(y + row) * 26 + x + col] = uint16_t(borrowed[i]) << 8 | borrowed[i + 1];
+        }
         pending = false; refresh();
     }
 };
 static void ring_transition_preserves_hidden_columns_and_retries() {
-    for (unsigned frames : {1u, 2u}) {
+    for (unsigned frames : {1u, 2u}) for (bool reverse : {false, true}) {
     Fonts fonts; RingDisplay display;
     uint16_t work[24 * 18] = {};
     cntrl::ui::Renderer renderer(display, fonts, work, 24 * 18);
@@ -78,26 +86,29 @@ static void ring_transition_preserves_hidden_columns_and_retries() {
     pane.rectangles[0] = {4, 1, 3, 2, 0xf800};
     renderer.show(0, pane);
     for (unsigned i = 0; i < 200; ++i) { renderer.draw(i * 100); display.complete(); }
-    assert(renderer.ready()); renderer.transition(false, 10, 0, false, false, false);
+    assert(renderer.ready() && display.calls == 3);
+    renderer.transition(reverse, 10, 0, false, false, false);
     pane.graphics.background = 0x2222; renderer.show(0, pane);
+    display.reject_once = true;
     for (unsigned i = 0; i < 1000 && !display.reveals; ++i) {
-        display.reject_once = i == 50;
         renderer.draw(i * 100); display.complete();
     }
-    assert(display.reveals == 1);
+    assert(!display.reject_once && display.reveals == 1 && display.calls == 4);
     for (unsigned y = 0; y < 18; ++y) for (unsigned x = 0; x < 24; ++x) {
-        const bool heading = x >= 6 && x < 9 && y >= 1 && y < 3;
-        assert(display.pixels[y * 24 + x] == (heading ? 0xf800 : x < 2 ? 0x2222 : 0x1111));
+        const unsigned heading_x = reverse ? 2 : 6;
+        const bool heading = x >= heading_x && x < heading_x + 3 && y >= 1 && y < 3;
+        const bool incoming = reverse ? x >= 22 : x < 2;
+        assert(display.pixels[y * 24 + x] == (heading ? 0xf800 : incoming ? 0x2222 : 0x1111));
     }
     for (unsigned i = 1000; i < 3000; ++i) { renderer.draw(i * 100); display.complete(); }
     assert(renderer.ready()); assert(display.reveals == 12);
     for (unsigned y = 0; y < 18; ++y) for (unsigned x = 0; x < 24; ++x)
         assert(display.pixels[y * 24 + x] == (x >= 4 && x < 7 && y >= 1 && y < 3 ? 0xf800 : 0x2222));
     // Partial-height writes must retain the ring offset left by the transition.
-    pane.rectangles[1] = {4, 7, 3, 2, 0xffff}; display.transferred = 0;
+    pane.rectangles[1] = {4, 7, 3, 2, 0xffff}; display.transferred = 0; display.calls = 0;
     renderer.show(0, pane);
     for (unsigned i = 0; i < 200; ++i) { renderer.draw(); display.complete(); }
-    assert(renderer.ready() && display.transferred <= 6);
+    assert(renderer.ready() && display.transferred == 6 && display.calls == 1);
     for (unsigned y = 0; y < 18; ++y) for (unsigned x = 0; x < 24; ++x) {
         const auto expected = x >= 4 && x < 7 && y >= 7 && y < 9 ? 0xffff : 0x2222;
         assert(display.pixels[y * 24 + x] == (x >= 4 && x < 7 && y >= 1 && y < 3 ? 0xf800 : expected));

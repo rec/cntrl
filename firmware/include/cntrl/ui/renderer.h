@@ -226,16 +226,8 @@ public:
             else dim();
             return;
         }
-        auto &screen = screens_[unsigned(drawing_)];
         if (rendering_) { paint_step(); return; }
-        const auto v = screen.viewport; bool changed = !screen.valid || !frame_count_;
-        if (frame_count_ && screen.valid) for (int y = painting_region_.top; y < painting_region_.bottom; ++y) if (raster_.pixels()[y * v.width + column_] != cache_[screen.offset + y * v.width + column_]) changed = true;
-        if (changed && !preparing_) {
-            for (int y = painting_region_.top; y < painting_region_.bottom; ++y) encode(unsigned(y - painting_region_.top), dim_pixel(unsigned(drawing_), raster_.pixels()[y * v.width + column_]));
-            if (!submit_column(unsigned(drawing_), column_, unsigned(painting_region_.bottom - painting_region_.top), unsigned(painting_region_.top))) return;
-        }
-        if (frame_count_) for (int y = painting_region_.top; y < painting_region_.bottom; ++y) cache_[screen.offset + y * v.width + column_] = raster_.pixels()[y * v.width + column_];
-        if (++column_ == unsigned(painting_region_.right)) { screen.valid = true; drawing_ = -1; }
+        flush_paint();
     }
 private:
     struct Screen { Viewport viewport; unsigned offset; Pane requested; bool dirty = true, valid = false; unsigned ring = 0; Region damage; };
@@ -257,6 +249,7 @@ private:
     bool usable_ = false, preparing_ = false, animating_ = false, rendering_ = false, undo_ = false, vertical_ = false, panorama_ = true;
     bool reset_scroll_ = true, ring_scroll_ = false, ring_step_ = false, reveal_ = false, settling_ = false, settle_anchor_ = false;
     unsigned reveal_screen_ = 0;
+    unsigned ring_width_ = 0;
     uint32_t settled_ = 0;
     unsigned reserved_ = 0;
     unsigned selected_count_ = 1, brightness_screen_ = 0, next_screen_ = 0;
@@ -274,6 +267,50 @@ private:
     bool line_bitmap_loaded_ = false;
     bool second_bitmap_ = false;
     bool outline_painted_ = false;
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(renderer_flush_paint)
+#endif
+    void flush_paint() {
+        const unsigned index = unsigned(drawing_);
+        auto &screen = screens_[index];
+        const unsigned physical = physical_column(index, column_);
+        const unsigned width = std::min({8u, unsigned(painting_region_.right) - column_,
+                                        display_.band_width(index, physical)});
+        const unsigned end = column_ + width, stride = screen.viewport.width;
+        const auto *pixels = raster_.pixels();
+        if (!preparing_) {
+            Region changed{int(column_), painting_region_.top, int(end), painting_region_.bottom};
+            if (frame_count_ && screen.valid) {
+                changed = {};
+                for (int y = painting_region_.top; y < painting_region_.bottom; ++y) {
+                    const unsigned offset = unsigned(y) * stride;
+                    const auto *current = pixels + offset;
+                    const auto *cached = cache_ + screen.offset + offset;
+                    unsigned left = column_, right = end;
+                    while (left < right && current[left] == cached[left]) ++left;
+                    if (left == right) continue;
+                    while (right > left + 1 && current[right - 1] == cached[right - 1]) --right;
+                    changed.include(int(left), y, right - left, 1);
+                }
+            }
+            if (!changed.empty()) {
+                const unsigned height = unsigned(changed.bottom - changed.top);
+                for (int x = changed.left; x < changed.right; ++x)
+                    for (int y = changed.top; y < changed.bottom; ++y)
+                        encode(unsigned(x - changed.left) * height + unsigned(y - changed.top),
+                               dim_pixel(index, pixels[unsigned(y) * stride + unsigned(x)]));
+                const unsigned span = unsigned(changed.right - changed.left);
+                if (!submit_band(index, unsigned(changed.left), unsigned(changed.top), span, height)) return;
+            }
+        }
+        if (frame_count_)
+            for (int y = painting_region_.top; y < painting_region_.bottom; ++y) {
+                const unsigned offset = unsigned(y) * stride + column_;
+                std::copy_n(pixels + offset, width, cache_ + screen.offset + offset);
+            }
+        column_ = end;
+        if (end == unsigned(painting_region_.right)) { screen.valid = true; drawing_ = -1; }
+    }
     void damage(Screen &screen, const Pane &content) {
         const auto &before = screen.requested;
         const auto &old_clip = before.text_clip, &clip = content.text_clip;
@@ -679,10 +716,12 @@ private:
         for (unsigned i = 0; i < screens_.size(); ++i) if (moving(i)) result = std::max(result, vertical_ ? screens_[i].viewport.height : screens_[i].viewport.width + (panoramic() ? screens_[i].viewport.gap : 0));
         return result;
     }
-    uint16_t sample(unsigned screen, unsigned x, unsigned y) const {
+    unsigned screen_shift(Viewport v) const {
+        return progress_ * (vertical_ ? v.height : v.width + (panoramic() ? v.gap : 0)) / distance();
+    }
+    uint16_t sample(unsigned screen, unsigned x, unsigned y, unsigned shift) const {
         const auto &s = screens_[screen]; const auto v = s.viewport;
         const unsigned height = v.height;
-        const unsigned shift = progress_ * (vertical_ ? height : v.width + (panoramic() ? v.gap : 0)) / distance();
         if (vertical_) {
             int source = int(y) + (undo_ ? -int(shift) : int(shift)); const bool incoming = source < 0 || source >= int(height);
             source = (source + int(height)) % int(height);
@@ -708,10 +747,26 @@ private:
         if (reserved_ && undo_ && unsigned(pane) >= screens_.size() - reserved_ && screens_.size() > reserved_) { const auto &left = screens_[screens_.size() - reserved_ - 1]; return incoming_pixel(unsigned(screens_.size()) - reserved_ - 1, std::min(unsigned(source), left.viewport.width - 1), std::min(y, left.viewport.height - 1)); }
         return previous_[p.offset + y * p.viewport.width + unsigned(source)];
     }
-    bool submit_column(unsigned screen, unsigned column, unsigned height, unsigned top = 0) {
+    unsigned physical_column(unsigned screen, unsigned column) const {
         const unsigned columns = display_.scroll_columns(screen);
-        if (columns && !top) return display_.ring_column(screen, (screens_[screen].ring + column) % columns, transfer_.data(), height);
-        return display_.submit(screen, columns ? (screens_[screen].ring + column) % columns : column, top, 1, height, transfer_.data());
+        return columns ? (screens_[screen].ring + column) % columns : column;
+    }
+    bool submit_band(unsigned screen, unsigned column, unsigned top, unsigned width, unsigned height) {
+        const unsigned physical = physical_column(screen, column);
+        if (width == 1 && !top && display_.scroll_columns(screen))
+            return display_.ring_column(screen, physical, transfer_.data(), height);
+        return display_.submit(screen, physical, top, width, height, transfer_.data());
+    }
+    bool submit_column(unsigned screen, unsigned column, unsigned height) {
+        return submit_band(screen, column, 0, 1, height);
+    }
+    unsigned ring_quantum() const {
+        unsigned quantum = 1, hidden = 8;
+        for (unsigned i = 0; i < screens_.size(); ++i) if (moving(i)) {
+            quantum = std::max(quantum, display_.scroll_quantum(i));
+            hidden = std::min(hidden, display_.scroll_columns(i) - screens_[i].viewport.width);
+        }
+        return std::min(quantum, hidden);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(renderer_animate_ring)
@@ -725,7 +780,7 @@ private:
             settling_ = false;
         }
         if (reveal_) {
-            if (!reveal_screen_ && selected_ < 0 && !reserved_) {
+            if (!reveal_screen_ && moving(0) && moving(unsigned(screens_.size() - 1))) {
                 bool same = true;
                 for (const auto &s : screens_) if (s.ring != screens_[0].ring) same = false;
                 if (same && display_.scroll_all(screens_[0].ring)) { reveal_ = false; settle_anchor_ = true; return; }
@@ -738,8 +793,9 @@ private:
             if (progress_ == distance()) {
                 if (frame_count_ == 2) for (unsigned i = 0; i < screens_.size(); ++i) if (moving(i)) {
                     const auto &s = screens_[i];
+                    const unsigned shift = screen_shift(s.viewport);
                     for (unsigned y = 0; y < s.viewport.height; ++y) for (unsigned x = 0; x < s.viewport.width; ++x)
-                        raster_.pixels()[y * s.viewport.width + x] = sample(i, x, y);
+                        raster_.pixels()[y * s.viewport.width + x] = sample(i, x, y, shift);
                     std::copy(raster_.pixels(), raster_.pixels() + s.viewport.width * s.viewport.height, cache_ + s.offset);
                 }
                 animating_ = false;
@@ -749,26 +805,34 @@ private:
                 }
                 return;
             }
-            unsigned quantum = 1;
-            for (unsigned i = 0; i < screens_.size(); ++i) if (moving(i)) quantum = std::max(quantum, display_.scroll_quantum(i));
-            const unsigned deadline = std::min(distance(), (progress_ / quantum + 1) * quantum);
+            const unsigned deadline = std::min(distance(), progress_ + ring_quantum());
             if (uint64_t(uint32_t(now - started_)) < uint64_t(deadline) * duration_ * 1000 / distance()) return;
-            ++progress_; ring_step_ = true;
+            ring_width_ = deadline - progress_; progress_ = deadline; ring_step_ = true;
         }
         while (animation_screen_ < screens_.size() && !moving(animation_screen_)) ++animation_screen_;
         if (animation_screen_ == screens_.size()) { animating_ = false; return; }
         auto &screen = screens_[animation_screen_];
         const auto v = screen.viewport; const unsigned columns = display_.scroll_columns(animation_screen_);
-        const unsigned ring = (screen.ring + (undo_ ? 1 : columns - 1)) % columns;
-        const unsigned x = undo_ ? v.width - 1 : 0;
-        for (unsigned y = 0; y < v.height; ++y) encode(y, dim_pixel(animation_screen_, sample(animation_screen_, x, y)));
-        if (!display_.ring_column(animation_screen_, (ring + x) % columns, transfer_.data(), v.height)) return;
+        const unsigned ring = (screen.ring + (undo_ ? ring_width_ : columns - ring_width_)) % columns;
+        const unsigned x = (undo_ ? v.width - ring_width_ : 0) + animation_column_;
+        const unsigned physical = (ring + x) % columns;
+        const unsigned width = std::min(ring_width_ - animation_column_, display_.band_width(animation_screen_, physical));
+        const unsigned shift = screen_shift(v);
+        for (unsigned col = 0; col < width; ++col)
+            for (unsigned y = 0; y < v.height; ++y)
+                encode(col * v.height + y, dim_pixel(animation_screen_, sample(animation_screen_, x + col, y, shift)));
+        const bool sent = width == 1
+            ? display_.ring_column(animation_screen_, physical, transfer_.data(), v.height)
+            : display_.submit(animation_screen_, physical, 0, width, v.height, transfer_.data());
+        if (!sent) return;
+        animation_column_ += width;
+        if (animation_column_ < ring_width_) return;
+        animation_column_ = 0;
         screen.ring = ring;
         do { ++animation_screen_; } while (animation_screen_ < screens_.size() && !moving(animation_screen_));
         if (animation_screen_ == screens_.size()) {
-            animation_screen_ = 0; ring_step_ = false; unsigned quantum = 1;
-            for (unsigned i = 0; i < screens_.size(); ++i) if (moving(i)) quantum = std::max(quantum, display_.scroll_quantum(i));
-            if (!(progress_ % quantum) || progress_ == distance()) { reveal_ = true; reveal_screen_ = 0; }
+            animation_screen_ = 0; ring_step_ = false;
+            reveal_ = true; reveal_screen_ = 0;
         }
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -786,7 +850,8 @@ private:
         auto &screen = screens_[animation_screen_]; const auto v = screen.viewport;
         const unsigned height = v.height;
         const unsigned width = display_.scroll_columns(animation_screen_) ? 1u : std::min(8u, v.width - animation_column_);
-        for (unsigned x = 0; x < width; ++x) for (unsigned y = 0; y < height; ++y) encode(x * height + y, dim_pixel(animation_screen_, sample(animation_screen_, animation_column_ + x, y)));
+        const unsigned shift = screen_shift(v);
+        for (unsigned x = 0; x < width; ++x) for (unsigned y = 0; y < height; ++y) encode(x * height + y, dim_pixel(animation_screen_, sample(animation_screen_, animation_column_ + x, y, shift)));
         if (!(width == 1 ? submit_column(animation_screen_, animation_column_, height) : display_.submit(animation_screen_, animation_column_, 0, width, height, transfer_.data()))) return;
         animation_column_ += width;
         if (animation_column_ == v.width) { animation_column_ = 0; do { ++animation_screen_; } while (animation_screen_ < screens_.size() && !moving(animation_screen_)); }

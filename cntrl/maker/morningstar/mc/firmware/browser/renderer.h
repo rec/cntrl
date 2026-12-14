@@ -31,6 +31,9 @@ public:
         queue_display_band(*band); start_display_dma(); return true;
     }
     unsigned scroll_columns(unsigned) const override { return display_ram_columns; }
+    unsigned band_width(unsigned, unsigned column) const override {
+        return std::min(8u, display_ram_columns - (column + 1) % display_ram_columns);
+    }
     unsigned scroll_quantum(unsigned) const override { return 2; }
     unsigned scroll_settle_us() const override { return 500; }
     bool ring_column(unsigned panel, unsigned column, const uint8_t *pixels, unsigned height) override {

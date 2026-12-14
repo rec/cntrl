@@ -46,19 +46,34 @@ public:
         }
         const unsigned width = generation >> 18, height = (generation >> 4) & 0x3fff;
         const unsigned size = tile_size({width, height});
-        if (!size || offset / 2 > width * height || count > width * height - offset / 2) return false;
+        unsigned first = offset / 2;
+        if (offset % 2 || !size || first > width * height || count > width * height - first) return false;
         const unsigned left = (width - 2 * size) / 2, top = (height - 2 * size) / 2;
-        for (unsigned i = 0; i < count; ++i) {
-            const unsigned index = offset / 2 + i;
-            const unsigned column = index % width, row = index / width;
-            const auto background = photo_palette[
-                photo_pixels[photo_width * photo_height
-                    + (row * photo_height / height) * photo_width + column * photo_width / width]];
-            const unsigned x = column - left, y = row - top;
-            if (x >= 2 * size || y >= 2 * size) { pixels[i] = background; continue; }
-            const unsigned tile = (y / size) * 2 + x / size;
-            const bool on = generation & (1u << tile);
-            pixels[i] = pixel(x % size * 96 / size, y % size * 96 / size, tile, on, background);
+        while (count) {
+            const unsigned row = first / width, start = first % width;
+            const unsigned length = std::min(count, width - start);
+            const auto *background = photo_pixels + photo_width * photo_height
+                + (row * photo_height / height) * photo_width;
+            const unsigned y = row - top;
+            if (width == photo_width) {
+                for (unsigned i = 0; i < length; ++i) pixels[i] = photo_palette[background[start + i]];
+            } else {
+                for (unsigned i = 0; i < length; ++i)
+                    pixels[i] = photo_palette[background[(start + i) * photo_width / width]];
+            }
+            if (y < 2 * size) {
+                const unsigned tile_row = y >= size ? 2 : 0;
+                const unsigned sy = (y % size) * 96 / size;
+                for (unsigned side = 0; side < 2; ++side) {
+                    const unsigned tile = tile_row + side, x = left + side * size;
+                    const bool on = generation & (1u << tile);
+                    for (unsigned column = std::max(start, x); column < std::min(start + length, x + size); ++column) {
+                        auto &color = pixels[column - start];
+                        color = pixel((column - x) * 96 / size, sy, tile, on, color);
+                    }
+                }
+            }
+            pixels += length; first += length; count -= length;
         }
         return true;
     }

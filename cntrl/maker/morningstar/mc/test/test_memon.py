@@ -84,7 +84,14 @@ def test_memon_uses_three_displays_and_recovers_high_score(tmp_path: Path) -> No
         session.advance(3_050_000)
         assert packets()[-2:] == [bytes((0x82, cue[1], 0)), b'\xb2\x02\x00']
         assert session.frames['lcd-3'] == idle['lcd-3']
-        tap('deab'[(60, 64, 67, 70).index(cue[1])])
+        answer = 'deab'[(60, 64, 67, 70).index(cue[1])]
+        unlit = session.frames['lcd-2']
+        session.button(answer, True)
+        session.advance(session.time_us + 60_000)
+        assert session.frames['lcd-2'] != unlit
+        assert packets()[-2:] == [cue, breath]
+        session.button(answer, False)
+        session.advance(session.time_us + 60_000)
         assert any(
             struct.unpack_from('<I', f.read_bytes(), 4)[0] == 1
             for f in directory.glob('cntrl/memon-*.bin')

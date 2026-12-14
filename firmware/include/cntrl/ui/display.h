@@ -27,6 +27,8 @@ struct Display {
     // Optional horizontal ring surface. Zero disables the optimization. The
     // renderer owns logical offsets; adapters implement controller commands.
     virtual unsigned scroll_columns(unsigned) const { return 0; }
+    // Consecutive columns accepted by submit() at this physical position.
+    virtual unsigned band_width(unsigned screen, unsigned) const { return scroll_columns(screen) ? 1 : 8; }
     virtual unsigned scroll_quantum(unsigned) const { return 1; }
     virtual unsigned scroll_settle_us() const { return 0; }
     virtual bool ring_column(unsigned, unsigned, const uint8_t *, unsigned) { return false; }
