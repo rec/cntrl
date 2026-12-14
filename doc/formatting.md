@@ -24,3 +24,17 @@ foreground_color = '0x804000'
 ```
 
 [Preview the result](emulator.md) and switch between Piano and Flute. Only Flute should pick up the new text color.
+
+## Compare the bundled fonts
+
+Use the name you want to put on the pedal as the sample text.
+
+```sh
+cntrl font-book Grand Piano
+cntrl font-book --font-size 24 Grand Piano > large-fonts.html
+```
+
+In a terminal, the first command writes `font-book.html` in the current
+directory. With redirection, the second writes the HTML to standard output.
+Open the file in a browser to compare each sample at actual size and at 4×.
+Outline fonts default to 16 px. Tamzen is shown at its native bitmap size.

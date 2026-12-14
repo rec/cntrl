@@ -33,6 +33,7 @@ from . import (
     device_settings,
     devices,
     disk_speed,
+    font_book,
     history,
     languages,
     layout,
@@ -196,6 +197,7 @@ class CommandLine(BaseModel, frozen=True):
         | Annotated[languages.LanguageCLI, tyro.conf.subcommand(name='language')]
         | Annotated[Songs, tyro.conf.subcommand(name='songs')]
         | Annotated[build.Build, tyro.conf.subcommand(name='build')]
+        | Annotated[font_book.FontBook, tyro.conf.subcommand(name='font-book')]
         | Annotated[font_coverage.Report, tyro.conf.subcommand(name='font-coverage')]
         | Annotated[flash.Flash, tyro.conf.subcommand(name='flash')]
         | Annotated[qualify.Qualify, tyro.conf.subcommand(name='qualify')]
@@ -723,6 +725,8 @@ def main() -> None:
             flash.run(command)
         elif isinstance(command, build.Build):
             build.run(command)
+        elif isinstance(command, font_book.FontBook):
+            font_book.run(command)
         elif isinstance(command, font_coverage.Report):
             font_coverage.run(command)
         elif isinstance(command, Compile):
@@ -773,6 +777,7 @@ def main() -> None:
         EmulatorError,
         EmulatorFileError,
         factory.FactoryError,
+        font_book.FontBookError,
         FontDecodeError,
         font_coverage.ReportError,
         history.HistoryError,

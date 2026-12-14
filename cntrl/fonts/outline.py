@@ -45,8 +45,9 @@ class Outline:
         *,
         hinting: Literal['none', 'auto', 'native'] = 'none',
         source_snapshots: dict[Path, bytes] | None = None,
+        require_pinned_freetype: bool = True,
     ) -> None:
-        if freetype.version() != (2, 14, 3):
+        if require_pinned_freetype and freetype.version() != (2, 14, 3):
             raise ValueError(
                 'FreeType 2.14.3 is required; run python -m cntrl.fonts.provision '
                 'after dependency installation'
