@@ -118,15 +118,18 @@ static void ring_transition_preserves_hidden_columns_and_retries() {
 static void page_scroll_reveals_both_windows_and_finishes_on_the_new_page() {
     struct Panels : cntrl::ui::Display {
         RingDisplay panel[3];
+        uint32_t now = 0, ready_at = 0;
         unsigned count() const override { return 3; }
         cntrl::ui::Viewport viewport(unsigned i) const override { return panel[i].viewport(0); }
         void poll() override {}
-        bool ready() const override { return true; }
+        bool ready() const override { return now >= ready_at; }
         bool failed() override { return false; }
         bool priority_due() const override { return false; }
         bool submit(unsigned i, unsigned x, unsigned y, unsigned width, unsigned height, const uint8_t *pixels) override {
+            assert(ready());
             if (!panel[i].submit(0, x, y, width, height, pixels)) return false;
             panel[i].complete();
+            ready_at = now + 512; // Two full columns at the MC6 Pro's 8 MHz SPI rate.
             return true;
         }
         bool ring_column(unsigned i, unsigned column, const uint8_t *pixels, unsigned height) override {
@@ -134,6 +137,7 @@ static void page_scroll_reveals_both_windows_and_finishes_on_the_new_page() {
         }
         unsigned scroll_columns(unsigned i) const override { return panel[i].scroll_columns(0); }
         unsigned scroll_quantum(unsigned i) const override { return panel[i].scroll_quantum(0); }
+        unsigned scroll_settle_us() const override { return 500; }
         unsigned band_width(unsigned i, unsigned column) const override { return panel[i].band_width(0, column); }
         void scroll(unsigned i, unsigned offset) override { panel[i].scroll(0, offset); }
     };
@@ -147,8 +151,7 @@ static void page_scroll_reveals_both_windows_and_finishes_on_the_new_page() {
             cntrl::Pane pane; pane.graphics.pad = 0; pane.graphics.background = background;
             renderer.show(i, pane);
         };
-        uint32_t now = 0;
-        const auto draw = [&] { now += 100; renderer.draw(now); };
+        const auto draw = [&] { display.now += 100; renderer.draw(display.now); };
         for (unsigned i = 0; i < 3; ++i) show(i, uint16_t(0x1110 + i));
         for (unsigned i = 0; i < 1000 && !renderer.ready(); ++i) draw();
         assert(renderer.ready());
@@ -156,20 +159,24 @@ static void page_scroll_reveals_both_windows_and_finishes_on_the_new_page() {
         const unsigned fixed_calls = display.panel[0].calls;
         for (bool reverse : {false, true}) {
             const auto prior = display.panel[1].reveals;
-            renderer.page_transition(reverse, 75, 1, 2);
+            constexpr unsigned duration_ms = 250;
+            const uint32_t started = display.now;
+            renderer.page_transition(reverse, duration_ms, 1, 2, started);
             for (unsigned i : {1u, 2u}) show(i, uint16_t((reverse ? 0x1110 : 0x2220) + i));
             for (unsigned i = 0; i < 2000 && display.panel[1].reveals == prior; ++i) draw();
             assert(display.panel[1].reveals == prior + 1 && display.panel[2].reveals == prior + 1);
+            assert(display.now - started >= duration_ms * 1000 / 12);
             for (unsigned i : {1u, 2u}) {
                 const auto &pixels = display.panel[i].pixels;
                 const unsigned incoming = reverse ? 23 : 0, outgoing = reverse ? 0 : 23;
                 assert(pixels[incoming] == (reverse ? 0x1110 : 0x2220) + i);
                 assert(pixels[outgoing] == (reverse ? 0x2220 : 0x1110) + i);
             }
-            for (unsigned i = 0; i < 2000 && display.panel[1].reveals != prior + 12; ++i) {
+            for (unsigned i = 0; i < 3000 && display.panel[1].reveals != prior + 12; ++i) {
                 draw();
                 assert(display.panel[1].reveals == display.panel[2].reveals);
             }
+            assert(display.now - started == duration_ms * 1000);
             const unsigned last_writes = display.panel[1].calls + display.panel[2].calls;
             for (unsigned i = 0; i < 100 && !renderer.ready(); ++i) draw();
             assert(renderer.ready() && display.panel[1].reveals == prior + 12);

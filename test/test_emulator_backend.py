@@ -490,7 +490,7 @@ def send_selected_patch(session: backend.Session) -> None:
     session.button('a', True)
     session.advance(40_000)
     session.button('a', False)
-    session.advance(400_000)
+    session.advance(650_000)
 
 
 def test_font_replacement_changes_rendering_without_recompiling(
@@ -718,7 +718,7 @@ def test_replay_drives_real_button_actions_and_draws_pages(
     files = backend_files
     scenario = Scenario.model_validate(
         {
-            'until': '400 ms',
+            'until': '650 ms',
             'events': [
                 {'at': '20 ms', 'kind': 'button', 'target': 'a', 'value': 1},
                 {'at': '40 ms', 'kind': 'button', 'target': 'a', 'value': 0},
@@ -736,7 +736,7 @@ def test_replay_drives_real_button_actions_and_draws_pages(
         ), session.messages
         assert any(session.frames['lcd-1'])
         assert not [e.message for e in session.messages if e.kind == 'error']
-        assert session.time_us == 400_000
+        assert session.time_us == 650_000
 
 
 def test_blocked_output_delivers_only_after_acceptance(

@@ -421,9 +421,10 @@ public:
         if (!application_.layout.available(index, *documents_.name_and_contact())) return;
         unsigned region = application_.layout.page_region(index);
         if (region == application_.layout.regions()) return;
+        const uint32_t started = scroll ? platform_.microseconds() : 0;
         cancel_focus(); save_view();
         load_view(application_.allocation.region(region).selected); leave_page(); save_view();
-        if (scroll) select_with_scroll(index, *scroll);
+        if (scroll) select_with_scroll(index, *scroll, started);
         else application_.allocation.select(index);
         load_view(index);
         focus_controller(); enter_page(); save_view();
@@ -432,7 +433,7 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_host_select_with_scroll)
 #endif
-    void select_with_scroll(unsigned index, bool reverse) {
+    void select_with_scroll(unsigned index, bool reverse, uint32_t started) {
         auto &allocation = application_.allocation;
         const unsigned displays = application_.layout.displays();
         std::array<uint32_t, UINT8_MAX> before;
@@ -444,7 +445,7 @@ public:
             first = std::min(first, i);
             end = i + 1;
         }
-        if (first < end) renderer_.page_transition(reverse, documents_.document().scroll_ms(), first, end - first);
+        if (first < end) renderer_.page_transition(reverse, documents_.document().scroll_ms(), first, end - first, started);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(page_host_focus_region)

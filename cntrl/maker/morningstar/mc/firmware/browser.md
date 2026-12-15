@@ -86,7 +86,7 @@ eight columns (2 KiB of pixel data). The renderer prepares one band while SPI
 transmits the other. Completion releases the shared SPI/button pins before the
 next button scan and transfer. Every frame moves thirty-two pixels through four
 positions. Only the changed span of each band is transmitted, and all positions are displayed even when
-redrawing runs behind. `scrolling.horizontal_duration` defaults to 250 ms and
+redrawing runs behind. `scrolling.horizontal_duration` defaults to 500 ms and
 `scrolling.vertical_duration` to 200 ms. Both accept seconds or duration strings
 such as `'200 ms'`. Actual duration can exceed
 the requested duration because a complete frame must finish before the next.

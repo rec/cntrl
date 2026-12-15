@@ -1365,7 +1365,7 @@ class Scrolling(BaseModel, frozen=True):
         Field(strict=True, ge=0.001, le=65.535),
         units.unit_validator('second'),
         AfterValidator(millisecond_resolution),
-    ] = 0.25
+    ] = 0.5
     vertical_duration: Annotated[
         float,
         Field(strict=True, ge=0.001, le=65.535),

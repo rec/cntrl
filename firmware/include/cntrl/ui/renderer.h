@@ -189,17 +189,17 @@ public:
         }
         show(screen, pane);
     }
-    void page_transition(bool undo, unsigned duration, unsigned first, unsigned count) {
-        begin_transition(undo, duration, int(first), 0, false, false, count, true);
+    void page_transition(bool undo, unsigned duration, unsigned first, unsigned count, uint32_t now) {
+        begin_transition(undo, duration, int(first), 0, false, false, count, true, now);
     }
     void transition(bool undo, std::optional<unsigned> duration, int pane = -1, unsigned reserved = 0, bool vertical = false, bool panorama = true, unsigned pane_count = 1) {
-        begin_transition(undo, duration, pane, reserved, vertical, panorama, pane_count, false);
+        begin_transition(undo, duration, pane, reserved, vertical, panorama, pane_count, false, 0);
     }
 private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(renderer_begin_transition)
 #endif
-    void begin_transition(bool undo, std::optional<unsigned> duration, int pane, unsigned reserved, bool vertical, bool panorama, unsigned pane_count, bool page_scroll) {
+    void begin_transition(bool undo, std::optional<unsigned> duration, int pane, unsigned reserved, bool vertical, bool panorama, unsigned pane_count, bool page_scroll, uint32_t now) {
         if (message_) return;
         if (!frame_count_ || !animations_ || !usable_ || preparing_ || animating_) return;
         if (!page_scroll && !display_.ready()) return;
@@ -218,10 +218,11 @@ private:
         if (frame_count_ == 2) for (const auto &screen : screens_) std::copy(cache_ + screen.offset, cache_ + screen.offset + screen.viewport.width * screen.viewport.height, previous_ + screen.offset);
         drawing_ = -1; undo_ = undo; selected_ = pane; reserved_ = std::min(reserved, unsigned(screens_.size())); vertical_ = vertical; panorama_ = panorama;
         selected_count_ = pane_count;
-        duration_ = duration.value_or(vertical ? 200 : 250); preparing_ = true;
+        duration_ = duration.value_or(vertical ? 200 : 500); preparing_ = true;
         if (page_scroll) {
             page_scroll_ = true;
             prepare_screen_ = unsigned(pane);
+            started_ = now;
             return;
         }
         for (auto &screen : screens_) screen.dirty = true;
@@ -649,7 +650,8 @@ private:
     CNTRL_FLASH_ROUTINE(renderer_start_animation)
 #endif
     void start_animation(uint32_t now) {
-        preparing_ = false; animating_ = true; started_ = now; progress_ = 0;
+        preparing_ = false; animating_ = true; progress_ = 0;
+        if (!page_scroll_) started_ = now;
         animation_screen_ = animation_column_ = 0; incoming_screen_ = -1;
         ring_scroll_ = !vertical_; ring_step_ = false; reveal_ = settling_ = settle_anchor_ = false;
         for (unsigned i = 0; i < screens_.size(); ++i)
@@ -833,6 +835,9 @@ private:
         }
         return std::min(quantum, hidden);
     }
+    bool scroll_due(uint32_t now, unsigned progress) const {
+        return uint64_t(uint32_t(now - started_)) >= uint64_t(progress) * duration_ * 1000 / distance();
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(renderer_animate_ring)
 #endif
@@ -845,6 +850,8 @@ private:
             settling_ = false;
         }
         if (reveal_) {
+            // Fill the hidden columns during the interval between visible steps.
+            if (page_scroll_ && !scroll_due(now, progress_)) return;
             if (!reveal_screen_ && moving(0) && moving(unsigned(screens_.size() - 1))) {
                 bool same = true;
                 for (const auto &s : screens_) if (s.ring != screens_[0].ring) same = false;
@@ -878,7 +885,7 @@ private:
                 return;
             }
             const unsigned deadline = std::min(distance(), progress_ + ring_quantum());
-            if (uint64_t(uint32_t(now - started_)) < uint64_t(deadline) * duration_ * 1000 / distance()) return;
+            if (!page_scroll_ && !scroll_due(now, deadline)) return;
             ring_width_ = deadline - progress_; progress_ = deadline; ring_step_ = true;
         }
         while (animation_screen_ < screens_.size() && !moving(animation_screen_)) ++animation_screen_;
@@ -889,7 +896,7 @@ private:
         const unsigned x = (undo_ ? v.width - ring_width_ : 0) + animation_column_;
         const unsigned physical = (ring + x) % columns;
         const unsigned width = std::min(ring_width_ - animation_column_, display_.band_width(animation_screen_, physical));
-        const unsigned shift = screen_shift(v);
+        const unsigned shift = page_scroll_ ? progress_ : screen_shift(v);
         for (unsigned col = 0; col < width; ++col) {
             if (page_scroll_) {
                 const unsigned incoming_x = undo_ ? x + col + shift - v.width : x + col + v.width - shift;
@@ -922,7 +929,7 @@ private:
         if (ring_scroll_) { animate_ring(now); return; }
         if (!animation_screen_ && !animation_column_) {
             const unsigned next = std::min(distance(), progress_ + std::max(1u, distance() / 4));
-            if (uint64_t(uint32_t(now - started_)) < uint64_t(next) * duration_ * 1000 / distance()) return;
+            if (!scroll_due(now, next)) return;
             progress_ = next;
         }
         while (animation_screen_ < screens_.size() && !moving(animation_screen_)) ++animation_screen_;
