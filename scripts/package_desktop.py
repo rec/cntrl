@@ -1,0 +1,222 @@
+"""Build and smoke-test the desktop app for the current host."""
+
+import os
+import platform
+import subprocess
+import sys
+from importlib.metadata import distribution, version
+from pathlib import Path
+from shutil import copyfile, copytree, which
+from tempfile import TemporaryDirectory
+
+from cntrl.emulator.backend import build
+from cntrl.emulator.cli import export_profile, load_target, profile_layouts
+
+
+def package(root: Path) -> None:
+    working = root / 'build' / 'desktop'
+    stage = working / 'profiles'
+    output = working / 'dist'
+    options = [
+        '--noconfirm',
+        '--windowed',
+        '--onedir',
+        '--name',
+        'CNTRL',
+        '--distpath',
+        str(output),
+        '--workpath',
+        str(working / 'work'),
+        '--specpath',
+        str(working),
+        '--collect-binaries',
+        'freetype',
+        '--collect-submodules',
+        'middy',
+        '--collect-submodules',
+        'serial.urlhandler',
+        '--recursive-copy-metadata',
+        'cntrl',
+        '--copy-metadata',
+        'middy',
+        '--osx-bundle-identifier',
+        'org.rec.cntrl',
+    ]
+    for controller in profile_layouts():
+        profile = stage / controller
+        _, target = export_profile(controller, profile)
+        executable = build(load_target(target), profile, root)
+        destination = f'cntrl/emulator/profiles/{controller}'
+        for path in (
+            target,
+            profile / 'target_capabilities.h',
+            *profile.glob('fonts/*.cfont'),
+        ):
+            add_to = destination + ('/fonts' if path.parent.name == 'fonts' else '')
+            options.extend(['--add-data', f'{path}:{add_to}'])
+        options.extend(['--add-binary', f'{executable}:{destination}'])
+    with TemporaryDirectory(prefix='resources-', dir=working) as directory:
+        resources = Path(directory)
+        wheel = distribution('cntrl')
+        for entry in wheel.files or ():
+            if entry.parts[0] != 'cntrl' or entry.suffix == '.pyc':
+                continue
+            # Compiler source is used for preview cache and sync recipe hashes.
+            if (
+                entry.suffix == '.py'
+                and entry.parts[1]
+                not in ('browser', 'animation', 'fonts', 'localization')
+                and len(entry.parts) != 2
+            ):
+                continue
+            path = resources.joinpath(*entry.parts[1:])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            copyfile(str(wheel.locate_file(entry)), path)
+        subprocess.run(
+            [
+                sys.executable,
+                '-m',
+                'PyInstaller',
+                *options,
+                '--add-data',
+                f'{resources}:cntrl',
+                str(root / 'scripts/desktop_entry.py'),
+            ],
+            check=True,
+        )
+    with TemporaryDirectory(prefix='installer-', dir=working) as directory:
+        staging = Path(directory)
+        if sys.platform == 'darwin':
+            macos_installer(output / 'CNTRL.app', staging, working)
+        elif sys.platform == 'win32':
+            windows_installer(output / 'CNTRL', staging, working, root)
+        elif sys.platform == 'linux':
+            debian_installer(output / 'CNTRL', staging, working, root)
+        else:
+            raise SystemExit(f'No desktop installer for {sys.platform}.')
+
+
+def qualify(executable: Path, working: Path) -> None:
+    report = working / 'qualification.txt'
+    if report.exists():
+        report.unlink()
+    subprocess.run(
+        [str(executable), '--qualify-desktop', str(report)],
+        check=True,
+        cwd=working,
+        env=os.environ | {'QT_QPA_PLATFORM': 'offscreen'},
+        timeout=120,
+    )
+    print(report.read_text())
+
+
+def macos_installer(application: Path, staging: Path, working: Path) -> None:
+    volume = staging / 'volume'
+    volume.mkdir()
+    subprocess.run(
+        ['ditto', str(application), str(volume / application.name)], check=True
+    )
+    (volume / 'Applications').symlink_to('/Applications', target_is_directory=True)
+    installer = working / f'CNTRL-macos-{platform.machine()}.dmg'
+    subprocess.run(
+        [
+            'hdiutil',
+            'create',
+            '-ov',
+            '-volname',
+            'CNTRL',
+            '-format',
+            'UDZO',
+            '-srcfolder',
+            str(volume),
+            str(installer),
+        ],
+        check=True,
+    )
+    mount = staging / 'mounted'
+    subprocess.run(
+        [
+            'hdiutil',
+            'attach',
+            '-nobrowse',
+            '-readonly',
+            '-mountpoint',
+            str(mount),
+            str(installer),
+        ],
+        check=True,
+    )
+    try:
+        qualify(mount / application.name / 'Contents/MacOS/CNTRL', working)
+    finally:
+        subprocess.run(['hdiutil', 'detach', str(mount)], check=True)
+
+
+def windows_installer(
+    application: Path, staging: Path, working: Path, root: Path
+) -> None:
+    name = 'CNTRL-windows-x64'
+    program_files = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'))
+    compiler = which('ISCC.exe') or str(program_files / 'Inno Setup 6/ISCC.exe')
+    subprocess.run(
+        [
+            compiler,
+            f'/DCNTRLVersion={version("cntrl")}',
+            f'/DCNTRLBundle={application}',
+            f'/O{working}',
+            f'/F{name}',
+            str(root / 'scripts/desktop.iss'),
+        ],
+        check=True,
+    )
+    installed = staging / 'installed'
+    arguments = ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']
+    subprocess.run(
+        [str(working / f'{name}.exe'), *arguments, '/SP-', f'/DIR={installed}'],
+        check=True,
+        timeout=120,
+    )
+    try:
+        qualify(installed / 'CNTRL.exe', working)
+    finally:
+        subprocess.run(
+            [str(installed / 'unins000.exe'), *arguments], check=True, timeout=120
+        )
+
+
+def debian_installer(
+    application: Path, staging: Path, working: Path, root: Path
+) -> None:
+    package_root = staging / 'package'
+    control = package_root / 'DEBIAN'
+    control.mkdir(parents=True)
+    arch = subprocess.check_output(['dpkg', '--print-architecture'], text=True).strip()
+    (control / 'control').write_text(
+        f'Package: cntrl-desktop\nVersion: {version("cntrl")}\nArchitecture: {arch}\n'
+        'Maintainer: CNTRL <cntrl@localhost>\n'
+        'Depends: git, libasound2t64, libegl1, libopengl0, libusb-1.0-0, '
+        'libxcb-cursor0, libxkbcommon-x11-0\n'
+        'Description: Set up and try your MIDI pedal\n'
+    )
+    copytree(application, package_root / 'usr/lib/cntrl-desktop', symlinks=True)
+    desktop = package_root / 'usr/share/applications'
+    desktop.mkdir(parents=True)
+    copyfile(root / 'scripts/cntrl.desktop', desktop / 'cntrl.desktop')
+    installer = working / f'CNTRL-linux-{arch}.deb'
+    subprocess.run(
+        [
+            'dpkg-deb',
+            '--root-owner-group',
+            '--build',
+            str(package_root),
+            str(installer),
+        ],
+        check=True,
+    )
+    install = staging / 'installed'
+    subprocess.run(['dpkg-deb', '--extract', str(installer), str(install)], check=True)
+    qualify(install / 'usr/lib/cntrl-desktop/CNTRL', working)
+
+
+if __name__ == '__main__':
+    package(Path(__file__).resolve().parents[1])

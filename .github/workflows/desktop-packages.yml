@@ -1,0 +1,49 @@
+name: Desktop packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff
+      - uses: ilammy/msvc-dev-cmd@a102174a2b586eec2ea151a69e6fd14404a8ce7c
+        if: runner.os == 'Windows'
+      - name: Install Linux build and Qt dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build libasound2-dev libudev-dev pkg-config libegl1 libopengl0 libusb-1.0-0 libxcb-cursor0 libxkbcommon-x11-0
+      - name: Install macOS build dependencies
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Install Windows build dependencies
+        if: runner.os == 'Windows'
+        run: choco install ninja innosetup --yes --no-progress
+      - name: Install locked dependencies
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: uv sync --frozen --no-editable --group desktop-build
+      - name: Provision pinned native rasterizer
+        run: uv run --no-sync python -m cntrl.fonts.provision
+      - name: Package and exercise the bundled app
+        run: uv run --no-sync scripts/package_desktop.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CNTRL-${{ matrix.os }}
+          path: |
+            build/desktop/CNTRL-*.dmg
+            build/desktop/CNTRL-*.exe
+            build/desktop/CNTRL-*.deb
+            build/desktop/qualification.txt
+          if-no-files-found: error

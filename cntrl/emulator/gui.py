@@ -590,6 +590,7 @@ class AuxiliaryContact(QtWidgets.QPushButton):
 
 class EmulatorWindow(QtWidgets.QMainWindow):
     request_done = QtCore.Signal()
+    session_finished = QtCore.Signal()
 
     def __init__(
         self,
@@ -597,8 +598,11 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         *,
         caret_blink_interval: int = 500,
         doom_host: Path | None = None,
+        parent: QtWidgets.QWidget | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(parent)
+        if parent is not None:
+            self.setWindowFlags(QtCore.Qt.WindowType.Widget)
         self.session = session
         self.doom_host = doom_host
         self.doom_process: doom.DoomHost | None = None
@@ -727,7 +731,14 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         time_controls.addWidget(self.replay)
         self.clock_label = QtWidgets.QLabel()
         time_controls.addWidget(self.clock_label)
-        column.addLayout(time_controls)
+        if parent is None:
+            column.addLayout(time_controls)
+        else:
+            for index in range(time_controls.count()):
+                item = time_controls.itemAt(index)
+                if item is not None and (widget := item.widget()) is not None:
+                    widget.setParent(central)
+                    widget.hide()
         correction_controls = QtWidgets.QHBoxLayout()
         self.correction_mode = self.caption(QtWidgets.QCheckBox(), 'correction_mode')
         self.correction_mode.toggled.connect(self.toggle_correction)
@@ -761,7 +772,13 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         actions.addWidget(self.correction_count)
         correction_controls.addWidget(self.correction_actions)
         correction_controls.addStretch()
-        column.addLayout(correction_controls)
+        if parent is None:
+            column.addLayout(correction_controls)
+        else:
+            self.correction_mode.setParent(central)
+            self.correction_actions.setParent(central)
+            self.correction_mode.hide()
+            self.correction_actions.hide()
         self.update_correction_controls()
         inspector = QtWidgets.QTabWidget()
         self.blocked: dict[str, QtWidgets.QCheckBox] = {}
@@ -1641,6 +1658,7 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         self.close_host_connections()
         QtWidgets.QApplication.removeTranslator(self.dialog_translator)
         self.close()
+        self.session_finished.emit()
 
 
 class DialogTranslator(QtCore.QTranslator):

@@ -22,6 +22,9 @@ dependencies = [
 [project.scripts]
 cntrl = "cntrl.entrypoint:main"
 
+[project.gui-scripts]
+cntrl-desktop = "cntrl.emulator.desktop:main"
+
 [project.optional-dependencies]
 emulator = [
     "pyside6-essentials>=6.10",
@@ -30,6 +33,9 @@ emulator = [
 ]
 
 [dependency-groups]
+desktop-build = [
+    "pyinstaller>=6.22.3,<7",
+]
 dev = [
     "cntrl[emulator]",
     "pytest>=9.2.0",

@@ -81,3 +81,25 @@ leave the simulated CNTRL runtime rather than execute a host application.
 
 Add behavior tests for page availability, physical control labels, mirrored
 session state and simulated hardware services when changing these paths.
+
+# Desktop app and CLI
+
+Keep one project model and one implementation of project loading, editing,
+validation, compilation, preview, sync, and pedal transfers. Both interfaces
+must use the same source files, saved changes, setup selection, and revision
+history. Apply the emulator fidelity rules in the embedded preview.
+
+A workflow offered by both interfaces must have the same defaults, effective
+values, saved results, and effects on the pedal. Apply the same validation,
+conflict handling, confirmations for destructive operations, and recovery rules.
+Present the choices in a form that suits each interface.
+
+Make everyday musician workflows complete in the app, including their common
+error and recovery paths. Keep developer commands and low-level diagnostics
+in the CLI. For a new user-facing capability, identify its entry points and
+verify the workflow through each one that exposes it.
+
+Test shared behavior in the shared implementation. Exercise both public entry
+points where their wiring or presentation can affect the outcome. Include a
+round trip that edits a real project in one interface, opens it in the other,
+and verifies the effective setup or device revision.

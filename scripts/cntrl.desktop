@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=CNTRL
+Comment=Set up and try your MIDI pedal
+Exec=/usr/lib/cntrl-desktop/CNTRL
+Terminal=false
+Categories=AudioVideo;Audio;

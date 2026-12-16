@@ -16,10 +16,12 @@ pytest.importorskip('middy')
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from cntrl import crashes
+from cntrl.browser import cli, project, project_history, resolved, setup_bundle
 from cntrl.browser.models import MidiEndpoint, Target, TargetDisplay
 from cntrl.emulator import gui
 from cntrl.emulator.backend import MAX_REPLAY_ADVANCE_US, OutputEvent, Session
 from cntrl.emulator.corrections import TranslationRegion
+from cntrl.emulator.desktop import DesktopWindow
 from cntrl.emulator.gui import ControllerCanvas, EmulatorWindow, display_rectangle
 from cntrl.emulator.host_midi import HostMidi
 from cntrl.emulator.layout import EmulatorLayout, Placement
@@ -209,6 +211,54 @@ def test_unhandled_callback_reports_once_and_exits(
     assert len(reported) == 1
     assert str(reported[0]) == 'unexpected callback failure'
     assert sys.excepthook is report
+
+
+def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
+    application: QtWidgets.QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / 'project'
+    preferences = tmp_path / 'preferences.toml'
+    draft = '250 m'
+    project.create(folder, 'My pedal', 'mc6-pro')
+    saved = project.add_setup(folder, 'Rehearsal', copy_current=True)
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr('sys.argv', ['cntrl', 'project', 'scroll', '250 ms'])
+    cli.main()
+    assert 'Horizontal scroll time: 250 ms' in capsys.readouterr().out
+    assert project.load(folder).current == saved.current
+    source = Path(__file__).resolve().parents[1]
+    window = DesktopWindow(preferences, source)
+    window.show()
+    window.open_project(folder)
+    wait_for(lambda: window.preview is not None)
+    preview = window.preview
+    assert preview is not None and not preview.isWindow()
+    wait_for(lambda: any(any(frame) for frame in preview.session.frames.values()))
+    compiled = next((folder / '.cntrl' / 'preview').rglob('setup.bin'))
+    data = setup_bundle.unpack(compiled.read_bytes())['Rehearsal']
+    assert 'horizontal_duration = 0.25' in resolved.export(data)
+    window.duration.setText(draft)
+    window.close()
+    wait_for(lambda: not window.isVisible())
+    reopened = DesktopWindow(preferences, source)
+    reopened.show()
+    reopened.resume()
+    assert 'Rehearsal' in reopened.windowTitle()
+    assert reopened.duration.text() == draft
+    wait_for(lambda: reopened.preview is not None)
+    reopened.duration.setText('300 ms')
+    reopened.duration.returnPressed.emit()
+    wait_for(lambda: reopened.preview is not None and not reopened.preview.closing)
+    monkeypatch.setattr('sys.argv', ['cntrl', 'project', 'info'])
+    cli.main()
+    assert 'Horizontal scroll time: 300 ms' in capsys.readouterr().out
+    history = project_history.git(folder, 'log', '--format=%s').stdout.splitlines()
+    assert history[:2] == ['Set horizontal scroll duration'] * 2
+    reopened.close()
+    wait_for(lambda: not reopened.isVisible())
 
 
 @pytest.mark.parametrize('approve', [False, True])

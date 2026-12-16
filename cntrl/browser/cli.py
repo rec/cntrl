@@ -18,6 +18,7 @@ from ..animation.asset import AnimationFormatError
 from ..emulator.cli import Emulate, emulate
 from ..emulator.errors import EmulatorError, EmulatorFileError
 from ..file_lock import WriterLockError, WriterLockHeld, writer_lock
+from ..firmware.distribution import controller_directory
 from ..fonts.assets import FontDecodeError
 from ..localization import catalogue
 from ..maker.morningstar.mc import factory, font_coverage
@@ -39,6 +40,8 @@ from . import (
     layout,
     midi_assets,
     models,
+    project,
+    project_cli,
     resolved,
     setup_bundle,
     setup_create,
@@ -73,7 +76,7 @@ class DownloadOutputError(OSError):
 
 
 class SetupCopy(data_files.Sources, frozen=True):
-    """Compile, copy and verify named setups on the pedal's SD card."""
+    """Compile, copy and verify named setups or a project on the pedal's SD card."""
 
     port: Path
     overwrite: Annotated[bool, tyro.conf.arg(aliases=['-o'])] = False
@@ -202,6 +205,7 @@ class CommandLine(BaseModel, frozen=True):
         | Annotated[flash.Flash, tyro.conf.subcommand(name='flash')]
         | Annotated[qualify.Qualify, tyro.conf.subcommand(name='qualify')]
         | Annotated[Emulate, tyro.conf.subcommand(name='emulate')]
+        | Annotated[project_cli.ProjectCLI, tyro.conf.subcommand(name='project')]
         | Annotated[importing.Import, tyro.conf.subcommand(name='import')]
     )
 
@@ -299,13 +303,30 @@ def run_setup(
     if isinstance(command, history.History):
         history.run(command)
         return
+    overrides = None
+    expected_controller = None
+    if isinstance(command, SetupCopy) and len(command.document) == 1:
+        manifest = Path(command.document[0])
+        if manifest.name == project.PROJECT_FILE:
+            if command.target:
+                raise project.ProjectError('The project specifies its own controller.')
+            folder = manifest.resolve().parent
+            value = project.load(folder)
+            expected_controller = value.controller
+            target = controller_directory(value.controller) / 'target.toml'
+            sources, overrides = project.source_inputs(folder, value, target)
+            command = command.model_copy(
+                update={'document': sources.document, 'target': sources.target}
+            )
     lock = (
         writer_lock(setup_sync.store(command), operation='setup sync operation')
         if isinstance(command, SetupCopy)
         else nullcontext()
     )
     with lock:
-        setup_transfer(command, connection)
+        setup_transfer(
+            command, connection, overrides=overrides, controller=expected_controller
+        )
 
 
 def setup_transfer(
@@ -316,6 +337,9 @@ def setup_transfer(
     | SetupDownload
     | SetupDelete,
     connection: transport.SerialConnection | None,
+    *,
+    overrides: dict[Path, bytes] | None = None,
+    controller: str | None = None,
 ) -> None:
     if isinstance(command, SetupDelete):
         if not command.names:
@@ -330,7 +354,7 @@ def setup_transfer(
     movies: dict[int, bytes] = {}
     trace = data_files.Trace()
     bundle = (
-        compile_inputs(command, assets, movies, trace=trace)
+        compile_inputs(command, assets, movies, trace=trace, overrides=overrides)
         if isinstance(command, SetupCopy)
         else None
     )
@@ -364,6 +388,13 @@ def setup_transfer(
                 print(f'{e.name}  {stamp}' + ('' if e.valid else ' (invalid setup)'))
         elif isinstance(command, SetupCopy):
             assert bundle is not None
+            if controller is not None:
+                live = zip_backup.controller(client.request('CNTRL STATUS'))
+                if live != controller:
+                    raise project.ProjectError(
+                        f'This project is for {controller}. '
+                        f'The connected pedal is {live}.'
+                    )
             compiled = bundle.setups
             existing = {e.name.lower(): e.name for e in client.catalogue()}
             errors = [
@@ -695,7 +726,14 @@ def compile_to_file(
 def main() -> None:
     arguments = sys.argv[1:]
     if all(a in ('--verbose', '--no-verbose') for a in arguments):
-        arguments += ['setup', 'create']
+        try:
+            from ..emulator.desktop import main as desktop_main
+        except ModuleNotFoundError as error:
+            if error.name != 'PySide6':
+                raise
+            sys.exit('Install the emulator extra to open the project window.')
+        desktop_main(from_cli=True)
+        return
     verbose = False
     for argument in arguments:
         if not argument.startswith('-'):
@@ -719,6 +757,8 @@ def main() -> None:
             importing.run(command)
         elif isinstance(command, Emulate):
             emulate(command, compile_to_file)
+        elif isinstance(command, project_cli.ProjectCLI):
+            project_cli.run(command.command)
         elif isinstance(command, qualify.Qualify):
             qualify.run(command)
         elif isinstance(command, flash.Flash):
@@ -784,6 +824,7 @@ def main() -> None:
         layout.LayoutError,
         midi_assets.MidiAssetMissingError,
         models.MidiFilenameError,
+        project.ProjectError,
         setup_create.SetupCreationCancelled,
         setup_sync_store.SyncError,
         setup_sync_store.SyncFileError,

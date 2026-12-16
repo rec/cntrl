@@ -30,14 +30,14 @@ def answer(monkeypatch: pytest.MonkeyPatch, values: list[str]) -> list[str]:
 
 
 @pytest.mark.parametrize('arguments', [[], ['--verbose']])
-def test_bare_cli_creates_compilable_commented_project(
+def test_setup_create_writes_a_compilable_commented_setup(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     arguments: list[str],
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr('sys.argv', ['cntrl', *arguments])
+    monkeypatch.setattr('sys.argv', ['cntrl', *arguments, 'setup', 'create'])
     lines = ['Alex Example', 'owner@example.org']
     prompts = answer(monkeypatch, ['', '', '', '', '', '', *lines, '', ''])
     cli.main()
@@ -223,6 +223,18 @@ def test_unexpected_end_of_file_reaches_the_crash_reporter(
     with pytest.raises(EOFError) as caught:
         cli.main()
     assert caught.value is failure
+
+
+def test_bare_cntrl_opens_the_project_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip('PySide6')
+    pytest.importorskip('middy')
+    from cntrl.emulator import desktop
+
+    calls: list[bool] = []
+    monkeypatch.setattr(desktop, 'main', lambda *, from_cli: calls.append(from_cli))
+    monkeypatch.setattr('sys.argv', ['cntrl'])
+    cli.main()
+    assert calls == [True]
 
 
 ROOT = Path(__file__).resolve().parents[1]

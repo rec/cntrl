@@ -15,11 +15,12 @@ from PIL import Image
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from tomlkit.exceptions import ParseError
 
-from ..browser import data_files, device_globals, languages, setup_compiler
+from ..browser import data_files, device_globals, languages, project, setup_compiler
 from ..browser.models import Target
 from ..browser.setup_bundle import SetupBundle
 from ..browser.setup_sync_store import atomic_output
 from ..file_lock import writer_lock
+from ..firmware.capabilities import header
 from ..fonts.assets import FontDecodeError
 from ..localization import catalogue
 from ..maker.morningstar.mc.emulator.profiles import built_doom_host
@@ -95,6 +96,14 @@ class Emulate(BaseModel, frozen=True):
     def caret_blink_interval(self) -> int:
         return caret_blink_interval_ms(self.caret_blink_period)
 
+    @cached_property
+    def preview_controller(self) -> str | None:
+        if self.controller is not None or self.setup is None or self.layout is not None:
+            return self.controller
+        if self.setup.name == project.PROJECT_FILE:
+            return project.load(self.setup.resolve().parent).controller
+        return self.controller
+
     @model_validator(mode='after')
     def profile_selection(self) -> Self:
         if (self.setup is None) == (self.port is None):
@@ -109,7 +118,9 @@ class Emulate(BaseModel, frozen=True):
         elif self.port is None:
             if (self.layout is None) != (self.target is None):
                 raise ValueError('supply both --layout and --target')
-            if self.layout is None:
+            if self.layout is None and (
+                self.setup is None or self.setup.name != project.PROJECT_FILE
+            ):
                 object.__setattr__(self, 'controller', 'mc6-pro')
         return self
 
@@ -138,29 +149,18 @@ def prepare(
         )
     assert command.setup is not None
     storage = preview_storage(command)
-    if command.controller is not None:
-        root = Path(__file__).resolve().parents[1]
-        matches = [
-            p
-            for p in (root / 'maker').glob('**/emulator/*.toml')
-            if p.stem == command.controller
-        ]
-        if not matches:
-            raise EmulatorError(f'unknown emulator controller: {command.controller}')
-        if len(matches) != 1:
-            raise EmulatorError(f'ambiguous emulator controller: {command.controller}')
-        layout_path = matches[0]
-        layout = EmulatorLayout.load(layout_path)
-        provider = import_module(
-            '.'.join((*layout_path.relative_to(root.parent).parts[:-1], 'profiles'))
-        )
-        target_path = provider.export(
-            target=None,
-            controller=layout.controller,
-            output=storage / '.emulator-build' / 'profile',
-            mirror=command.port is not None,
-            doom_host=command.playable_doom_host,
-        )
+    if (controller := command.preview_controller) is not None:
+        bundled = bundled_profile(controller)
+        if bundled is not None and command.port is None:
+            layout = EmulatorLayout.load(profile_layouts()[controller])
+            target_path = bundled / 'target.toml'
+        else:
+            layout, target_path = export_profile(
+                controller,
+                storage / '.emulator-build' / 'profile',
+                mirror=command.port is not None,
+                doom_host=command.playable_doom_host,
+            )
     else:
         assert command.layout is not None and command.target is not None
         layout = EmulatorLayout.load(command.layout)
@@ -210,12 +210,19 @@ def prepare(
         setup = storage / '.emulator-build' / 'setup' / 'setup.bin'
         with emulator_files():
             setup.parent.mkdir(parents=True, exist_ok=True)
-        sources = data_files.Sources(
-            document=[str(command.setup)], target=[str(target_path)]
-        )
+        overrides = None
+        if command.setup.name == project.PROJECT_FILE:
+            folder = command.setup.resolve().parent
+            sources, overrides = project.source_inputs(
+                folder, project.load(folder), target_path
+            )
+        else:
+            sources = data_files.Sources(
+                document=[str(command.setup)], target=[str(target_path)]
+            )
         trace = data_files.Trace()
         with emulator_files():
-            loaded = setup_compiler.load_inputs(sources, trace)
+            loaded = setup_compiler.load_inputs(sources, trace, overrides)
             key = key_for(loaded, trace)
         record_path = setup.with_suffix('.cache.toml')
         with emulator_files():
@@ -237,6 +244,47 @@ def prepare(
                 )
                 record_path.write_text(tomlkit.dumps(record.model_dump()))
     return layout, target, setup, storage
+
+
+def profile_layouts() -> dict[str, Path]:
+    result: dict[str, Path] = {}
+    root = Path(__file__).resolve().parents[1]
+    for path in sorted((root / 'maker').glob('**/emulator/*.toml')):
+        if 'catalogue' not in tomlkit.parse(path.read_text()):
+            continue
+        if path.stem in result:
+            raise EmulatorError(f'ambiguous emulator controller: {path.stem}')
+        result[path.stem] = path
+    return result
+
+
+def export_profile(
+    controller: str,
+    output: Path,
+    *,
+    mirror: bool = False,
+    doom_host: Path | None = None,
+) -> tuple[EmulatorLayout, Path]:
+    path = profile_layouts().get(controller)
+    if path is None:
+        raise EmulatorError(f'unknown emulator controller: {controller}')
+    package = path.relative_to(Path(__file__).resolve().parents[2]).parts[:-1]
+    provider = import_module('.'.join((*package, 'profiles')))
+    layout = EmulatorLayout.load(path)
+    return layout, provider.export(
+        target=None,
+        controller=layout.controller,
+        output=output,
+        mirror=mirror,
+        doom_host=doom_host,
+    )
+
+
+def bundled_profile(controller: str | None) -> Path | None:
+    if controller is None:
+        return None
+    directory = Path(__file__).with_name('profiles') / controller
+    return directory if (directory / 'target.toml').is_file() else None
 
 
 def _compatible_language_pack(path: Path, tag: str) -> bytes | None:
@@ -300,8 +348,8 @@ def save(session: Session, directory: Path) -> None:
 def preview_storage(command: Emulate) -> Path:
     if command.storage is not None:
         return command.storage
-    if command.controller is not None:
-        return Path('.cntrl-emulator') / command.controller
+    if (controller := command.preview_controller) is not None:
+        return Path('.cntrl-emulator') / controller
     assert command.layout is not None
     return Path('.cntrl-emulator') / command.layout.stem
 
@@ -318,26 +366,13 @@ def emulate(command: Emulate, compile_setup: CompileSetup) -> None:
 
 
 def emulate_locked(command: Emulate, compile_setup: CompileSetup) -> None:
-    layout, target, setup, storage = prepare(command, compile_setup)
+    layout, target, executable, storage, setup = session_inputs(command, compile_setup)
     print(
         f'Pedal mirror: {command.port}\nSnapshot: {storage}'
         if command.port is not None
         else f'Setup preview: {command.setup}',
         flush=True,
     )
-    for kind, suffix in [('fonts', '.cfont'), ('movies', '.cnsa')]:
-        for asset in (setup.parent / kind).glob(f'*{suffix}'):
-            destination = storage / 'cntrl' / kind / asset.name
-            with emulator_files():
-                if destination.exists():
-                    if not _same_asset(destination, asset):
-                        raise EmulatorError(
-                            f'emulator asset differs from saved session: {destination}'
-                        )
-                else:
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    copyfile(asset, destination)
-    executable = build(target, storage / '.emulator-build', command.source_root)
     scenario = command.scenario
     while True:
         with Session(layout, target, executable, storage, setup) as session:
@@ -357,6 +392,37 @@ def emulate_locked(command: Emulate, compile_setup: CompileSetup) -> None:
                 doom_host=command.playable_doom_host,
             ):
                 return
+
+
+def session_inputs(
+    command: Emulate, compile_setup: CompileSetup
+) -> tuple[EmulatorLayout, Target, Path, Path, Path]:
+    layout, target, setup, storage = prepare(command, compile_setup)
+    for kind, suffix in [('fonts', '.cfont'), ('movies', '.cnsa')]:
+        for asset in (setup.parent / kind).glob(f'*{suffix}'):
+            destination = storage / 'cntrl' / kind / asset.name
+            with emulator_files():
+                if destination.exists():
+                    if not _same_asset(destination, asset):
+                        raise EmulatorError(
+                            f'emulator asset differs from saved session: {destination}'
+                        )
+                else:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    copyfile(asset, destination)
+    bundled = bundled_profile(command.preview_controller)
+    if bundled is None or command.port is not None:
+        executable = build(target, storage / '.emulator-build', command.source_root)
+    else:
+        if (bundled / 'target_capabilities.h').read_text() != header(target):
+            raise EmulatorError(
+                'packaged emulator does not match the controller profile'
+            )
+        executables = list(bundled.glob('emulator*'))
+        if len(executables) != 1:
+            raise EmulatorError('packaged native emulator is missing')
+        executable = executables[0]
+    return layout, target, executable, storage, setup
 
 
 def _same_asset(destination: Path, source: Path) -> bool:

@@ -27,6 +27,7 @@ from cntrl.browser import (
     global_overlay,
     midi_assets,
     models,
+    project,
     resolved,
     setup_sync,
     setup_sync_store,
@@ -513,6 +514,38 @@ def test_setup_cli_copy_download_and_delete(
         run(['list'])
         remaining = capsys.readouterr().out
         assert 'Evening' in remaining and 'Jazz' in remaining
+
+
+def test_project_copy_checks_the_controller_and_uploads_saved_changes(
+    bundle_peer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    value = project.create(tmp_path, 'Rehearsal', 'mc6-pro')
+    project.set_scroll_duration(tmp_path, value.current, '250 ms')
+    (tmp_path / 'target.toml').write_text(
+        tomlkit.dumps(compiler_inputs.read_document(ROOT / 'firmware/test/target.json'))
+    )
+    monkeypatch.setattr(cli, 'controller_directory', lambda controller: tmp_path)
+    original_request = transport.SetupClient.request
+    controller = 'mc8-pro'
+
+    def request(client: transport.SetupClient, command: str) -> str:
+        reply = original_request(client, command)
+        return f'{reply} model={controller}' if command == 'CNTRL STATUS' else reply
+
+    monkeypatch.setattr(transport.SetupClient, 'request', request)
+    with NativePeer([str(bundle_peer)]) as port:
+        copy = cli.SetupCopy(
+            document=[str(tmp_path / project.PROJECT_FILE)], port=Path(port)
+        )
+        with pytest.raises(project.ProjectError, match='connected pedal is mc8-pro'):
+            cli.run_setup(copy)
+        with transport.SerialConnection(Path(port)) as connection:
+            assert transport.SetupClient(connection).catalogue() == []
+        controller = 'mc6-pro'
+        cli.run_setup(copy)
+        with transport.SerialConnection(Path(port)) as connection:
+            saved = transport.SetupClient(connection).download('default')
+        assert 'horizontal_duration = 0.25' in resolved.export(saved)
 
 
 def test_revision_commands_against_cpp_receiver(peer: Path) -> None:

@@ -35,6 +35,12 @@ class ZipBackup(BackupOptions, frozen=True):
     """Restore the archived startup count explicitly."""
 
 
+class BackupContents(BaseModel, frozen=True):
+    controller: str
+    setups: list[str]
+    device_preferences: bool
+
+
 def run(command: ZipBackup) -> None:
     if command.include_sources and command.restore:
         raise backups.BackupError('--copy is only available when creating a backup')
@@ -109,14 +115,19 @@ def save_backup(
     print(f'Backup saved to {path}')
 
 
-def verify_archive(path: Path) -> None:
+def verify_archive(path: Path) -> BackupContents:
     try:
         with TemporaryDirectory(prefix='cntrl-verify-backup-') as working:
             directory = Path(working)
             read_archive(path, directory)
             model = controller(read_sync_file(directory / 'status.txt').decode())
             target = backups.read_target(controller_directory(model) / 'target.toml')
-            backups.load_restore_data(directory, target, zip_snapshot=True)
+            data = backups.load_restore_data(directory, target, zip_snapshot=True)
+            return BackupContents(
+                controller=model,
+                setups=sorted(data.setups),
+                device_preferences=data.preferences is not None,
+            )
     except (OSError, BadZipFile) as error:
         raise backups.BackupError(str(error)) from error
 
