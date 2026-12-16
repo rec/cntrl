@@ -299,21 +299,34 @@ def capture_assets(
     write_record(folder / 'complete.toml', {'complete': True})
 
 
-def preview(inputs: data_files.Sources, client: transport.SetupClient) -> Path:
+def preview(
+    inputs: data_files.Sources,
+    client: transport.SetupClient,
+    *,
+    overrides: dict[Path, bytes] | None = None,
+    project_file: Path | None = None,
+) -> Path:
     root = store(inputs)
     with writer_lock(root, operation='setup sync operation'):
-        return preview_locked(inputs, client, root)
+        return preview_locked(
+            inputs, client, root, overrides=overrides, project_file=project_file
+        )
 
 
 def preview_locked(
-    inputs: data_files.Sources, client: transport.SetupClient, root: Path
+    inputs: data_files.Sources,
+    client: transport.SetupClient,
+    root: Path,
+    *,
+    overrides: dict[Path, bytes] | None = None,
+    project_file: Path | None = None,
 ) -> Path:
     from .source_archive import recovered_baselines
 
     check_pending(root)
     migrate_baselines(root)
     trace = data_files.Trace()
-    host_bundle = compile_inputs(inputs, trace=trace)
+    host_bundle = compile_inputs(inputs, trace=trace, overrides=overrides)
     known_consumers(root, trace)
     saved: dict[str, bytes] = {}
     folder = snapshot(root, 'review-', saved, trace, inputs)
@@ -372,7 +385,9 @@ def preview_locked(
             changes.append(located)
     live_globals = device_globals.capture(client)
     global_checksum: str | None = None
-    overlay = root.parent / 'device-globals.toml'
+    overlay = (
+        root.parent if project_file is None else project_file.parent
+    ) / 'device-globals.toml'
     with sync_files():
         overlay_present = overlay.exists()
     if live_globals is not None:
@@ -469,7 +484,12 @@ def preview_locked(
         sources = [
             Source(file=p, before=digest(v), present=p.exists())
             for p, v in trace.files.items()
+            if overrides is None or p not in overrides
         ]
+        if project_file is not None:
+            sources.append(
+                Source(file=project_file, before=digest(project_file.read_bytes()))
+            )
     review = Review(
         root=root,
         recipe=recipe(inputs, trace),

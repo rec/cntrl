@@ -2,13 +2,16 @@
 
 import os
 import sys
+from importlib import import_module
 from pathlib import Path
+from typing import Protocol, cast
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
 from . import target_process
-from .firmware.distribution import controller_directory
+from .browser.devices import Device
+from .firmware.distribution import controller_directory, read_manifest
 
 
 class Flash(BaseModel, frozen=True):
@@ -30,6 +33,32 @@ class Flash(BaseModel, frozen=True):
     legacy_usb: bool = False
     prepare_only: bool = False
     """Compose and validate the image without opening any device."""
+
+
+class Installer(Protocol):
+    Flash: type[BaseModel]
+
+    def stock_devices(self) -> list[Device]: ...
+
+    def run(self, command: BaseModel, *, interactive: bool) -> None: ...
+
+
+def install_options(controller: str) -> tuple[str, list[Device]]:
+    resources = controller_directory(controller)
+    return read_manifest(resources).stock.version, installer(resources).stock_devices()
+
+
+def install(command: Flash) -> None:
+    resources = controller_directory(command.controller)
+    provider = installer(resources)
+    arguments = command.model_dump(exclude={'controller', 'output'})
+    arguments['directory'] = command.output or Path('.cntrl-install') / uuid4().hex
+    provider.run(provider.Flash.model_validate(arguments), interactive=False)
+
+
+def installer(resources: Path) -> Installer:
+    package = resources.parent.relative_to(Path(__file__).resolve().parents[1])
+    return cast(Installer, import_module('.'.join((*package.parts, 'flash_target'))))
 
 
 def run(command: Flash) -> None:

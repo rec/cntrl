@@ -2,24 +2,32 @@
 
 import sys
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
+from uuid import uuid4
 
 import tomlkit
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, JsonValue
 from PySide6 import QtCore, QtGui, QtWidgets
 from tomlkit.exceptions import ParseError
 
+from .. import flash
 from ..browser import (
+    data_files,
     devices,
     global_config,
     project,
     project_history,
+    project_sync,
+    resolved,
+    setup_bundle,
     transport,
     zip_backup,
 )
-from ..browser.cli import SetupCopy, compile_to_file, run_setup
-from ..browser.setup_sync_store import write_record
+from ..browser.cli import SetupCopy, SetupDownload, compile_to_file, run_setup
+from ..browser.models import PageRegion, Setup
+from ..browser.setup_sync_store import read_review, write_record
 from ..file_lock import writer_lock
 from ..models import Button
 from . import checkpoint
@@ -27,6 +35,10 @@ from .backend import Session
 from .cli import Emulate, profile_layouts, session_inputs
 from .gui import EmulatorWindow
 from .layout import EmulatorLayout
+from .page_editor import PageEditor
+from .pedal_review import PedalReview
+from .sound_editor import SoundEditor
+from .switch_editor import SwitchDraft, SwitchEditor
 
 
 class Preferences(BaseModel, frozen=True):
@@ -38,17 +50,32 @@ class Preferences(BaseModel, frozen=True):
     draft_setup: str = ''
     editor_focused: bool = False
     panes: str = ''
+    switch_draft: SwitchDraft | None = None
+    pedal_review: Path | None = None
+    review_choices: list[str] = Field(default_factory=list)
+    review_serial: str = ''
 
 
 class DesktopWindow(QtWidgets.QMainWindow):
+    installation_done = QtCore.Signal()
+
     def __init__(self, preferences_path: Path, source_root: Path) -> None:
         super().__init__()
         self.preferences_path = preferences_path
         self.source_root = source_root
         self.folder: Path | None = None
         self.preview: EmulatorWindow | None = None
+        self.preview_bundle: Path | None = None
         self.preview_files = ExitStack()
         self.after_preview: Callable[[], None] | None = None
+        self.switch_editor: SwitchEditor | None = None
+        self.pedal_review: PedalReview | None = None
+        self.installation: Future[None] | None = None
+        self.installation_worker: ThreadPoolExecutor | None = None
+        self.installation_dialog: QtWidgets.QProgressDialog | None = None
+        self.installation_done.connect(
+            self.finish_installation, QtCore.Qt.ConnectionType.QueuedConnection
+        )
         self.quitting = False
         self.setup_key = ''
         self.panes: QtWidgets.QSplitter | None = None
@@ -72,10 +99,15 @@ class DesktopWindow(QtWidgets.QMainWindow):
         menu.addAction('Open Project…', self.choose_project)
         self.recent_projects = menu.addMenu('Open Recent')
         menu.addAction('Open Project Folder', self.open_folder)
+        menu.addAction('Reload Files', self.reload_project)
+        menu.addAction('History…', self.show_history)
+        menu.addAction('Undo Last Edit…', self.undo_edit)
+        menu.addAction('Save Changes to a File…', self.save_changes_to_file)
         menu.addAction('Close Project', self.close_project)
         menu.addSeparator()
         menu.addAction('Quit', self.close)
         pedal = self.menuBar().addMenu('Pedal')
+        pedal.addAction('Install CNTRL Firmware…', self.install_firmware)
         pedal.addAction('Back Up Pedal…', self.back_up_pedal)
         pedal.addAction('Restore Backup…', self.restore_backup)
         self.start_page()
@@ -101,7 +133,11 @@ class DesktopWindow(QtWidgets.QMainWindow):
         heading.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         column.addWidget(heading)
         description = QtWidgets.QLabel(
-            message or 'Prepare a setup for your pedal and try it on screen.'
+            message
+            or (
+                'CNTRL adds new firmware to MIDI pedals. Create a project to choose '
+                'what your pedal displays and what its switches do. Try it on screen.'
+            )
         )
         description.setWordWrap(True)
         description.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -122,7 +158,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         column.addLayout(actions)
         for entry in self.preferences.recent:
             path = Path(entry)
-            button = QtWidgets.QPushButton(f'{path.name}  ·  {path.parent}')
+            button = QtWidgets.QPushButton(self.project_label(path))
             button.clicked.connect(
                 lambda checked=False, folder=path: self.open_project(folder)
             )
@@ -146,11 +182,25 @@ class DesktopWindow(QtWidgets.QMainWindow):
         form = QtWidgets.QFormLayout(dialog)
         name = QtWidgets.QLineEdit(path.name)
         controller = QtWidgets.QComboBox()
+        try:
+            attached = {d.name.casefold() for d in devices.connected()}
+        except devices.DeviceSelectionError:
+            attached = set()
+        detected: list[str] = []
         for key, layout_path in profile_layouts().items():
             layout = EmulatorLayout.load(layout_path)
             hardware = layout.hardware()
             switches = sum(isinstance(c, Button) for c in hardware.controls)
-            controller.addItem(f'{hardware.name} ({switches} switches)', key)
+            label = f'{hardware.name} ({switches} switches)'
+            if any(
+                hardware.name.casefold().split()[-2:] == n.split()[-2:]
+                for n in attached
+            ):
+                detected.append(key)
+                label += ' · Connected'
+            controller.addItem(label, key)
+        if len(detected) == 1:
+            controller.setCurrentIndex(controller.findData(detected[0]))
         form.addRow('Folder', QtWidgets.QLabel(str(path)))
         form.addRow('Name', name)
         form.addRow('Controller', controller)
@@ -219,9 +269,16 @@ class DesktopWindow(QtWidgets.QMainWindow):
         for entry in self.preferences.recent:
             path = Path(entry)
             self.recent_projects.addAction(
-                f'{path.name} · {path.parent}',
+                self.project_label(path),
                 lambda checked=False, folder=path: self.open_project(folder),
             )
+
+    def project_label(self, folder: Path) -> str:
+        try:
+            name = project.load(folder).name
+        except ValueError:
+            name = folder.name
+        return f'{name} · {folder}'
 
     def open_project(self, folder: Path, *, relocated: bool = False) -> None:
         folder = folder.resolve()
@@ -231,6 +288,14 @@ class DesktopWindow(QtWidgets.QMainWindow):
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
             return
+        if self.switch_editor is not None and (
+            self.folder != folder or self.setup_key != value.current
+        ):
+            self.switch_editor.reject()
+        if self.pedal_review is not None and (
+            self.folder != folder or self.setup_key != value.current
+        ):
+            self.pedal_review.reject()
         if self.preview is not None:
             self.after_preview = lambda: self.open_project(folder, relocated=relocated)
             self.preview.close()
@@ -276,12 +341,33 @@ class DesktopWindow(QtWidgets.QMainWindow):
         apply = QtWidgets.QPushButton('Apply')
         apply.clicked.connect(self.save_duration)
         form.addRow(apply)
+        edit_switch = QtWidgets.QPushButton('Edit Switches…')
+        edit_switch.clicked.connect(self.edit_switch)
+        form.addRow(edit_switch)
+        add_sound = QtWidgets.QPushButton('Add Sound…')
+        add_sound.clicked.connect(self.add_sound)
+        form.addRow(add_sound)
+        edit_pages = QtWidgets.QPushButton('Reorder Pages…')
+        edit_pages.clicked.connect(self.edit_pages)
+        form.addRow(edit_pages)
         copy = QtWidgets.QPushButton('Copy to Pedal…')
         copy.clicked.connect(self.copy_to_pedal)
         form.addRow(copy)
+        pull = QtWidgets.QPushButton('Get Changes from Pedal…')
+        pull.clicked.connect(self.get_pedal_changes)
+        form.addRow(pull)
         panes.addWidget(editor)
         panes.setStretchFactor(0, 1)
         same_project = relocated or self.preferences.folder == str(folder)
+        if not same_project or self.preferences.draft_setup != value.current:
+            self.preferences = self.preferences.model_copy(
+                update={
+                    'switch_draft': None,
+                    'pedal_review': None,
+                    'review_choices': [],
+                    'review_serial': '',
+                }
+            )
         if same_project and self.preferences.panes:
             panes.restoreState(
                 QtCore.QByteArray.fromHex(self.preferences.panes.encode())
@@ -376,6 +462,197 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.open_project(self.folder)
         self.record_history(self.folder, 'Set horizontal scroll duration')
 
+    def edit_switch(self) -> None:
+        if self.folder is None or self.preview is None or self.preview.closing:
+            return
+        if self.switch_editor is not None:
+            self.switch_editor.activateWindow()
+            return
+        try:
+            value = project.load(self.folder)
+            settings = project.current_settings(self.folder, value)
+            if not settings.patches:
+                raise project.ProjectError('Add a sound to this setup to assign it.')
+            target = self.preview.session.target
+            labels = [
+                target.button_labels.get(b, b)
+                for b in target.buttons
+                if b != target.controls.back
+            ]
+            dialog = SwitchEditor(settings, labels, self)
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+            return
+        self.switch_editor = dialog
+        dialog.finished.connect(self.finish_switch)
+        dialog.show()
+        if self.preferences.switch_draft is not None:
+            dialog.restore(self.preferences.switch_draft)
+
+    def finish_switch(self, result: int) -> None:
+        dialog = self.switch_editor
+        self.switch_editor = None
+        if dialog is None:
+            return
+        if result == QtWidgets.QDialog.DialogCode.Accepted and self.folder is not None:
+            choice = dialog.draft()
+            name, assignment = project.find_switch(dialog.settings, choice.switch)
+            advanced = set(assignment) - {
+                'name',
+                'display_name',
+                'switch_label',
+                'style',
+                'mode',
+                'button',
+                'on',
+                'steps',
+            }
+            if advanced and not self.confirm(
+                'Replace Switch Action',
+                f'Replace {name} and its additional switch actions?',
+            ):
+                dialog.deleteLater()
+                return
+            try:
+                value = project.set_switch(
+                    self.folder,
+                    self.setup_key,
+                    choice.switch,
+                    choice.first,
+                    choice.second,
+                )
+            except (OSError, ValueError, ParseError) as error:
+                self.statusBar().showMessage(str(error))
+                self.switch_editor = dialog
+                dialog.show()
+                return
+            self.preferences = self.preferences.model_copy(
+                update={'switch_draft': None}
+            )
+            self.record_history(self.folder, f'Change switch {choice.switch}')
+            self.statusBar().showMessage(
+                f'Saved in {value.setups[self.setup_key].name}'
+            )
+            self.open_project(self.folder)
+        dialog.deleteLater()
+
+    def add_sound(self) -> None:
+        if self.folder is None or self.preview is None or self.preview.closing:
+            return
+        try:
+            value = project.load(self.folder)
+            settings = project.current_settings(self.folder, value)
+            dialog = SoundEditor(settings, self.preview.session.target, self)
+            while dialog.exec():
+                try:
+                    name, patch, instrument = dialog.sound()
+                    project.add_sound(
+                        self.folder, self.setup_key, name, patch, instrument
+                    )
+                except (OSError, ValueError, ParseError) as error:
+                    QtWidgets.QMessageBox.warning(dialog, 'Add Sound', str(error))
+                else:
+                    self.record_history(self.folder, f'Add sound {name}')
+                    self.open_project(self.folder)
+                    return
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+
+    def show_history(self) -> None:
+        if self.folder is None:
+            return
+        try:
+            entries = project_history.revisions(self.folder)
+        except (OSError, ValueError) as error:
+            self.report(error)
+            return
+        dialog = QtWidgets.QDialog(self)
+        dialog.setWindowTitle('Project History')
+        layout = QtWidgets.QVBoxLayout(dialog)
+        history = QtWidgets.QListWidget()
+        history.addItems([subject for _, subject in entries])
+        layout.addWidget(history)
+        button = QtWidgets.QPushButton('Close')
+        button.clicked.connect(dialog.accept)
+        layout.addWidget(button)
+        dialog.exec()
+
+    def edit_pages(self) -> None:
+        if self.folder is None or self.preview_bundle is None:
+            return
+        try:
+            value = project.load(self.folder)
+            name = value.setups[self.setup_key].name
+            binary = setup_bundle.unpack(self.preview_bundle.read_bytes())[name]
+            compiled = Setup.model_validate(tomlkit.parse(resolved.export(binary)))
+            dialog = PageEditor(compiled.regions, self)
+            if not dialog.exec():
+                return
+            fields: dict[str, JsonValue] = {
+                f'regions.{region}': PageRegion(pages=pages).model_dump(mode='json')
+                for region, pages in dialog.regions.items()
+            }
+            if compiled.layout is not None:
+                fields.update(
+                    (f'layout.{field}', setting)
+                    for field, setting in compiled.layout.model_dump(
+                        mode='json', exclude_none=True
+                    ).items()
+                )
+            project.save_changes(self.folder, self.setup_key, fields)
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+            return
+        self.record_history(self.folder, 'Reorder pages')
+        self.open_project(self.folder)
+
+    def undo_edit(self) -> None:
+        if self.folder is None:
+            return
+        try:
+            value = project.load(self.folder)
+            setup = value.setups[value.current]
+            prior, subject = project_history.prior_setup(
+                self.folder, value.current, setup
+            )
+            if not self.confirm(
+                'Undo Last Edit', f'Return {setup.name} to “{subject}”?'
+            ):
+                return
+            project.save_changes(
+                self.folder, value.current, prior.changes, previous=setup
+            )
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+            return
+        self.record_history(self.folder, f'Undo last edit to {setup.name}')
+        self.open_project(self.folder)
+
+    def save_changes_to_file(self) -> None:
+        if self.folder is None:
+            return
+        try:
+            value = project.load(self.folder)
+            setup = value.setups[value.current]
+            if not setup.changes:
+                raise project.ProjectError(
+                    'This setup has no changes to move to a file.'
+                )
+            suggested = self.folder / 'setup' / f'{setup.name}-changes.toml'
+            path, _ = QtWidgets.QFileDialog.getSaveFileName(
+                self, 'Save Changes to a File', str(suggested), 'TOML files (*.toml)'
+            )
+            if not path:
+                return
+            file = project.promote_changes(self.folder, value.current, Path(path))
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+            return
+        self.record_history(
+            self.folder, f'Save {setup.name} changes to {file.name}', [file]
+        )
+        self.open_project(self.folder)
+
     def record_history(
         self, folder: Path, message: str, sources: list[Path] | None = None
     ) -> None:
@@ -430,13 +707,19 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.preview_files.close()
             raise
         self.preview = preview
+        self.preview_bundle = setup
         preview.session_finished.connect(self.preview_closed)
         self.preview_area.addWidget(preview)
+        if self.preferences.switch_draft is not None:
+            self.edit_switch()
+        if self.preferences.pedal_review is not None:
+            self.open_pedal_review()
 
     def preview_closed(self) -> None:
         assert self.preview is not None
         self.preview.deleteLater()
         self.preview = None
+        self.preview_bundle = None
         self.preview_files.close()
         continuation, self.after_preview = self.after_preview, None
         if self.quitting:
@@ -445,13 +728,25 @@ class DesktopWindow(QtWidgets.QMainWindow):
             continuation()
 
     def close_project(self) -> None:
+        if self.switch_editor is not None:
+            self.switch_editor.reject()
+        if self.pedal_review is not None:
+            self.pedal_review.reject()
         if self.preview is not None:
             self.after_preview = self.close_project
             self.preview.close()
             return
         self.folder = None
         self.preferences = self.preferences.model_copy(
-            update={'folder': '', 'draft': '', 'draft_setup': ''}
+            update={
+                'folder': '',
+                'draft': '',
+                'draft_setup': '',
+                'switch_draft': None,
+                'pedal_review': None,
+                'review_choices': [],
+                'review_serial': '',
+            }
         )
         self.save_preferences()
         self.setWindowTitle('CNTRL')
@@ -460,6 +755,10 @@ class DesktopWindow(QtWidgets.QMainWindow):
     def open_folder(self) -> None:
         if self.folder is not None:
             QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(self.folder)))
+
+    def reload_project(self) -> None:
+        if self.folder is not None:
+            self.open_project(self.folder)
 
     def choose_pedal(self) -> devices.Device | None:
         attached = devices.connected()
@@ -535,6 +834,199 @@ class DesktopWindow(QtWidgets.QMainWindow):
         except (OSError, ValueError) as error:
             self.report(error)
 
+    def install_firmware(self) -> None:
+        if self.folder is None:
+            self.statusBar().showMessage('Open the project for your pedal first.')
+            return
+        if self.installation is not None:
+            return
+        try:
+            value = project.load(self.folder)
+            version, stock = flash.install_options(value.controller)
+            if not stock:
+                raise project.ProjectError(
+                    'Connect your pedal by USB while it is running '
+                    'its original firmware.'
+                )
+            device = stock[0]
+            if len(stock) > 1:
+                labels = [d.label for d in stock]
+                label, accepted = QtWidgets.QInputDialog.getItem(
+                    self, 'Choose Pedal', 'Install on', labels, editable=False
+                )
+                if not accepted:
+                    return
+                device = stock[labels.index(label)]
+            backup, _ = QtWidgets.QFileDialog.getOpenFileName(
+                self, 'Choose a backup from the pedal’s original editor'
+            )
+            if not backup:
+                return
+            if not self.confirm(
+                'Install CNTRL Firmware',
+                f'Install CNTRL on {device.label}? Confirm it is running stock '
+                f'firmware {version} and that the backup is from this pedal.',
+            ):
+                return
+            command = flash.Flash(
+                controller=value.controller,
+                first_install=True,
+                serial=device.serial,
+                stock_version=version,
+                editor_backup=Path(backup),
+                output=self.folder / '.cntrl' / 'installations' / uuid4().hex,
+            )
+        except (OSError, ValueError) as error:
+            self.report(error)
+            return
+        dialog = QtWidgets.QProgressDialog(
+            'Installing firmware. Keep the pedal connected.', '', 0, 0, self
+        )
+        dialog.setWindowTitle('Install CNTRL Firmware')
+        dialog.setCancelButton(None)
+        dialog.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
+        dialog.setMinimumDuration(0)
+        self.installation_dialog = dialog
+        dialog.show()
+        self.installation_worker = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix='cntrl-install'
+        )
+        self.installation = self.installation_worker.submit(flash.install, command)
+        self.installation.add_done_callback(
+            lambda future: self.installation_done.emit()
+        )
+
+    def finish_installation(self) -> None:
+        assert self.installation is not None
+        assert self.installation_worker is not None
+        assert self.installation_dialog is not None
+        try:
+            self.installation.result()
+        except (OSError, ValueError) as error:
+            self.report(error)
+        else:
+            self.statusBar().showMessage(
+                'CNTRL firmware installed and verified on the pedal.'
+            )
+        finally:
+            self.installation_dialog.close()
+            self.installation_dialog.deleteLater()
+            self.installation_dialog = None
+            self.installation_worker.shutdown(wait=False)
+            self.installation_worker = None
+            self.installation = None
+
+    def get_pedal_changes(self) -> None:
+        if self.folder is None:
+            return
+        if self.pedal_review is not None:
+            self.pedal_review.activateWindow()
+            return
+        try:
+            if (device := self.choose_pedal()) is None:
+                return
+            try:
+                report = project_sync.preview(self.folder, device.port)
+            except project_sync.DifferentSetup as error:
+                self.open_pedal_setup(device, error.name)
+                return
+            if not read_review(report).changes:
+                self.statusBar().showMessage('The pedal has no changes to review.')
+                return
+            self.preferences = self.preferences.model_copy(
+                update={
+                    'pedal_review': report.relative_to(self.folder),
+                    'review_choices': [],
+                    'review_serial': device.serial,
+                }
+            )
+            self.open_pedal_review()
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+
+    def open_pedal_setup(self, device: devices.Device, name: str) -> None:
+        assert self.folder is not None
+        data_files.validate_name(name)
+        value = project.load(self.folder)
+        matches = [key for key, setup in value.setups.items() if setup.name == name]
+        if matches:
+            if self.confirm(
+                'Switch Setup', f'Open {name} to review its pedal changes?'
+            ):
+                self.change_setup(matches[0])
+            return
+        if not self.confirm(
+            'Recover Setup',
+            f'Recover {name} from {device.label} as a new project setup?',
+        ):
+            return
+        relative = Path('setup') / 'recovered' / name
+        destination = self.folder / relative
+        if destination.exists():
+            raise project.ProjectError(
+                f'{destination} already contains recovered files.'
+            )
+        run_setup(SetupDownload(names=[name], port=device.port, output=destination))
+        project.add_setup(self.folder, name, sources=[relative / f'{name}.toml'])
+        self.record_history(self.folder, f'Recover setup {name} from pedal', [relative])
+        self.open_project(self.folder)
+
+    def open_pedal_review(self) -> None:
+        if self.folder is None or self.preferences.pedal_review is None:
+            return
+        try:
+            report = self.folder / self.preferences.pedal_review
+            review = read_review(report)
+        except (OSError, ValueError) as error:
+            self.report(error)
+            return
+        self.pedal_review = PedalReview(review, self, self.preferences.review_choices)
+        self.pedal_review.finished.connect(self.finish_pedal_review)
+        self.pedal_review.show()
+
+    def finish_pedal_review(self, result: int) -> None:
+        dialog = self.pedal_review
+        self.pedal_review = None
+        if dialog is None:
+            return
+        accepted = result == QtWidgets.QDialog.DialogCode.Accepted
+        if accepted and self.folder is not None:
+            try:
+                device = self.choose_pedal()
+                if device is None:
+                    self.pedal_review = dialog
+                    dialog.show()
+                    return
+                if (
+                    self.preferences.review_serial
+                    and device.serial != self.preferences.review_serial
+                ):
+                    raise project.ProjectError(
+                        'Connect the pedal used for this review.'
+                    )
+                relative = self.preferences.pedal_review
+                assert relative is not None
+                changed = project_sync.apply(
+                    self.folder, self.folder / relative, device.port, dialog.choices()
+                )
+            except (OSError, ValueError, ParseError) as error:
+                self.report(error)
+                self.pedal_review = dialog
+                dialog.show()
+                return
+            self.record_history(
+                self.folder,
+                'Apply reviewed pedal edits',
+                [p for p in changed if p.name != project.PROJECT_FILE],
+            )
+        self.preferences = self.preferences.model_copy(
+            update={'pedal_review': None, 'review_choices': [], 'review_serial': ''}
+        )
+        self.save_preferences()
+        dialog.deleteLater()
+        if accepted and self.folder is not None:
+            self.open_project(self.folder)
+
     def restore_backup(self) -> None:
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
             self, 'Restore Backup', '', 'ZIP files (*.zip)'
@@ -564,18 +1056,27 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.report(error)
 
     def confirm(self, title: str, message: str) -> bool:
-        return QtWidgets.QMessageBox.question(self, title, message) == (
-            QtWidgets.QMessageBox.StandardButton.Yes
-        )
+        return QtWidgets.QMessageBox.question(
+            self,
+            title,
+            message,
+            defaultButton=QtWidgets.QMessageBox.StandardButton.No,
+        ) == (QtWidgets.QMessageBox.StandardButton.Yes)
 
     def save_preferences(self) -> None:
         self.preferences_path.parent.mkdir(parents=True, exist_ok=True)
-        write_record(self.preferences_path, self.preferences.model_dump())
+        write_record(
+            self.preferences_path,
+            self.preferences.model_dump(mode='json', exclude_none=True),
+        )
 
     def report(self, error: BaseException) -> None:
         self.statusBar().showMessage(str(error))
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        if self.installation is not None:
+            event.ignore()
+            return
         if not self.quitting:
             self.quitting = True
             self.preferences = self.preferences.model_copy(
@@ -588,9 +1089,19 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     'panes': bytes(self.panes.saveState().toHex().data()).decode()
                     if self.panes is not None
                     else '',
+                    'switch_draft': self.switch_editor.draft()
+                    if self.switch_editor is not None
+                    else None,
+                    'review_choices': [c.value for c in self.pedal_review.choices()]
+                    if self.pedal_review is not None
+                    else self.preferences.review_choices,
                 }
             )
             self.save_preferences()
+            if self.switch_editor is not None:
+                self.switch_editor.hide()
+            if self.pedal_review is not None:
+                self.pedal_review.hide()
         if self.preview is not None:
             event.ignore()
             self.preview.close()

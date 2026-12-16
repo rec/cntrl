@@ -365,6 +365,7 @@ def compile_show(
         for _ in range(5)
     ]
     buttons: set[str] = set()
+    button_ids = {label: identity for identity, label in target.button_labels.items()}
     for key, raw in show.switches.items():
         path = f'switches.{key}'
         try:
@@ -372,6 +373,10 @@ def compile_show(
         except ValidationError as error:
             errors.extend(validation_errors(path, error))
             continue
+        if assignment.button not in target.buttons and assignment.button in button_ids:
+            assignment = assignment.model_copy(
+                update={'button': button_ids[assignment.button]}
+            )
         if assignment.button in buttons:
             errors.append(f'{path}.button: duplicate switch button {assignment.button}')
         try:

@@ -28,6 +28,7 @@ from cntrl.browser import (
     midi_assets,
     models,
     project,
+    project_sync,
     resolved,
     setup_sync,
     setup_sync_store,
@@ -521,10 +522,14 @@ def test_project_copy_checks_the_controller_and_uploads_saved_changes(
 ) -> None:
     value = project.create(tmp_path, 'Rehearsal', 'mc6-pro')
     project.set_scroll_duration(tmp_path, value.current, '250 ms')
+    project.set_switch(tmp_path, value.current, 'B', 'Flute', 'Piano')
     (tmp_path / 'target.toml').write_text(
         tomlkit.dumps(compiler_inputs.read_document(ROOT / 'firmware/test/target.json'))
     )
     monkeypatch.setattr(cli, 'controller_directory', lambda controller: tmp_path)
+    monkeypatch.setattr(
+        project_sync, 'controller_directory', lambda controller: tmp_path
+    )
     original_request = transport.SetupClient.request
     controller = 'mc8-pro'
 
@@ -545,7 +550,43 @@ def test_project_copy_checks_the_controller_and_uploads_saved_changes(
         cli.run_setup(copy)
         with transport.SerialConnection(Path(port)) as connection:
             saved = transport.SetupClient(connection).download('default')
-        assert 'horizontal_duration = 0.25' in resolved.export(saved)
+        exported = tomlkit.parse(resolved.export(saved)).unwrap()
+        assert exported['scrolling']['horizontal_duration'] == 0.25
+        assert any(
+            switch['mode'] == 'cycle' and switch['button'] == 'B'
+            for switch in exported['switches'].values()
+        )
+        base_file = tmp_path / 'setup/default.toml'
+        original = base_file.read_bytes()
+        pedal = project.set_scroll_duration(tmp_path, value.current, '300 ms')
+        inputs, edits = project.source_inputs(tmp_path, pedal, tmp_path / 'target.toml')
+        changed = compile_inputs(inputs, overrides=edits).setups['default']
+        with transport.SerialConnection(Path(port)) as connection:
+            client = transport.SetupClient(connection)
+            client.copy('default', changed, True)
+            client.ok('CNTRL SETUP FINISH')
+            client.select('default')
+        project.set_scroll_duration(tmp_path, value.current, '500 ms')
+        report = project_sync.preview(tmp_path, Path(port))
+        review = setup_sync_store.read_review(report)
+        assert [
+            (d.path, d.base.value, d.host.value, d.pedal.value, d.choice)
+            for d in review.changes
+        ] == [
+            (
+                ['scrolling', 'horizontal_duration'],
+                0.25,
+                0.5,
+                0.3,
+                setup_sync_store.Choice.unresolved,
+            )
+        ]
+        project_sync.apply(
+            tmp_path, report, Path(port), [setup_sync_store.Choice.pedal]
+        )
+        settings = project.current_settings(tmp_path, project.load(tmp_path))
+        assert settings.scrolling.horizontal_duration == 0.3
+        assert base_file.read_bytes() == original
 
 
 def test_revision_commands_against_cpp_receiver(peer: Path) -> None:

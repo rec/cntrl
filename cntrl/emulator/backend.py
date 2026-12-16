@@ -226,6 +226,7 @@ class Session:
                     command,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
                 )
             startup.callback(self.close)
             self.reader.start()

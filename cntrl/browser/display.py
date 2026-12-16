@@ -109,6 +109,12 @@ def compile_display(
             if patch.autostyle is not None
             else list_style
         )
+        if (
+            'switch.name' in patch.values
+            and patch_style is not None
+            and patch_style.font_name not in target.ui_fonts
+        ):
+            patch_style = patch_style.model_copy(update={'font_name': 'Arimo'})
         tag = tag_style(patch.program_tags + patch.tags, show.tag_styles)
         for display in displays:
             page = (

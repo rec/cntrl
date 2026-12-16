@@ -25,6 +25,7 @@ struct Peer : TestPatchHardware, cntrl::SongResolver, cntrl::Replies {
         return jack < 4 && mode <= cntrl::midi::TrsMode::aux;
     }
     bool supports_font(unsigned, unsigned) const override { return true; }
+    unsigned switch_capacity() const override { return 5; }
     unsigned display_width() const override { return 160; }
     unsigned display_height() const override { return 128; }
     unsigned display_count() const override { return 3; }

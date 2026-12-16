@@ -26,6 +26,7 @@ from cntrl.emulator.gui import ControllerCanvas, EmulatorWindow, display_rectang
 from cntrl.emulator.host_midi import HostMidi
 from cntrl.emulator.layout import EmulatorLayout, Placement
 from cntrl.emulator.localization import dialog_messages, messages
+from cntrl.emulator.page_editor import PageEditor
 from cntrl.localization import catalogue
 from cntrl.maker.morningstar.mc.emulator.profiles import built_doom_host
 from cntrl.models import Button, Controller
@@ -264,6 +265,12 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     saved_frames = dict(preview.session.frames)
     saved_time = preview.session.time_us
     assert saved_frames != original_frames
+    window.edit_switch()
+    editor = window.switch_editor
+    assert editor is not None
+    editor.switch.setCurrentText('B')
+    editor.first.setCurrentText('Flute')
+    editor.second.setCurrentIndex(editor.second.findData('Piano'))
     window.duration.setText(draft)
     window.close()
     wait_for(lambda: not window.isVisible())
@@ -277,6 +284,25 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     reopened.preview.running.setChecked(False)
     assert reopened.preview.session.frames == saved_frames
     assert reopened.preview.session.time_us >= saved_time
+    editor = reopened.switch_editor
+    assert editor is not None
+    assert editor.switch.currentText() == 'B'
+    assert editor.first.currentText() == 'Flute'
+    assert editor.second.currentData() == 'Piano'
+    editor.accept()
+    wait_for(
+        lambda: (
+            reopened.preview is not None
+            and not reopened.preview.closing
+            or reopened.preview is None
+            and reopened.preview_area.count() > 0
+        )
+    )
+    assert reopened.preview is not None, reopened.statusBar().currentMessage()
+    _, switch = project.find_switch(
+        project.current_settings(folder, project.load(folder)), 'B'
+    )
+    assert switch['steps'] == ['Flute', 'Piano']
     reopened.duration.setText('300 ms')
     reopened.duration.returnPressed.emit()
     wait_for(lambda: reopened.preview is not None and not reopened.preview.closing)
@@ -284,7 +310,34 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     cli.main()
     assert 'Horizontal scroll time: 300 ms' in capsys.readouterr().out
     history = project_history.git(folder, 'log', '--format=%s').stdout.splitlines()
-    assert history[:2] == ['Set horizontal scroll duration'] * 2
+    assert history[:3] == [
+        'Set horizontal scroll duration',
+        'Change switch B',
+        'Set horizontal scroll duration',
+    ]
+
+    def reorder_pages() -> None:
+        pages = reopened.findChild(PageEditor)
+        assert pages is not None
+        pages.region.setCurrentIndex(pages.region.findData('tools'))
+        old_first = pages.regions['tools'][0]
+        pages.move_page(1)
+        assert pages.regions['tools'][1] == old_first
+        pages.accept()
+
+    QtCore.QTimer.singleShot(0, reorder_pages)
+    reopened.edit_pages()
+    wait_for(
+        lambda: (
+            reopened.preview is not None
+            and not reopened.preview.closing
+            or reopened.preview is None
+            and reopened.preview_area.count() > 0
+        )
+    )
+    assert reopened.preview is not None, reopened.statusBar().currentMessage()
+    settings = project.current_settings(folder, project.load(folder))
+    assert settings.regions['tools'].pages[:2] == ['status', 'contact']
     reopened.close()
     wait_for(lambda: not reopened.isVisible())
 

@@ -9,6 +9,12 @@ cntrl project info
 cntrl project scroll "250 ms"
 ```
 
+## Edit and copy a project setup
+
+Use **Add Sound** to name a program on your MIDI instrument. Choose **Edit Switches** to assign that sound to a switch. Add a second sound if you want the switch to alternate between them. On the MC6 Pro, press **F** until you reach **Switches**, then **C** to open it and try your assignment.
+
+Use **Copy to Pedal** once the pedal is running CNTRL. If you made a change on the pedal, use **Get Changes from Pedal** and choose which value to keep. The review shows the value from the last copy alongside the computer and pedal values.
+
 ## Open a standalone preview
 
 The emulator lets you rehearse changes before copying anything to a pedal. Start with [the first lesson](cross-platform.md) to install it, then open [your two-sound setup](patches.md).

@@ -1693,15 +1693,15 @@ class PatchCompiler:
                 if (*route, selector) in pattern:
                     pattern[(*route, bank)] = pattern[(*route, selector)]
 
-        for value, _, setup in leaves:
+        for value, path, setup in leaves:
             if isinstance(value, models.Delay):
                 continue
             if isinstance(value, models.ProgramChange):
                 context, index = resolved[id(value)]
                 if index not in context.programs or value.instrument is None:
                     return None
-                instrument = models.Instrument.model_validate(
-                    setup.instruments[value.instrument]
+                instrument = routing_instrument(
+                    setup.instruments, value.instrument, path
                 )
                 route = instrument.output, instrument.channel
                 program = context.programs[index][0]
@@ -1809,13 +1809,11 @@ class PatchCompiler:
                         'only press assignments support this operation'
                     )
                 if isinstance(value, models.ProgramChange):
-                    raw = (
-                        source.instruments.get(value.instrument)
-                        if value.instrument is not None
-                        else None
-                    )
+                    if value.instrument is None:
+                        continue
+                    raw = source.instruments.get(value.instrument)
                     try:
-                        instrument = models.Instrument.model_validate(raw)
+                        instrument = instrument_from_source(value.instrument, raw)
                     except ValidationError:
                         continue
                     resources.add((instrument.output, instrument.channel, 128))

@@ -3,7 +3,32 @@
 import subprocess
 from pathlib import Path
 
-from .project import ProjectError
+import tomlkit
+
+from .project import PROJECT_FILE, Project, ProjectError, Setup
+
+
+def revisions(folder: Path) -> list[tuple[str, str]]:
+    result = git(folder, 'log', '--format=%H%x09%s', '--', PROJECT_FILE)
+    return [
+        (identifier, subject)
+        for line in result.stdout.splitlines()
+        if (identifier := line.partition('\t')[0])
+        and (subject := line.partition('\t')[2])
+    ]
+
+
+def prior_setup(folder: Path, key: str, current: Setup) -> tuple[Setup, str]:
+    for identifier, subject in revisions(folder):
+        source = git(folder, 'show', f'{identifier}:./{PROJECT_FILE}').stdout
+        previous = Project.model_validate(tomlkit.parse(source)).setups.get(key)
+        if previous is None:
+            break
+        if previous.sources != current.sources:
+            raise ProjectError('Source files changed in history for this setup.')
+        if previous.changes != current.changes:
+            return previous, subject
+    raise ProjectError('There is no earlier saved edit for this setup.')
 
 
 def record(folder: Path, message: str, paths: list[Path]) -> None:

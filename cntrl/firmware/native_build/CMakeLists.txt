@@ -1,4 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
+# MSVC's Debug runtime checks conflict with the native targets' explicit /O1.
+if(CMAKE_HOST_WIN32)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type")
+endif()
 project(cntrl_native LANGUAGES CXX)
 
 find_program(CCACHE ccache NO_CACHE)
@@ -59,7 +63,8 @@ set_source_files_properties(${CNTRL_SOURCES} PROPERTIES
 
 if(MSVC)
     target_compile_options(${target} PRIVATE
-        /nologo /EHsc /W4 /WX /utf-8 /Zc:__cplusplus /O1 /UNDEBUG)
+        /nologo /EHsc /W4 /WX /utf-8 /Zc:__cplusplus /UNDEBUG
+        "$<$<NOT:$<CONFIG:Debug>>:/O1>")
     target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
     if(NOT CNTRL_CORE_INCLUDE)
         target_sources(native_program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../windows-native.manifest")

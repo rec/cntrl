@@ -48,17 +48,27 @@ class FlashError(ValueError):
     """The installer could not complete the firmware flash."""
 
 
+def stock_devices() -> list[devices.Device]:
+    return firmware_upload.stock_devices()
+
+
 def run(
     command: Flash,
     *,
     connection_factory: Callable[[Path], transport.SerialConnection] | None = None,
+    interactive: bool = True,
 ) -> None:
     try:
         with (
             writer_lock(FLASH_LOCK_DIRECTORY, operation='CNTRL flash'),
             TemporaryDirectory(prefix='cntrl-flash-') as temporary,
         ):
-            _run_locked(command, connection_factory, Path(temporary) / 'firmware.hex')
+            _run_locked(
+                command,
+                connection_factory,
+                Path(temporary) / 'firmware.hex',
+                interactive=interactive,
+            )
     except (WriterLockError, WriterLockHeld) as error:
         raise FlashError(str(error)) from error
 
@@ -67,6 +77,8 @@ def _run_locked(
     command: Flash,
     connection_factory: Callable[[Path], transport.SerialConnection] | None,
     source: Path,
+    *,
+    interactive: bool,
 ) -> None:
     if connection_factory is not None and (command.first_install or command.legacy_usb):
         raise ValueError('recorded connections require an existing cntrl installation')
@@ -204,7 +216,7 @@ def _run_locked(
             write_record(directory / 'installation.toml', record)
             requested = firmware_upload.request_stock_bootloader(board, quiet=True)
             if not requested or not wait_halfkay(serial):
-                if not sys.stdin.isatty():
+                if not interactive or sys.stdin is None or not sys.stdin.isatty():
                     raise ValueError(
                         'automatic stock bootloader entry unavailable; '
                         'run interactively to confirm manual update mode'

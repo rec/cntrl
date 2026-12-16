@@ -38,6 +38,8 @@ def package(root: Path) -> None:
         'middy',
         '--collect-submodules',
         'serial.urlhandler',
+        '--hidden-import',
+        'cntrl.maker.morningstar.mc.flash_target',
         '--recursive-copy-metadata',
         'cntrl',
         '--copy-metadata',
@@ -127,6 +129,7 @@ def linux_updater(working: Path) -> Path:
     if commit != '979a86795d15cad1541f8a6bb70090e9823881e2':
         raise SystemExit('Install the pinned TyTools 0.9.9 source for the Linux build.')
     destination = working / 'tytools'
+    subprocess.run(['git', 'pack-refs', '--all'], cwd=source, check=True)
     subprocess.run(['./bootstrap.sh', '--no_user'], cwd=source, check=True)
     subprocess.run(
         ['./felix', '-pFast', '--no_user', '-O', str(destination), 'tycmd'],
@@ -135,7 +138,7 @@ def linux_updater(working: Path) -> Path:
     )
     executable = destination / 'tycmd'
     banner = subprocess.check_output([str(executable), '--version'], text=True).strip()
-    if banner != 'tycmd 0.9.9':
+    if not banner.startswith('tycmd 0.9.9'):
         raise SystemExit(f'Expected TyTools 0.9.9, found {banner}.')
     executable.with_suffix('.sha256').write_text(file_sha256(executable))
     copyfile(source / 'src/tytools/LICENSE.txt', destination / 'LICENSE.txt')

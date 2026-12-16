@@ -175,15 +175,19 @@ def load(
                 defer_references=defer_references,
                 relocations=relocations,
             ):
-                _merge(
-                    result,
-                    normalize_patch_list_fields(value),
-                    origins,
-                    str(source),
-                    '',
-                    avoid_confict,
-                    errors,
-                )
+                changes = set(value) == {'setup_changes'}
+                if changes:
+                    apply_setup_changes(result, value['setup_changes'], origins, source)
+                else:
+                    _merge(
+                        result,
+                        normalize_patch_list_fields(value),
+                        origins,
+                        str(source),
+                        '',
+                        avoid_confict,
+                        errors,
+                    )
                 if trace is not None:
                     trace.files.update(reads)
                     for f in reads:
@@ -191,12 +195,37 @@ def load(
                         if expression.name not in names:
                             names.append(expression.name)
                     locations = trace.locations.setdefault(expression.name, {})
-                    record_locations(
-                        value, result, source, [], [], locations, avoid_confict
-                    )
+                    if changes:
+                        record_locations(
+                            value['setup_changes'],
+                            result,
+                            source,
+                            [],
+                            ['setup_changes'],
+                            locations,
+                            False,
+                        )
+                    else:
+                        record_locations(
+                            value, result, source, [], [], locations, avoid_confict
+                        )
         except (OSError, ValueError) as error:
             errors.append(f'{p}: {error}')
     return result
+
+
+def apply_setup_changes(
+    result: dict[str, object], document: object, origins: dict[str, str], source: Path
+) -> None:
+    if not isinstance(document, dict):
+        raise ValueError('setup_changes must contain tables of changed values')
+    for table, fields in document.items():
+        existing = result.setdefault(table, {})
+        if not isinstance(existing, dict) or not isinstance(fields, dict):
+            raise ValueError(f'setup_changes.{table} must update a setup table')
+        for field, value in fields.items():
+            existing[field] = deepcopy(value)
+            origins[f'{table}.{field}'] = str(source)
 
 
 def source_documents(

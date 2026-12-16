@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 from serial import Serial
 from serial.tools.list_ports import comports
 
-from ....browser.devices import connected
+from ....browser.devices import Device, connected
 from ....firmware.distribution import cache_directory
 from ....firmware.intel_hex import FirmwareImage, read_hex
 from . import updater_provision
@@ -98,16 +98,9 @@ def stock_board(serial: str) -> Board:
 
 def request_stock_bootloader(board: Board, *, quiet: bool = False) -> bool:
     """Try the Teensy CDC request on the pinned stock USB identity."""
-    ports = [
-        p.device
-        for p in comports()
-        if p.vid == 0x331B
-        and p.pid == 7
-        and p.product == 'Morningstar MC6 Pro'
-        and p.serial_number == board.serial
-    ]
+    ports = [p.port for p in stock_devices() if p.serial == board.serial]
     if len(ports) == 1:
-        with Serial(ports[0], baudrate=134, timeout=5, write_timeout=5):
+        with Serial(str(ports[0]), baudrate=134, timeout=5, write_timeout=5):
             pass
         return True
     if 'reboot' in board.capabilities:
@@ -119,6 +112,17 @@ def request_stock_bootloader(board: Board, *, quiet: bool = False) -> bool:
         )
         return True
     return False
+
+
+def stock_devices() -> list[Device]:
+    return [
+        Device(port=Path(p.device), name=p.product, serial=p.serial_number)
+        for p in comports()
+        if p.vid == 0x331B
+        and p.pid == 7
+        and p.product == 'Morningstar MC6 Pro'
+        and p.serial_number
+    ]
 
 
 def validate_firmware(
