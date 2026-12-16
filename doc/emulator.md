@@ -1,6 +1,6 @@
 # Try your setup with an instrument
 
-Open **CNTRL** and choose **New Project** to try a virtual pedal with two example sounds. Choose your pedal model, then use **B** to highlight a sound and **A** to send its program change. The project keeps your setups together. The app reopens the last project and selected setup when you quit and return.
+Open **CNTRL** and choose **New Project** to try a virtual pedal with two example sounds. Choose your pedal model, then use **B** to highlight a sound and **A** to send its program change. The project keeps your setups together. When you quit and reopen the app, it returns to the selected setup and the last page you visited on the virtual pedal.
 
 If you installed CNTRL with the emulator extra, you can open a project window by typing `cntrl`. From a project folder, these commands read and change the same setup the app uses.
 

@@ -7,7 +7,7 @@ import sys
 import threading
 import time
 from array import array
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from functools import cache
 from heapq import merge
@@ -143,6 +143,7 @@ def build(target: Target, directory: Path, source_root: Path) -> Path:
 
 class Session:
     response_timeout = 10.0
+    request_record: Callable[[bytes], None] | None = None
 
     def __init__(
         self,
@@ -381,6 +382,8 @@ class Session:
         finally:
             with self.watch_changed:
                 self.request_deadline = None
+        if self.request_record is not None:
+            self.request_record(payload)
 
     def capture_corrections(self, enabled: bool) -> None:
         self.request(bytes((18, enabled)))

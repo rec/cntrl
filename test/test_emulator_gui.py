@@ -240,6 +240,30 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     compiled = next((folder / '.cntrl' / 'preview').rglob('setup.bin'))
     data = setup_bundle.unpack(compiled.read_bytes())['Rehearsal']
     assert 'horizontal_duration = 0.25' in resolved.export(data)
+    preview.running.setChecked(False)
+    wait_for(lambda: preview.request is None)
+    original_frames = dict(preview.session.frames)
+
+    def navigate() -> None:
+        session = preview.session
+        for _ in range(24):
+            if session.tooltip_context[0] == 'memon':
+                break
+            session.button('f', True)
+            session.advance(session.time_us + 50_000)
+            session.button('f', False)
+            session.advance(session.time_us + 600_000)
+        assert session.tooltip_context[0] == 'memon'
+        session.button('c', True)
+        session.advance(session.time_us + 50_000)
+        session.button('c', False)
+        session.advance(session.time_us + 2_500_000)
+
+    preview.submit(navigate, fatal=True)
+    wait_for(lambda: preview.request is None)
+    saved_frames = dict(preview.session.frames)
+    saved_time = preview.session.time_us
+    assert saved_frames != original_frames
     window.duration.setText(draft)
     window.close()
     wait_for(lambda: not window.isVisible())
@@ -249,6 +273,10 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     assert 'Rehearsal' in reopened.windowTitle()
     assert reopened.duration.text() == draft
     wait_for(lambda: reopened.preview is not None)
+    assert reopened.preview is not None
+    reopened.preview.running.setChecked(False)
+    assert reopened.preview.session.frames == saved_frames
+    assert reopened.preview.session.time_us >= saved_time
     reopened.duration.setText('300 ms')
     reopened.duration.returnPressed.emit()
     wait_for(lambda: reopened.preview is not None and not reopened.preview.closing)

@@ -22,6 +22,7 @@ from ..browser.cli import SetupCopy, compile_to_file, run_setup
 from ..browser.setup_sync_store import write_record
 from ..file_lock import writer_lock
 from ..models import Button
+from . import checkpoint
 from .backend import Session
 from .cli import Emulate, profile_layouts, session_inputs
 from .gui import EmulatorWindow
@@ -398,7 +399,21 @@ class DesktopWindow(QtWidgets.QMainWindow):
             )
             with ExitStack() as files:
                 files.enter_context(writer_lock(storage, operation='preview'))
-                session = Session(*session_inputs(command, compile_to_file))
+                layout, target, executable, storage, setup = session_inputs(
+                    command, compile_to_file
+                )
+                state = files.enter_context(
+                    checkpoint.restore(storage, executable, setup)
+                )
+                session = Session(layout, target, executable, state.live, setup)
+                try:
+                    resumed = state.replay(session)
+                    session.request_record = state.append
+                    if not resumed:
+                        session.external_keyboard(True)
+                except (OSError, ValueError):
+                    session.close()
+                    raise
                 self.preview_files = files.pop_all()
         except (OSError, ValueError, ParseError) as error:
             self.preview_area.addWidget(
@@ -407,8 +422,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.report(error)
             return
         try:
-            session.external_keyboard(True)
-            preview = EmulatorWindow(session, parent=self.centralWidget())
+            preview = EmulatorWindow(
+                session, parent=self.centralWidget(), before_cleanup=state.save
+            )
         except Exception:
             session.close()
             self.preview_files.close()

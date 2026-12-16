@@ -599,11 +599,13 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         caret_blink_interval: int = 500,
         doom_host: Path | None = None,
         parent: QtWidgets.QWidget | None = None,
+        before_cleanup: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(parent)
         if parent is not None:
             self.setWindowFlags(QtCore.Qt.WindowType.Widget)
         self.session = session
+        self.before_cleanup = before_cleanup
         self.doom_host = doom_host
         self.doom_process: doom.DoomHost | None = None
         self.restart_requested = False
@@ -1649,7 +1651,11 @@ class EmulatorWindow(QtWidgets.QMainWindow):
     def close_session(self) -> None:
         try:
             if not self.session.failed:
-                self.session.cleanup()
+                try:
+                    if self.before_cleanup is not None:
+                        self.before_cleanup()
+                finally:
+                    self.session.cleanup()
         finally:
             self.session.close()
 
