@@ -30,7 +30,7 @@ from ..browser import (
 )
 from ..browser.cli import SetupCopy, SetupDownload, compile_to_file, run_setup
 from ..browser.models import PageRegion, Setup
-from ..browser.setup_sync_store import Value, digest, read_review, write_record
+from ..browser.setup_sync_store import digest, read_review, write_record
 from ..file_lock import writer_lock
 from ..firmware.distribution import controller_directory
 from ..models import Button
@@ -678,6 +678,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 value.current,
                 prior.changes,
                 previous=setup,
+                removed=prior.removed,
                 target=self.preview.session.target
                 if self.preview is not None
                 else None,
@@ -694,7 +695,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         try:
             value = project.load(self.folder)
             setup = value.setups[value.current]
-            if not setup.changes:
+            if not setup.changes and not setup.removed:
                 raise project.ProjectError(
                     'This setup has no changes to move to a file.'
                 )
@@ -898,9 +899,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 duration = field == 'scrolling.horizontal_duration'
                 before = shown_value(setup.base_values[field], duration)
                 file_value = shown_value(new, duration)
-                saved = shown_value(
-                    Value(present=True, value=setup.changes[field]), duration
-                )
+                saved = shown_value(project.change_value(setup, field), duration)
                 dialog.setInformativeText(
                     f'Previous file value: {before}\n'
                     f'Current file value: {file_value}\n'

@@ -38,6 +38,7 @@ class Setup(BaseModel, frozen=True):
     name: str
     sources: list[Path] = Field(min_length=1)
     changes: dict[str, JsonValue] = Field(default_factory=dict)
+    removed: list[str] = Field(default_factory=list)
     base_values: dict[str, Value] = Field(default_factory=dict)
 
     @field_serializer('sources', when_used='json')
@@ -258,6 +259,7 @@ def save_changes(
     fields: dict[str, JsonValue],
     *,
     previous: Setup | None = None,
+    removed: list[str] | None = None,
     target: models.Target | None = None,
 ) -> Project:
     with writer_lock(folder / '.cntrl', operation='save setup change'):
@@ -270,7 +272,12 @@ def save_changes(
                 'The setup changed. Review the current setup and try again.'
             )
         changes = setup.changes | fields if previous is None else fields
-        project = with_changes(folder, project, key, changes)
+        clear = (
+            [f for f in setup.removed if f not in changes]
+            if removed is None
+            else removed
+        )
+        project = with_changes(folder, project, key, changes, removed=clear)
         selected = project.model_copy(update={'current': key})
         current_settings(folder, selected)
         if target is not None:
@@ -291,17 +298,24 @@ def validate_preview(folder: Path, value: Project, target: models.Target) -> Non
 
 
 def with_changes(
-    folder: Path, value: Project, key: str, changes: dict[str, JsonValue]
+    folder: Path,
+    value: Project,
+    key: str,
+    changes: dict[str, JsonValue],
+    *,
+    removed: list[str],
 ) -> Project:
     setup = value.setups[key]
     original = base_values(
-        folder, value.model_copy(update={'current': key}), list(changes)
+        folder, value.model_copy(update={'current': key}), list(changes) + removed
     )
     expected = {
         field: setup.base_values.get(field, actual)
         for field, actual in original.items()
     }
-    changed = setup.model_copy(update={'changes': changes, 'base_values': expected})
+    changed = setup.model_copy(
+        update={'changes': changes, 'removed': removed, 'base_values': expected}
+    )
     return value.model_copy(update={'setups': value.setups | {key: changed}})
 
 
@@ -323,12 +337,15 @@ def resolve_file_changes(
             for field, data in setup.changes.items()
             if field not in use_file
         }
+        removed = [field for field in setup.removed if field not in use_file]
         expected = {
             field: snapshot
             for field, snapshot in (setup.base_values | reviewed).items()
-            if field in changes
+            if field in changes or field in removed
         }
-        updated = setup.model_copy(update={'changes': changes, 'base_values': expected})
+        updated = setup.model_copy(
+            update={'changes': changes, 'removed': removed, 'base_values': expected}
+        )
         changed = value.model_copy(update={'setups': value.setups | {key: updated}})
         current_settings(folder, changed.model_copy(update={'current': key}))
         write_record(folder / PROJECT_FILE, changed.model_dump(mode='json'))
@@ -349,13 +366,14 @@ def promote_changes(folder: Path, key: str, destination: Path) -> Path:
         if key not in project.setups:
             raise ProjectError('The setup is no longer in the project.')
         setup = project.setups[key]
-        if not setup.changes:
+        if not setup.changes and not setup.removed:
             raise ProjectError('This setup has no changes to move to a source file.')
         current_settings(folder, project.model_copy(update={'current': key}))
         updated = setup.model_copy(
             update={
                 'sources': [*setup.sources, relative],
                 'changes': {},
+                'removed': [],
                 'base_values': {},
             }
         )
@@ -401,21 +419,27 @@ def promote_into_source(folder: Path, key: str, destination: Path) -> Path:
         if key not in project.setups:
             raise ProjectError('The setup is no longer in the project.')
         setup = project.setups[key]
-        if not setup.changes:
+        if not setup.changes and not setup.removed:
             raise ProjectError('This setup has no changes to move to a source file.')
         if destination not in {(folder / p).resolve() for p in setup.sources}:
             raise ProjectError('Choose an existing source file in the selected setup.')
         before = destination.read_bytes()
         document = tomlkit.parse(before.decode())
-        prefix = ['setup_changes'] if set(document) == {'setup_changes'} else []
-        for field, value in setup.changes.items():
-            path: list[str | int] = [*prefix, *field.split('.', 1)]
-            assign(document, path, Value(present=True, value=value))
+        overlay = 'setup_changes' in document
+        for field in [*setup.changes, *setup.removed]:
+            parts = field.split('.', 1)
+            table = 'setup_changes' if len(parts) == 2 else 'setup_root_values'
+            path: list[str | int] = [table, *parts] if overlay else [*parts]
+            assign(document, path, change_value(setup, field))
         after = tomlkit.dumps(document).encode()
         changed = project.model_copy(
             update={
                 'setups': project.setups
-                | {key: setup.model_copy(update={'changes': {}, 'base_values': {}})}
+                | {
+                    key: setup.model_copy(
+                        update={'changes': {}, 'removed': [], 'base_values': {}}
+                    )
+                }
             }
         )
         selected = changed.model_copy(update={'current': key})
@@ -442,7 +466,7 @@ def source_inputs(
     setup = project.setups[project.current]
     paths = [(folder / p).resolve() for p in setup.sources]
     overrides: dict[Path, bytes] = {}
-    if setup.changes:
+    if setup.changes or setup.removed:
         edit_source = (folder / '.cntrl' / project.current / 'changes.toml').resolve()
         overrides[edit_source] = change_document(setup)
         paths.append(edit_source)
@@ -457,12 +481,29 @@ def source_inputs(
 
 def change_document(setup: Setup) -> bytes:
     tables: dict[str, dict[str, JsonValue]] = {}
+    root: dict[str, JsonValue] = {}
     for field, value in setup.changes.items():
         table, separator, name = field.partition('.')
-        if not separator or not table or not name:
+        if not table or (separator and not name):
             raise ProjectError(f'Invalid setup change path {field!r}.')
-        tables.setdefault(table, {})[name] = value
-    return tomlkit.dumps({'setup_changes': tables}).encode()
+        if separator:
+            tables.setdefault(table, {})[name] = value
+        else:
+            root[table] = value
+    result: dict[str, object] = {'setup_changes': tables}
+    if root:
+        result['setup_root_values'] = root
+    if setup.removed:
+        result['setup_removed'] = setup.removed
+    return tomlkit.dumps(result).encode()
+
+
+def change_value(setup: Setup, field: str) -> Value:
+    return (
+        Value(present=True, value=setup.changes[field])
+        if field in setup.changes
+        else Value()
+    )
 
 
 def current_settings(
@@ -506,7 +547,9 @@ def base_values(
     if not fields:
         return {}
     key = value.current
-    setup = value.setups[key].model_copy(update={'changes': {}, 'base_values': {}})
+    setup = value.setups[key].model_copy(
+        update={'changes': {}, 'removed': [], 'base_values': {}}
+    )
     base = value.model_copy(update={'setups': value.setups | {key: setup}})
     settings = current_settings(folder, base, check_files=False, files=files)
     document = settings.model_dump(mode='json', exclude_unset=True)

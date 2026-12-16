@@ -9,13 +9,21 @@ from pydantic import BaseModel, JsonValue
 
 from ..file_lock import writer_lock
 from ..firmware.distribution import controller_directory
-from . import device_globals, project, setup_sync, transport, zip_backup
+from . import (
+    device_globals,
+    device_settings,
+    project,
+    setup_sync,
+    transport,
+    zip_backup,
+)
 from .setup_compiler import compile_inputs
 from .setup_sync_sources import apply_change, assign, lookup
 from .setup_sync_store import (
     Choice,
     Review,
     SyncError,
+    Value,
     digest,
     parse_record,
     publish,
@@ -122,6 +130,8 @@ def project_documents(
         mode='json', exclude_unset=True
     )
     changes = dict(setup.changes)
+    removed = set(setup.removed)
+    reviewed = []
     overlay = folder / 'device-globals.toml'
     preferences = None
     for edit in review.changes:
@@ -136,23 +146,42 @@ def project_documents(
                 )
             apply_change(preferences, edit)
             continue
-        if (
-            len(edit.path) < 2
-            or not all(isinstance(part, str) for part in edit.path[:2])
-            or not edit.pedal.present
-            or edit.setting_override == 'inherit'
-        ):
+        if not edit.path or not all(isinstance(part, str) for part in edit.path[:2]):
             raise SyncError(f'Edit {edit.path} requires placement in a setup source.')
-        assign(settings, edit.path, edit.pedal)
-        assign(expected, edit.path, edit.pedal)
+        inherit = edit.setting_override == 'inherit'
+        assign(settings, edit.path, Value() if inherit else edit.pedal)
+        if not inherit:
+            assign(expected, edit.path, edit.pedal)
         section = edit.path[:2]
-        changes['.'.join(str(part) for part in section)] = cast(
-            JsonValue, lookup(settings, section).value
-        )
-    candidate = project.with_changes(folder, value, value.current, changes)
+        field = '.'.join(str(part) for part in section)
+        for key in list(changes):
+            if len(section) == 1 and key.startswith(f'{field}.'):
+                del changes[key]
+        if len(section) == 1:
+            removed = {key for key in removed if not key.startswith(f'{field}.')}
+        updated = lookup(settings, section)
+        if updated.present:
+            changes[field] = cast(JsonValue, updated.value)
+            removed.discard(field)
+        else:
+            changes.pop(field, None)
+            removed.add(field)
+        reviewed.append(edit)
+    candidate = project.with_changes(
+        folder, value, value.current, changes, removed=sorted(removed)
+    )
     sources, overrides = project.source_inputs(folder, candidate, target)
     compiled = compile_inputs(sources, overrides=overrides).setups[name]
-    if setup_sync.canonical(compiled) != expected:
+    actual = setup_sync.canonical(compiled)
+    mask = device_settings.override_mask(compiled)
+    for edit in reviewed:
+        if edit.setting_field is None:
+            continue
+        if bool(mask & (1 << edit.setting_field)) != (edit.setting_override == 'set'):
+            raise SyncError('The computer could not reproduce setting inheritance.')
+        if edit.setting_override == 'inherit':
+            assign(expected, edit.path, lookup(actual, edit.path))
+    if actual != expected:
         raise SyncError('The computer could not reproduce the selected pedal edits.')
     project_file = folder / project.PROJECT_FILE
     files = {project_file: tomlkit.dumps(candidate.model_dump(mode='json')).encode()}

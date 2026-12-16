@@ -7,6 +7,7 @@ import pytest
 
 from cntrl.browser import (
     backups,
+    device_settings,
     project,
     project_history,
     project_songs,
@@ -14,7 +15,8 @@ from cntrl.browser import (
     setup_sync,
     songs,
 )
-from cntrl.browser.setup_sync_store import digest
+from cntrl.browser.setup_compiler import compile_inputs
+from cntrl.browser.setup_sync_store import Change, Choice, Review, Value, digest
 from cntrl.firmware.distribution import controller_directory
 
 
@@ -52,6 +54,59 @@ def test_interrupted_setup_copy_checks_the_pedal_before_finishing(
         finish.assert_called_once_with(client, snapshot, ['default'])
     else:
         finish.assert_not_called()
+
+
+@pytest.mark.parametrize('inherit', [False, True])
+def test_pedal_review_saves_a_brightness_edit_without_changing_the_source(
+    tmp_path: Path, inherit: bool
+) -> None:
+    source = tmp_path / 'original.toml'
+    original = 'brightness = 145\n'
+    source.write_text(original)
+    value = project.create(
+        tmp_path, 'Rehearsal', 'mc6-pro', sources=[Path(source.name)]
+    )
+    target = controller_directory(value.controller) / 'target.toml'
+    inputs, overrides = project.source_inputs(tmp_path, value, target)
+    host = compile_inputs(inputs, overrides=overrides).setups['default']
+    raw = setup_sync.canonical(host)
+    brightness = Value(present=True, value=raw['brightness'])
+    change = Change(
+        setup='default',
+        path=['brightness'],
+        base=brightness,
+        host=brightness,
+        pedal=Value(present=True, value=83),
+        choice=Choice.pedal,
+        setting_override='inherit' if inherit else 'set',
+        setting_field=0,
+    )
+    review = Review(
+        root=tmp_path,
+        recipe=inputs,
+        baseline='',
+        sources=[],
+        host={'default': digest(host)},
+        pedal={},
+        changes=[change],
+    )
+    manifest = tmp_path / project.PROJECT_FILE
+    files = project_sync.project_documents(tmp_path, value, 'default', review)
+    manifest.write_bytes(files[manifest])
+    assert source.read_text() == original
+    value = project.load(tmp_path)
+    inputs, overrides = project.source_inputs(tmp_path, value, target)
+    edited = compile_inputs(inputs, overrides=overrides).setups['default']
+    assert bool(device_settings.override_mask(edited) & 1) is (not inherit)
+    assert project.current_settings(tmp_path, value).brightness == (
+        192 if inherit else 83
+    )
+    promoted = tmp_path / 'setup' / 'adjustments.toml'
+    project.promote_changes(tmp_path, value.current, promoted)
+    value = project.load(tmp_path)
+    assert project.current_settings(tmp_path, value).brightness == (
+        192 if inherit else 83
+    )
 
 
 def test_project_undo_and_save_to_file_preserve_the_original_source(

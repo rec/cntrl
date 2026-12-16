@@ -175,9 +175,30 @@ def load(
                 defer_references=defer_references,
                 relocations=relocations,
             ):
-                changes = set(value) == {'setup_changes'}
+                changes = 'setup_changes' in value and set(value) <= {
+                    'setup_changes',
+                    'setup_root_values',
+                    'setup_removed',
+                }
                 if changes:
+                    root = value.get('setup_root_values', {})
+                    if not isinstance(root, dict):
+                        raise ValueError('setup_root_values must be a table')
+                    result.update(deepcopy(root))
                     apply_setup_changes(result, value['setup_changes'], origins, source)
+                    removals = value.get('setup_removed', [])
+                    if not isinstance(removals, list) or not all(
+                        isinstance(field, str) and field for field in removals
+                    ):
+                        raise ValueError(
+                            'setup_removed must be a list of setting names'
+                        )
+                    for field in removals:
+                        section, separator, name = field.partition('.')
+                        if not separator:
+                            result.pop(section, None)
+                        elif isinstance(table := result.get(section), dict):
+                            table.pop(name, None)
                 else:
                     _merge(
                         result,
@@ -202,6 +223,15 @@ def load(
                             source,
                             [],
                             ['setup_changes'],
+                            locations,
+                            False,
+                        )
+                        record_locations(
+                            root,
+                            result,
+                            source,
+                            [],
+                            ['setup_root_values'],
                             locations,
                             False,
                         )
