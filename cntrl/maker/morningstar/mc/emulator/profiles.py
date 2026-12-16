@@ -178,10 +178,10 @@ def export(
     data = profile.model_dump(mode='json', exclude_none=True)
     data['font_sources'] = sources
     path = output / 'target.toml'
-    text = tomlkit.dumps(data)
+    content = tomlkit.dumps(data).encode()
     with emulator_files():
-        if not path.is_file() or path.read_text() != text:
-            path.write_text(text)
+        if not path.is_file() or path.read_bytes() != content:
+            path.write_bytes(content)
     return path
 
 

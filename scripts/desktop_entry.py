@@ -1,5 +1,6 @@
 """Launch the frozen app or exercise its first-use flow for qualification."""
 
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +10,7 @@ from PySide6 import QtCore, QtWidgets
 from cntrl.browser import project
 from cntrl.emulator.cli import profile_layouts
 from cntrl.emulator.desktop import DesktopWindow, main
+from cntrl.maker.morningstar.mc.firmware_upload import updater_path
 
 
 def qualify(report: Path) -> None:
@@ -18,6 +20,11 @@ def qualify(report: Path) -> None:
         window = DesktopWindow(folder / 'preferences.toml', folder)
         controllers = iter(profile_layouts())
         results: list[str] = []
+        if sys.platform == 'linux':
+            version = subprocess.check_output(
+                [str(updater_path()), '--version'], text=True
+            ).strip()
+            results.append(f'Firmware updater: {version}')
 
         def verify() -> None:
             assert window.folder is not None
@@ -36,7 +43,7 @@ def qualify(report: Path) -> None:
                 window.close()
                 return
             destination = folder / controller
-            project.create(destination, 'Qualification', controller)
+            project.create(destination, 'Qualification Ā', controller)
             if window.preview is None:
                 open_project(destination)
             else:

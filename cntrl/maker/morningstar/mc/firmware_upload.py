@@ -161,6 +161,12 @@ def updater_path(*, provision_missing: bool = False) -> Path:
     """Use the explicit updater, or the checksum-pinned private installation."""
     if executable := os.environ.get('CNTRL_TYCMD'):
         return Path(executable)
+    bundled = Path(__file__).with_name('updater') / 'tycmd'
+    if bundled.is_file():
+        expected = bundled.with_suffix('.sha256').read_text().strip()
+        if hashlib.sha256(bundled.read_bytes()).hexdigest() != expected:
+            raise ValueError('bundled TyTools executable checksum mismatch')
+        return bundled
     directory = CACHE_DIRECTORY / 'tytools-0.9.9'
     try:
         return updater_provision.installed(directory)

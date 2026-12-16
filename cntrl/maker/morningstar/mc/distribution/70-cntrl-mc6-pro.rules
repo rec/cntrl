@@ -1,0 +1,5 @@
+# Let the active desktop user access the MC6 Pro in each firmware mode.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="331b", ATTRS{idProduct}=="0007", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="331b", ATTRS{idProduct}=="0007", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="0478", TAG+="uaccess"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="0489", TAG+="uaccess"

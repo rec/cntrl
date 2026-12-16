@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 from cntrl.emulator.backend import build
 from cntrl.emulator.cli import export_profile, load_target, profile_layouts
+from cntrl.source_files import file_sha256
 
 
 def package(root: Path) -> None:
@@ -20,6 +21,8 @@ def package(root: Path) -> None:
     options = [
         '--noconfirm',
         '--windowed',
+        '--python-option',
+        'X utf8',
         '--onedir',
         '--name',
         'CNTRL',
@@ -55,6 +58,12 @@ def package(root: Path) -> None:
             add_to = destination + ('/fonts' if path.parent.name == 'fonts' else '')
             options.extend(['--add-data', f'{path}:{add_to}'])
         options.extend(['--add-binary', f'{executable}:{destination}'])
+    if sys.platform == 'linux':
+        updater = linux_updater(working)
+        destination = 'cntrl/maker/morningstar/mc/updater'
+        options.extend(['--add-binary', f'{updater}:{destination}'])
+        for path in (updater.with_suffix('.sha256'), updater.with_name('LICENSE.txt')):
+            options.extend(['--add-data', f'{path}:{destination}'])
     with TemporaryDirectory(prefix='resources-', dir=working) as directory:
         resources = Path(directory)
         wheel = distribution('cntrl')
@@ -108,6 +117,29 @@ def qualify(executable: Path, working: Path) -> None:
         timeout=120,
     )
     print(report.read_text())
+
+
+def linux_updater(working: Path) -> Path:
+    source = working / 'tytools-source'
+    commit = subprocess.check_output(
+        ['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True
+    ).strip()
+    if commit != '979a86795d15cad1541f8a6bb70090e9823881e2':
+        raise SystemExit('Install the pinned TyTools 0.9.9 source for the Linux build.')
+    destination = working / 'tytools'
+    subprocess.run(['./bootstrap.sh', '--no_user'], cwd=source, check=True)
+    subprocess.run(
+        ['./felix', '-pFast', '--no_user', '-O', str(destination), 'tycmd'],
+        cwd=source,
+        check=True,
+    )
+    executable = destination / 'tycmd'
+    banner = subprocess.check_output([str(executable), '--version'], text=True).strip()
+    if banner != 'tycmd 0.9.9':
+        raise SystemExit(f'Expected TyTools 0.9.9, found {banner}.')
+    executable.with_suffix('.sha256').write_text(file_sha256(executable))
+    copyfile(source / 'src/tytools/LICENSE.txt', destination / 'LICENSE.txt')
+    return executable
 
 
 def macos_installer(application: Path, staging: Path, working: Path) -> None:
@@ -194,14 +226,22 @@ def debian_installer(
     (control / 'control').write_text(
         f'Package: cntrl-desktop\nVersion: {version("cntrl")}\nArchitecture: {arch}\n'
         'Maintainer: CNTRL <cntrl@localhost>\n'
-        'Depends: git, libasound2t64, libegl1, libopengl0, libusb-1.0-0, '
-        'libxcb-cursor0, libxkbcommon-x11-0\n'
+        'Depends: git, libasound2t64, libegl1, libopengl0, libpulse0, libudev1, '
+        'libusb-1.0-0, '
+        'libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, libxcb-shape0, '
+        'libxkbcommon-x11-0\n'
         'Description: Set up and try your MIDI pedal\n'
     )
     copytree(application, package_root / 'usr/lib/cntrl-desktop', symlinks=True)
     desktop = package_root / 'usr/share/applications'
     desktop.mkdir(parents=True)
     copyfile(root / 'scripts/cntrl.desktop', desktop / 'cntrl.desktop')
+    rules = package_root / 'usr/lib/udev/rules.d'
+    rules.mkdir(parents=True)
+    copyfile(
+        root / 'cntrl/maker/morningstar/mc/distribution/70-cntrl-mc6-pro.rules',
+        rules / '70-cntrl-mc6-pro.rules',
+    )
     installer = working / f'CNTRL-linux-{arch}.deb'
     subprocess.run(
         [
