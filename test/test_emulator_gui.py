@@ -28,6 +28,7 @@ from cntrl.emulator.layout import EmulatorLayout, Placement
 from cntrl.emulator.localization import dialog_messages, messages
 from cntrl.emulator.page_editor import PageEditor
 from cntrl.emulator.sequence_editor import SequenceEditor
+from cntrl.emulator.sound_editor import SoundEditor
 from cntrl.localization import catalogue
 from cntrl.maker.morningstar.mc.emulator.profiles import built_doom_host
 from cntrl.models import Button, Controller
@@ -381,11 +382,41 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     relocated.resize(640, 750)
     assert relocated.panes is not None
     assert relocated.panes.orientation() == QtCore.Qt.Orientation.Vertical
-    relocated.close()
+
+    def leave_sound_draft() -> None:
+        dialog = relocated.authoring_dialog
+        assert isinstance(dialog, SoundEditor)
+        dialog.name.setText('Unfinished sound')
+        dialog.program.lineEdit().setText('12')
+        dialog.name.setFocus()
+        relocated.close()
+
+    QtCore.QTimer.singleShot(0, leave_sound_draft)
+    relocated.add_sound()
     wait_for(lambda: not relocated.isVisible())
     found = DesktopWindow(preferences, source)
+    found.show()
     found.resume()
     assert found.folder == moved.resolve()
+    found.start_preview()
+    observed: list[tuple[str, str, str]] = []
+    timer = QtCore.QTimer()
+
+    def inspect_restored_draft() -> None:
+        if isinstance(dialog := found.authoring_dialog, SoundEditor):
+            draft = dialog.draft()
+            observed.append((draft.name, draft.program, draft.focus))
+            dialog.reject()
+            timer.stop()
+
+    timer.timeout.connect(inspect_restored_draft)
+    timer.start(10)
+    wait_for(lambda: bool(observed))
+    assert observed == [('Unfinished sound', '12', 'name')]
+    assert (
+        'Unfinished sound'
+        not in project.current_settings(moved, project.load(moved)).patches
+    )
     found.close_project()
     wait_for(lambda: found.folder is None)
     found.close()

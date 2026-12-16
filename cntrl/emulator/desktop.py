@@ -39,10 +39,10 @@ from .backend import Session
 from .cli import Emulate, profile_layouts, session_inputs
 from .gui import EmulatorWindow
 from .layout import EmulatorLayout
-from .page_editor import PageEditor
+from .page_editor import PageDraft, PageEditor
 from .pedal_review import PedalReview, shown_value
-from .sequence_editor import SequenceEditor
-from .sound_editor import SoundEditor
+from .sequence_editor import SequenceDraft, SequenceEditor
+from .sound_editor import SoundDraft, SoundEditor
 from .switch_editor import SwitchDraft, SwitchEditor
 
 
@@ -68,9 +68,11 @@ class Preferences(BaseModel, frozen=True):
     editor_focused: bool = False
     panes: str = ''
     switch_draft: SwitchDraft | None = None
+    authoring_draft: SoundDraft | PageDraft | SequenceDraft | None = None
     pedal_review: Path | None = None
     review_choices: list[str] = Field(default_factory=list)
     review_serial: str = ''
+    review_scroll: int = 0
     installation_request: Path | None = None
     pedal_copy: PedalCopy | None = None
     pedal_preview: PedalPreview | None = None
@@ -87,6 +89,10 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.preview_files = ExitStack()
         self.after_preview: Callable[[], None] | None = None
         self.switch_editor: SwitchEditor | None = None
+        self.authoring_dialog: QtWidgets.QDialog | None = None
+        self.capture_draft: (
+            Callable[[], SoundDraft | PageDraft | SequenceDraft] | None
+        ) = None
         self.pedal_review: PedalReview | None = None
         self.installation_process: subprocess.Popen[bytes] | None = None
         self.installation_timer = QtCore.QTimer(self)
@@ -413,9 +419,11 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.preferences = self.preferences.model_copy(
                 update={
                     'switch_draft': None,
+                    'authoring_draft': None,
                     'pedal_review': None,
                     'review_choices': [],
                     'review_serial': '',
+                    'review_scroll': 0,
                 }
             )
         if same_project and self.preferences.panes:
@@ -602,7 +610,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             value = project.load(self.folder)
             settings = project.current_settings(self.folder, value)
             dialog = SoundEditor(settings, self.preview.session.target, self)
-            while dialog.exec():
+            if isinstance(draft := self.preferences.authoring_draft, SoundDraft):
+                dialog.restore(draft)
+            while self.run_editor(dialog, dialog.draft):
                 try:
                     name, patch, instrument = dialog.sound()
                     project.add_sound(
@@ -650,7 +660,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             binary = setup_bundle.unpack(self.preview_bundle.read_bytes())[name]
             compiled = Setup.model_validate(tomlkit.parse(resolved.export(binary)))
             dialog = PageEditor(compiled.regions, self)
-            if not dialog.exec():
+            if isinstance(draft := self.preferences.authoring_draft, PageDraft):
+                dialog.restore(draft)
+            if not self.run_editor(dialog, dialog.draft):
                 return
             fields: dict[str, JsonValue] = {
                 f'regions.{region}': PageRegion(pages=pages).model_dump(mode='json')
@@ -853,6 +865,32 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.edit_switch()
         if self.preferences.pedal_review is not None:
             self.open_pedal_review()
+        if isinstance(draft := self.preferences.authoring_draft, SoundDraft):
+            QtCore.QTimer.singleShot(0, self.add_sound)
+        elif isinstance(draft, PageDraft):
+            QtCore.QTimer.singleShot(0, self.edit_pages)
+        elif isinstance(draft, SequenceDraft):
+            QtCore.QTimer.singleShot(
+                0, self.add_song if draft.kind == 'song' else self.add_setlist
+            )
+
+    def run_editor(
+        self,
+        dialog: QtWidgets.QDialog,
+        capture: Callable[[], SoundDraft | PageDraft | SequenceDraft],
+    ) -> int:
+        self.authoring_dialog = dialog
+        self.capture_draft = capture
+        try:
+            return dialog.exec()
+        finally:
+            self.authoring_dialog = None
+            self.capture_draft = None
+            if not self.quitting and self.preferences.authoring_draft is not None:
+                self.preferences = self.preferences.model_copy(
+                    update={'authoring_draft': None}
+                )
+                self.save_preferences()
 
     def preview_pedal(self) -> None:
         if self.folder is None:
@@ -941,9 +979,11 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 'draft': '',
                 'draft_setup': '',
                 'switch_draft': None,
+                'authoring_draft': None,
                 'pedal_review': None,
                 'review_choices': [],
                 'review_serial': '',
+                'review_scroll': 0,
                 'pedal_preview': None,
             }
         )
@@ -1065,6 +1105,15 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 'This updates the setup if it is already on the pedal.',
             ):
                 return
+            progress = QtWidgets.QProgressDialog(
+                'Preparing the setup and checking the pedal…', '', 0, 2, self
+            )
+            progress.setWindowTitle('Copy to Pedal')
+            progress.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
+            progress.setWindowFlag(QtCore.Qt.WindowType.WindowCloseButtonHint, False)
+            progress.setCancelButton(None)
+            progress.setMinimumDuration(0)
+            progress.setValue(0)
 
             def remember(snapshot: Path, payload: bytes, uploaded: list[str]) -> None:
                 self.preferences = self.preferences.model_copy(
@@ -1082,16 +1131,22 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     }
                 )
                 self.save_preferences()
+                progress.setLabelText('Writing the setup and reading it back…')
+                progress.setValue(1)
 
             try:
-                run_setup(
-                    SetupCopy(
-                        document=[str(self.folder / project.PROJECT_FILE)],
-                        port=device.port,
-                        overwrite=True,
-                    ),
-                    prepared=remember,
-                )
+                try:
+                    run_setup(
+                        SetupCopy(
+                            document=[str(self.folder / project.PROJECT_FILE)],
+                            port=device.port,
+                            overwrite=True,
+                        ),
+                        prepared=remember,
+                    )
+                finally:
+                    progress.close()
+                    progress.deleteLater()
             except setup_sync.UploadReviewRequired:
                 self.review_pedal(device)
                 return
@@ -1178,7 +1233,13 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 )
             dialog = SequenceEditor(title, options, self)
             target = self.preview.session.target
-            while dialog.exec():
+            kind = 'setlist' if setlist else 'song'
+            if (
+                isinstance(draft := self.preferences.authoring_draft, SequenceDraft)
+                and draft.kind == kind
+            ):
+                dialog.restore(draft)
+            while self.run_editor(dialog, lambda: dialog.draft(kind)):
                 name = dialog.name.text().strip()
                 try:
                     if setlist:
@@ -1367,6 +1428,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 'pedal_review': report.relative_to(self.folder),
                 'review_choices': [],
                 'review_serial': device.serial,
+                'review_scroll': 0,
             }
         )
         self.open_pedal_review()
@@ -1414,6 +1476,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.pedal_review = PedalReview(review, self, self.preferences.review_choices)
         self.pedal_review.finished.connect(self.finish_pedal_review)
         self.pedal_review.show()
+        self.pedal_review.table.verticalScrollBar().setValue(
+            self.preferences.review_scroll
+        )
 
     def finish_pedal_review(self, result: int) -> None:
         dialog = self.pedal_review
@@ -1451,7 +1516,12 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 [p for p in changed if p.name != project.PROJECT_FILE],
             )
         self.preferences = self.preferences.model_copy(
-            update={'pedal_review': None, 'review_choices': [], 'review_serial': ''}
+            update={
+                'pedal_review': None,
+                'review_choices': [],
+                'review_serial': '',
+                'review_scroll': 0,
+            }
         )
         self.save_preferences()
         dialog.deleteLater()
@@ -1520,12 +1590,20 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     'switch_draft': self.switch_editor.draft()
                     if self.switch_editor is not None
                     else None,
+                    'authoring_draft': self.capture_draft()
+                    if self.capture_draft is not None
+                    else self.preferences.authoring_draft,
                     'review_choices': [c.value for c in self.pedal_review.choices()]
                     if self.pedal_review is not None
                     else self.preferences.review_choices,
+                    'review_scroll': self.pedal_review.table.verticalScrollBar().value()
+                    if self.pedal_review is not None
+                    else self.preferences.review_scroll,
                 }
             )
             self.save_preferences()
+            if self.authoring_dialog is not None:
+                self.authoring_dialog.reject()
             if self.switch_editor is not None:
                 self.switch_editor.hide()
             if self.pedal_review is not None:

@@ -1,8 +1,23 @@
 """Choose an instrument and program number for a named sound."""
 
+from typing import Literal
+
+from pydantic import BaseModel
 from PySide6 import QtWidgets
 
 from ..browser import models
+
+
+class SoundDraft(BaseModel, frozen=True):
+    kind: Literal['sound'] = 'sound'
+    name: str
+    instrument: str
+    instrument_name: str
+    output: str
+    channel: str
+    program: str
+    bank: str
+    focus: str = ''
 
 
 class SoundEditor(QtWidgets.QDialog):
@@ -58,6 +73,8 @@ class SoundEditor(QtWidgets.QDialog):
         show_instrument_fields()
 
     def sound(self) -> tuple[str, models.ProgramChange, models.Instrument | None]:
+        for field in (self.channel, self.program, self.bank):
+            field.interpretText()
         existing = str(self.instrument.currentData())
         alias = existing or self.instrument_name.text().strip()
         instrument = (
@@ -77,3 +94,49 @@ class SoundEditor(QtWidgets.QDialog):
             bank=bank if bank >= 0 else None,
         )
         return self.name.text().strip(), patch, instrument
+
+    def draft(self) -> SoundDraft:
+        focus = self.focusWidget()
+        return SoundDraft(
+            name=self.name.text(),
+            instrument=str(self.instrument.currentData()),
+            instrument_name=self.instrument_name.text(),
+            output=str(self.midi_output.currentData()),
+            channel=self.channel.cleanText(),
+            program=self.program.cleanText(),
+            bank=self.bank.text(),
+            focus=next(
+                (
+                    n
+                    for n, field in self.fields.items()
+                    if focus is not None
+                    and (field is focus or field.isAncestorOf(focus))
+                ),
+                '',
+            ),
+        )
+
+    def restore(self, draft: SoundDraft) -> None:
+        self.name.setText(draft.name)
+        if (index := self.instrument.findData(draft.instrument)) >= 0:
+            self.instrument.setCurrentIndex(index)
+        self.instrument_name.setText(draft.instrument_name)
+        if (index := self.midi_output.findData(draft.output)) >= 0:
+            self.midi_output.setCurrentIndex(index)
+        self.channel.lineEdit().setText(draft.channel)
+        self.program.lineEdit().setText(draft.program)
+        self.bank.lineEdit().setText(draft.bank)
+        if draft.focus in self.fields:
+            self.fields[draft.focus].setFocus()
+
+    @property
+    def fields(self) -> dict[str, QtWidgets.QWidget]:
+        return {
+            'name': self.name,
+            'instrument': self.instrument,
+            'instrument_name': self.instrument_name,
+            'output': self.midi_output,
+            'channel': self.channel,
+            'program': self.program,
+            'bank': self.bank,
+        }

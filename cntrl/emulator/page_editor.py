@@ -1,8 +1,21 @@
 """Reorder the pages already available on a project’s controller."""
 
+from collections import Counter
+from typing import Literal
+
+from pydantic import BaseModel
 from PySide6 import QtCore, QtWidgets
 
 from ..browser.models import PageRegion
+
+
+class PageDraft(BaseModel, frozen=True):
+    kind: Literal['pages'] = 'pages'
+    regions: dict[str, list[str]]
+    region: str
+    selection: int
+    scroll: int
+    focus: str
 
 
 class PageEditor(QtWidgets.QDialog):
@@ -14,10 +27,12 @@ class PageEditor(QtWidgets.QDialog):
         self.regions = {name: list(region.pages) for name, region in regions.items()}
         column = QtWidgets.QVBoxLayout(self)
         self.region = QtWidgets.QComboBox()
+        self.region.setObjectName('region')
         for name in regions:
             self.region.addItem(name.replace('-', ' ').title(), name)
         column.addWidget(self.region)
         self.pages = QtWidgets.QListWidget()
+        self.pages.setObjectName('pages')
         column.addWidget(self.pages)
         controls = QtWidgets.QHBoxLayout()
         for label, amount in [('Move Up', -1), ('Move Down', 1)]:
@@ -58,3 +73,27 @@ class PageEditor(QtWidgets.QDialog):
         item = self.pages.takeItem(row)
         self.pages.insertItem(destination, item)
         self.pages.setCurrentItem(item)
+
+    def draft(self) -> PageDraft:
+        focus = self.focusWidget()
+        return PageDraft(
+            regions=self.regions,
+            region=str(self.region.currentData()),
+            selection=self.pages.currentRow(),
+            scroll=self.pages.verticalScrollBar().value(),
+            focus=focus.objectName() if focus is not None else '',
+        )
+
+    def restore(self, draft: PageDraft) -> None:
+        for region, pages in draft.regions.items():
+            if region in self.regions and Counter(pages) == Counter(
+                self.regions[region]
+            ):
+                self.regions[region] = list(pages)
+        if (index := self.region.findData(draft.region)) >= 0:
+            self.region.setCurrentIndex(index)
+        self.show_region()
+        self.pages.setCurrentRow(draft.selection)
+        self.pages.verticalScrollBar().setValue(draft.scroll)
+        if draft.focus and (widget := self.findChild(QtWidgets.QWidget, draft.focus)):
+            widget.setFocus()

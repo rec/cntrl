@@ -17,7 +17,7 @@ class PedalReview(QtWidgets.QDialog):
         self.resize(800, 360)
         self.selections: list[QtWidgets.QComboBox] = []
         rows = QtWidgets.QVBoxLayout(self)
-        table = QtWidgets.QTableWidget(len(review.changes), 5)
+        table = self.table = QtWidgets.QTableWidget(len(review.changes), 5)
         table.setHorizontalHeaderLabels(
             ['Setting', 'Last Copy', 'Computer', 'Pedal', 'Keep']
         )

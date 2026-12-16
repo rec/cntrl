@@ -1,6 +1,19 @@
 """Build an ordered list of sounds or songs."""
 
+from typing import Literal
+
+from pydantic import BaseModel
 from PySide6 import QtWidgets
+
+
+class SequenceDraft(BaseModel, frozen=True):
+    kind: Literal['song', 'setlist']
+    name: str
+    available: str
+    entries: list[str]
+    selection: int
+    scroll: int
+    focus: str
 
 
 class SequenceEditor(QtWidgets.QDialog):
@@ -16,12 +29,14 @@ class SequenceEditor(QtWidgets.QDialog):
         self.setWindowTitle(title)
         form = QtWidgets.QFormLayout(self)
         self.name = QtWidgets.QLineEdit()
+        self.name.setObjectName('name')
         if ask_name:
             form.addRow('Name', self.name)
         else:
             self.name.hide()
         actions = QtWidgets.QHBoxLayout()
         self.available = QtWidgets.QComboBox()
+        self.available.setObjectName('available')
         self.available.addItems(names)
         actions.addWidget(self.available, 1)
         add = QtWidgets.QPushButton('Add')
@@ -30,6 +45,7 @@ class SequenceEditor(QtWidgets.QDialog):
         actions.addWidget(add)
         form.addRow(actions)
         self.entries = QtWidgets.QListWidget()
+        self.entries.setObjectName('entries')
         form.addRow(self.entries)
         ordering = QtWidgets.QHBoxLayout()
         for label, amount in [('Move Up', -1), ('Move Down', 1)]:
@@ -63,3 +79,24 @@ class SequenceEditor(QtWidgets.QDialog):
 
     def sequence(self) -> list[str]:
         return [self.entries.item(row).text() for row in range(self.entries.count())]
+
+    def draft(self, kind: Literal['song', 'setlist']) -> SequenceDraft:
+        focus = self.focusWidget()
+        return SequenceDraft(
+            kind=kind,
+            name=self.name.text(),
+            available=self.available.currentText(),
+            entries=self.sequence(),
+            selection=self.entries.currentRow(),
+            scroll=self.entries.verticalScrollBar().value(),
+            focus=focus.objectName() if focus is not None else '',
+        )
+
+    def restore(self, draft: SequenceDraft) -> None:
+        self.name.setText(draft.name)
+        self.available.setCurrentText(draft.available)
+        self.entries.addItems(draft.entries)
+        self.entries.setCurrentRow(draft.selection)
+        self.entries.verticalScrollBar().setValue(draft.scroll)
+        if draft.focus and (widget := self.findChild(QtWidgets.QWidget, draft.focus)):
+            widget.setFocus()
