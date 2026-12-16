@@ -16,7 +16,7 @@ pytest.importorskip('middy')
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from cntrl import crashes
-from cntrl.browser import cli, project, project_history, resolved, setup_bundle
+from cntrl.browser import cli, devices, project, project_history, resolved, setup_bundle
 from cntrl.browser.models import MidiEndpoint, Target, TargetDisplay
 from cntrl.emulator import gui
 from cntrl.emulator.backend import MAX_REPLAY_ADVANCE_US, OutputEvent, Session
@@ -340,6 +340,64 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     assert settings.regions['tools'].pages[:2] == ['status', 'contact']
     reopened.close()
     wait_for(lambda: not reopened.isVisible())
+    monkeypatch.chdir(tmp_path)
+    moved = folder.rename(tmp_path / 'moved project')
+    relocated = DesktopWindow(preferences, source)
+    relocated.show()
+    relocated.resume()
+    find_folder = next(
+        button
+        for button in relocated.findChildren(QtWidgets.QPushButton)
+        if button.text() == 'Find Folder…'
+    )
+    monkeypatch.setattr(
+        QtWidgets.QFileDialog, 'getExistingDirectory', lambda *_: str(moved)
+    )
+    find_folder.setFocus()
+    QtTest.QTest.keyClick(find_folder, QtCore.Qt.Key.Key_Space)
+    wait_for(lambda: relocated.preview is not None)
+    assert relocated.folder == moved.resolve()
+    assert 'Rehearsal' in relocated.windowTitle()
+    relocated.resize(640, 750)
+    assert relocated.panes is not None
+    assert relocated.panes.orientation() == QtCore.Qt.Orientation.Vertical
+    relocated.close()
+    wait_for(lambda: not relocated.isVisible())
+    found = DesktopWindow(preferences, source)
+    found.resume()
+    assert found.folder == moved.resolve()
+    found.close_project()
+    wait_for(lambda: found.folder is None)
+    found.close()
+    closed = DesktopWindow(preferences, source)
+    closed.resume()
+    assert closed.folder is None
+    closed.close()
+
+
+def test_desktop_uses_the_selected_controller_when_two_pedals_are_connected(
+    application: QtWidgets.QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connected = [
+        devices.Device(port=Path('first'), name='CNTRL MC6 Pro', serial='A'),
+        devices.Device(port=Path('second'), name='CNTRL MC6 Pro', serial='B'),
+    ]
+    monkeypatch.setattr(devices, 'connected', lambda: connected)
+    window = DesktopWindow(tmp_path / 'preferences.toml', tmp_path)
+
+    def choose() -> None:
+        dialog = application.activeModalWidget()
+        assert isinstance(dialog, QtWidgets.QInputDialog)
+        combo = dialog.findChild(QtWidgets.QComboBox)
+        assert combo is not None
+        combo.setCurrentIndex(1)
+        dialog.accept()
+
+    QtCore.QTimer.singleShot(0, choose)
+    assert window.choose_pedal() == connected[1]
+    window.close()
 
 
 @pytest.mark.parametrize('approve', [False, True])

@@ -4,6 +4,7 @@ import os
 import platform
 import subprocess
 import sys
+import time
 from importlib.metadata import distribution, version
 from pathlib import Path
 from shutil import copyfile, copytree, which
@@ -153,21 +154,28 @@ def macos_installer(application: Path, staging: Path, working: Path) -> None:
     )
     (volume / 'Applications').symlink_to('/Applications', target_is_directory=True)
     installer = working / f'CNTRL-macos-{platform.machine()}.dmg'
-    subprocess.run(
-        [
-            'hdiutil',
-            'create',
-            '-ov',
-            '-volname',
-            'CNTRL',
-            '-format',
-            'UDZO',
-            '-srcfolder',
-            str(volume),
-            str(installer),
-        ],
-        check=True,
-    )
+    create_image = [
+        'hdiutil',
+        'create',
+        '-ov',
+        '-volname',
+        'CNTRL',
+        '-format',
+        'UDZO',
+        '-srcfolder',
+        str(volume),
+        str(installer),
+    ]
+    for attempt in range(3):
+        result = subprocess.run(
+            create_image, capture_output=True, text=True, check=False
+        )
+        if result.returncode == 0:
+            break
+        print(result.stderr, file=sys.stderr, end='')
+        if 'Resource busy' not in result.stderr or attempt == 2:
+            result.check_returncode()
+        time.sleep(2)
     mount = staging / 'mounted'
     subprocess.run(
         [

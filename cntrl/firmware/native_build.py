@@ -53,7 +53,9 @@ def build_native(
         base = Path('build/native').resolve()
         name = sources[0].stem
         configuration = arguments
-    identity = sha256(repr((configuration, environment)).encode()).hexdigest()[:16]
+    identity = sha256(repr((base, configuration, environment)).encode()).hexdigest()[
+        :16
+    ]
     build = base / f'{name}-{identity}'
     cmake = tools['cmake']
     project = Path(__file__).with_name('native_build')
@@ -61,7 +63,9 @@ def build_native(
         (p for p in includes if (p.parent / 'src/document.cpp').is_file()), None
     )
     if core_include is not None:
+        core_base = Path('build/native').resolve()
         core_configuration = (
+            core_base,
             core_include.as_posix(),
             project.resolve().as_posix(),
             tools,
@@ -72,7 +76,7 @@ def build_native(
             which('ccache'),
         )
         core_identity = sha256(repr(core_configuration).encode()).hexdigest()[:16]
-        core = Path('build/native').resolve() / f'core-{core_identity}'
+        core = core_base / f'core-{core_identity}'
         arguments['CORE_DIRECTORY'] = core.as_posix()
         with writer_lock(core, operation='native library build', timeout=180):
             # Ninja regenerates its build graph if the CMake inputs change.

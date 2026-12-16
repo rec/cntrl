@@ -771,7 +771,12 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     session.close()
                     raise
                 self.preview_files = files.pop_all()
-        except (OSError, ValueError, ParseError) as error:
+        except (
+            OSError,
+            ValueError,
+            ParseError,
+            subprocess.CalledProcessError,
+        ) as error:
             self.preview_area.addWidget(
                 QtWidgets.QLabel('The preview could not start.')
             )
