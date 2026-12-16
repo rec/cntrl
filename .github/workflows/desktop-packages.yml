@@ -11,7 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2025, ubuntu-24.04]
+        # The pinned middy revision qualifies on Visual Studio 2022.
+        os: [macos-15, windows-2022, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -23,7 +24,7 @@ jobs:
         if: runner.os == 'Windows'
       - name: Install Linux build and Qt dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build libasound2-dev libudev-dev pkg-config libegl1 libopengl0 libusb-1.0-0 libxcb-cursor0 libxkbcommon-x11-0
+        run: sudo apt-get update && sudo apt-get install -y build-essential clang cmake ninja-build libasound2-dev libudev-dev pkg-config libegl1 libopengl0 libusb-1.0-0 libxcb-cursor0 libxkbcommon-x11-0
       - name: Install macOS build dependencies
         if: runner.os == 'macOS'
         run: brew install ninja
@@ -37,6 +38,8 @@ jobs:
       - name: Provision pinned native rasterizer
         run: uv run --no-sync python -m cntrl.fonts.provision
       - name: Package and exercise the bundled app
+        env:
+          CXX: ${{ runner.os == 'Windows' && 'cl' || 'clang++' }}
         run: uv run --no-sync scripts/package_desktop.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
