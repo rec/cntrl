@@ -37,7 +37,7 @@ def adapt(base: models.Target, controller: str, mirror: bool = False) -> models.
     """
     if controller not in ('mc6_pro', 'mc8_pro'):
         raise EmulatorError(f'no Morningstar emulator profile for {controller}')
-    if mirror and controller != 'mc6_pro':
+    if mirror and controller.replace('_', '-') not in MIRROR_CONTROLLERS:
         raise EmulatorError(
             'live mirroring requires a verified physical target profile'
         )
@@ -99,6 +99,9 @@ def adapt(base: models.Target, controller: str, mirror: bool = False) -> models.
         ),
     )
     return models.Target.model_validate(data)
+
+
+MIRROR_CONTROLLERS = ('mc6-pro',)
 
 
 def export(

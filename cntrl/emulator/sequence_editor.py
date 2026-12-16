@@ -4,17 +4,28 @@ from PySide6 import QtWidgets
 
 
 class SequenceEditor(QtWidgets.QDialog):
-    def __init__(self, title: str, names: list[str], parent: QtWidgets.QWidget) -> None:
+    def __init__(
+        self,
+        title: str,
+        names: list[str],
+        parent: QtWidgets.QWidget,
+        *,
+        ask_name: bool = True,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
         form = QtWidgets.QFormLayout(self)
         self.name = QtWidgets.QLineEdit()
-        form.addRow('Name', self.name)
+        if ask_name:
+            form.addRow('Name', self.name)
+        else:
+            self.name.hide()
         actions = QtWidgets.QHBoxLayout()
         self.available = QtWidgets.QComboBox()
         self.available.addItems(names)
         actions.addWidget(self.available, 1)
         add = QtWidgets.QPushButton('Add')
+        add.setEnabled(bool(names))
         add.clicked.connect(self.add_entry)
         actions.addWidget(add)
         form.addRow(actions)

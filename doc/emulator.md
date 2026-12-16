@@ -11,7 +11,7 @@ cntrl project scroll "250 ms"
 
 ## Edit and copy a project setup
 
-Use **Add Sound** to name a program on your MIDI instrument. Choose **Edit Switches** to assign that sound to a switch. Add a second sound if you want the switch to alternate between them. On the MC6 Pro, press **F** until you reach **Switches**, then **C** to open it and try your assignment.
+Use **Add Sound** to name a program on your MIDI instrument. Choose **Edit Switches** to assign that sound to a switch. Use **Alternate with** or **More States** to play sounds in order on successive presses. On the MC6 Pro, press **F** until you reach **Switches**, then **C** to open it and try your assignment.
 
 Connect your pedal by USB and choose **Copy to Pedal**. If it is running its original firmware, the app offers to install CNTRL. If USB disconnects during a copy, reconnect the same pedal and choose **Pedal → Check Interrupted Copy**.
 
@@ -39,14 +39,14 @@ Click **B** until Flute is highlighted, then **A**. Check **MIDI and errors** fo
 
 Choose **Host MIDI…** again to disconnect. If the names don’t match the sounds you hear, check the instrument’s current bank and [program numbers](instrument-definitions.md).
 
-## Start from a saved pedal
+## Preview a connected pedal
 
-To try the settings from a connected pedal, use its [serial port](setup-sync.md) in place of `COM4`.
+Choose **Pedal → Preview Pedal** to try the setup currently selected on a connected MC6 Pro. The app reads the pedal’s compiled setups, assets, languages and preferences. Changes you try in the preview stay on the computer. Choose **Preview Project** to return to the project, or **Import Pedal Setup** to recover a setup you can edit.
+
+From the command line, use your pedal’s [serial port](setup-sync.md) in place of `COM4`.
 
 ```sh
 cntrl emulate --port COM4
 ```
-
-The preview starts with the pedal’s saved setups, selection, assets and preferences. Edits in the window stay on the computer.
 
 For file previews, use `cntrl emulate show.toml --storage trial` with a new directory to keep an experiment separate. You can also [save and repeat your switch presses](replay.md).

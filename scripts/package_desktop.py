@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 from cntrl.emulator.backend import build
 from cntrl.emulator.cli import export_profile, load_target, profile_layouts
+from cntrl.maker.morningstar.mc.emulator.profiles import MIRROR_CONTROLLERS
 from cntrl.source_files import file_sha256
 
 
@@ -48,11 +49,15 @@ def package(root: Path) -> None:
         '--osx-bundle-identifier',
         'org.rec.cntrl',
     ]
-    for controller in profile_layouts():
-        profile = stage / controller
-        _, target = export_profile(controller, profile)
+    profiles = [(controller, False) for controller in profile_layouts()] + [
+        (controller, True) for controller in MIRROR_CONTROLLERS
+    ]
+    for controller, mirror in profiles:
+        relative = f'{controller}/mirror' if mirror else controller
+        profile = stage / relative
+        _, target = export_profile(controller, profile, mirror=mirror)
         executable = build(load_target(target), profile, root)
-        destination = f'cntrl/emulator/profiles/{controller}'
+        destination = f'cntrl/emulator/profiles/{relative}'
         for path in (
             target,
             profile / 'target_capabilities.h',

@@ -1,6 +1,7 @@
 """A mirrored session boots its saved selection and language without new defaults."""
 
 from pathlib import Path
+from shutil import copy2
 
 import pytest
 
@@ -12,8 +13,9 @@ from cntrl.browser import (
     storage_info,
     transport,
 )
-from cntrl.emulator import backend, cli, mirror
+from cntrl.emulator import backend, checkpoint, cli, mirror
 from cntrl.emulator.layout import EmulatorLayout
+from cntrl.firmware.capabilities import header
 from cntrl.maker.morningstar.mc.emulator import profiles
 
 
@@ -26,6 +28,7 @@ class StoredPedal(transport.SetupClient):
         self.directory = directory
         self.bundle = bundle
         self.status = status
+        self.scan_count = 0
 
     def current(self) -> str:
         return 'second'
@@ -40,7 +43,8 @@ class StoredPedal(transport.SetupClient):
         if command == 'CNTRL MIRROR GENERATION':
             return 'CNTRL MIRROR 1'
         assert command == 'CNTRL STATUS'
-        return self.status
+        self.scan_count += 1
+        return f'{self.status} dma_switch_scans={self.scan_count}'
 
 
 def test_mirrored_native_session_keeps_selection_language_and_installed_packs(
@@ -136,7 +140,11 @@ def test_mirrored_native_session_keeps_selection_language_and_installed_packs(
     def download(
         port: Path, storage: Path | None, controller: str | None
     ) -> tuple[str, Path, Path]:
-        return 'mc6-pro', mirror.capture(pedal, captured, status), captured
+        return (
+            'mc6-pro',
+            mirror.capture(pedal, captured, pedal.request('CNTRL STATUS')),
+            captured,
+        )
 
     def compile_forbidden(
         sources: object, path: Path, *, loaded: object = None
@@ -157,6 +165,29 @@ def test_mirrored_native_session_keeps_selection_language_and_installed_packs(
         session.advance(1000000)
         assert session.frames['lcd-3'] == french
         assert not [m for m in session.messages if m.kind == 'error']
+
+    bundled = tmp_path / 'profile'
+    (bundled / 'target_capabilities.h').write_text(header(mirrored_target))
+    copy2(executable, bundled / executable.name)
+    monkeypatch.setattr(cli, 'bundled_profile', lambda controller, *, mirror: bundled)
+
+    def unavailable(*args: object) -> Path:
+        pytest.fail('A bundled mirror must work without the device or a toolchain.')
+
+    monkeypatch.setattr(cli, 'download', unavailable)
+    monkeypatch.setattr(cli, 'build', unavailable)
+    layout, target, binary, storage, setup = cli.session_inputs(
+        cli.Emulate(controller='mc6-pro', setup=setup, storage=storage),
+        compile_forbidden,
+        saved_mirror=True,
+    )
+    with (
+        checkpoint.restore(storage, binary, setup) as state,
+        backend.Session(layout, target, binary, state.live, setup) as session,
+    ):
+        assert session.mode == 'pedal mirror'
+        session.advance(1000000)
+        assert session.frames['lcd-3'] == french
 
 
 BASE = Path(__file__).parents[1]

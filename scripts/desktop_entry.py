@@ -8,9 +8,13 @@ from tempfile import TemporaryDirectory
 from PySide6 import QtCore, QtWidgets
 
 from cntrl.browser import project
-from cntrl.emulator.cli import profile_layouts
+from cntrl.browser.cli import compile_to_file
+from cntrl.emulator.backend import Session
+from cntrl.emulator.cli import Emulate, bundled_profile, profile_layouts, session_inputs
 from cntrl.emulator.desktop import DesktopWindow, main
 from cntrl.emulator.installation import run
+from cntrl.firmware.distribution import controller_directory
+from cntrl.maker.morningstar.mc.emulator.profiles import MIRROR_CONTROLLERS
 from cntrl.maker.morningstar.mc.firmware_upload import updater_path
 
 
@@ -35,7 +39,34 @@ def qualify(report: Path) -> None:
                 application.exit(1)
                 return
             results.append(f'{controller}: embedded native preview opened')
+            if controller in MIRROR_CONTROLLERS:
+                try:
+                    check_mirror(controller, window.folder)
+                except (OSError, ValueError, subprocess.SubprocessError) as error:
+                    report.write_text(str(error))
+                    application.exit(1)
+                    return
+                results.append(f'{controller}: bundled pedal mirror opened')
             open_next()
+
+        def check_mirror(controller: str, project_path: Path) -> None:
+            if bundled_profile(controller, mirror=True) is None:
+                raise ValueError(f'{controller}: packaged mirror profile is missing')
+            storage = folder / 'mirror-check'
+            storage.mkdir()
+            setup = storage / 'pedal-setup.bin'
+            value = project.load(project_path)
+            physical_target = controller_directory(controller) / 'target.toml'
+            inputs, _ = project.source_inputs(project_path, value, physical_target)
+            compile_to_file(inputs, setup)
+            command = Emulate(controller=controller, setup=setup, storage=storage)
+            layout, target, binary, storage, setup = session_inputs(
+                command, compile_to_file, saved_mirror=True
+            )
+            with Session(layout, target, binary, storage, setup) as session:
+                session.advance(1_000_000)
+                if not any(any(frame) for frame in session.frames.values()):
+                    raise ValueError(f'{controller}: packaged mirror did not draw')
 
         def open_next() -> None:
             controller = next(controllers, None)

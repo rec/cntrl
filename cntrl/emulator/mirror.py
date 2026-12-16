@@ -105,7 +105,9 @@ def capture(client: transport.SetupClient, directory: Path, status: str) -> Path
 
 def stable_status(status: str) -> list[str]:
     # Workload readings change continuously during the capture.
-    return [v for v in status.split() if not v.startswith('cpu_')]
+    return [
+        v for v in status.split() if not v.startswith(('cpu_', 'dma_switch_scans='))
+    ]
 
 
 def storage_generation(client: transport.SetupClient) -> str:

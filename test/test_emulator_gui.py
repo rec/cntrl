@@ -17,7 +17,7 @@ from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
 from cntrl import crashes
 from cntrl.browser import cli, devices, project, project_history, resolved, setup_bundle
-from cntrl.browser.models import MidiEndpoint, Target, TargetDisplay
+from cntrl.browser.models import MidiEndpoint, ProgramChange, Target, TargetDisplay
 from cntrl.emulator import gui
 from cntrl.emulator.backend import MAX_REPLAY_ADVANCE_US, OutputEvent, Session
 from cntrl.emulator.corrections import TranslationRegion
@@ -27,6 +27,7 @@ from cntrl.emulator.host_midi import HostMidi
 from cntrl.emulator.layout import EmulatorLayout, Placement
 from cntrl.emulator.localization import dialog_messages, messages
 from cntrl.emulator.page_editor import PageEditor
+from cntrl.emulator.sequence_editor import SequenceEditor
 from cntrl.localization import catalogue
 from cntrl.maker.morningstar.mc.emulator.profiles import built_doom_host
 from cntrl.models import Button, Controller
@@ -225,6 +226,12 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     draft = '250 m'
     project.create(folder, 'My pedal', 'mc6-pro')
     saved = project.add_setup(folder, 'Rehearsal', copy_current=True)
+    project.add_sound(
+        folder,
+        saved.current,
+        'Organ',
+        ProgramChange(type='program-change', instrument='keys', program=3),
+    )
     monkeypatch.chdir(folder)
     monkeypatch.setattr('sys.argv', ['cntrl', 'project', 'scroll', '250 ms'])
     cli.main()
@@ -271,6 +278,16 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     editor.switch.setCurrentText('B')
     editor.first.setCurrentText('Flute')
     editor.second.setCurrentIndex(editor.second.findData('Piano'))
+
+    def add_state() -> None:
+        states = editor.findChild(SequenceEditor)
+        assert states is not None
+        states.available.setCurrentText('Organ')
+        states.add_entry()
+        states.accept()
+
+    QtCore.QTimer.singleShot(0, add_state)
+    editor.more.click()
     window.duration.setText(draft)
     window.close()
     wait_for(lambda: not window.isVisible())
@@ -289,6 +306,7 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     assert editor.switch.currentText() == 'B'
     assert editor.first.currentText() == 'Flute'
     assert editor.second.currentData() == 'Piano'
+    assert editor.draft().additional == ['Organ']
     editor.accept()
     wait_for(
         lambda: (
@@ -302,7 +320,9 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     _, switch = project.find_switch(
         project.current_settings(folder, project.load(folder)), 'B'
     )
-    assert switch['steps'] == ['Flute', 'Piano']
+    assert switch.get('steps') == ['Flute', 'Piano', 'Organ'], (
+        reopened.statusBar().currentMessage()
+    )
     reopened.duration.setText('300 ms')
     reopened.duration.returnPressed.emit()
     wait_for(lambda: reopened.preview is not None and not reopened.preview.closing)

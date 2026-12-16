@@ -137,9 +137,10 @@ def caret_blink_interval_ms(period: str) -> int:
 
 
 def prepare(
-    command: Emulate, compile_setup: CompileSetup
+    command: Emulate, compile_setup: CompileSetup, *, saved_mirror: bool = False
 ) -> tuple[EmulatorLayout, Target, Path, Path]:
     """Resolve a profile and compile source inputs without starting the runtime."""
+    mirroring = command.port is not None or saved_mirror
     if command.port is not None:
         controller, setup, storage = download(
             command.port, command.storage, command.controller
@@ -150,15 +151,15 @@ def prepare(
     assert command.setup is not None
     storage = preview_storage(command)
     if (controller := command.preview_controller) is not None:
-        bundled = bundled_profile(controller)
-        if bundled is not None and command.port is None:
+        bundled = bundled_profile(controller, mirror=mirroring)
+        if bundled is not None:
             layout = EmulatorLayout.load(profile_layouts()[controller])
             target_path = bundled / 'target.toml'
         else:
             layout, target_path = export_profile(
                 controller,
                 storage / '.emulator-build' / 'profile',
-                mirror=command.port is not None,
+                mirror=mirroring,
                 doom_host=command.playable_doom_host,
             )
     else:
@@ -170,7 +171,7 @@ def prepare(
     with emulator_files():
         storage.mkdir(parents=True, exist_ok=True)
         setup_parent = command.setup.resolve().parent
-    if command.port is None:
+    if not mirroring:
         language_folder = storage / 'cntrl' / 'languages'
         with emulator_files():
             language_folder.mkdir(parents=True, exist_ok=True)
@@ -189,8 +190,10 @@ def prepare(
     overlay = setup_parent / 'device-globals.toml'
     global_folder = storage / 'cntrl' / 'global'
     with emulator_files():
-        needs_globals = overlay.is_file() and not any(
-            (global_folder / f'{i}.bin').exists() for i in range(2)
+        needs_globals = (
+            not mirroring
+            and overlay.is_file()
+            and not any((global_folder / f'{i}.bin').exists() for i in range(2))
         )
     if needs_globals:
         with emulator_files():
@@ -206,6 +209,8 @@ def prepare(
     setup = command.setup
     with emulator_files(), setup.open('rb') as source:
         compiled = source.read(4) in (b'CSTB', b'CNBF')
+    if mirroring and not compiled:
+        raise EmulatorError('The pedal snapshot does not contain a compiled bundle.')
     if not compiled:
         setup = storage / '.emulator-build' / 'setup' / 'setup.bin'
         with emulator_files():
@@ -280,10 +285,12 @@ def export_profile(
     )
 
 
-def bundled_profile(controller: str | None) -> Path | None:
+def bundled_profile(controller: str | None, *, mirror: bool = False) -> Path | None:
     if controller is None:
         return None
     directory = Path(__file__).with_name('profiles') / controller
+    if mirror:
+        directory = directory / 'mirror'
     return directory if (directory / 'target.toml').is_file() else None
 
 
@@ -395,23 +402,31 @@ def emulate_locked(command: Emulate, compile_setup: CompileSetup) -> None:
 
 
 def session_inputs(
-    command: Emulate, compile_setup: CompileSetup
+    command: Emulate, compile_setup: CompileSetup, *, saved_mirror: bool = False
 ) -> tuple[EmulatorLayout, Target, Path, Path, Path]:
-    layout, target, setup, storage = prepare(command, compile_setup)
-    for kind, suffix in [('fonts', '.cfont'), ('movies', '.cnsa')]:
-        for asset in (setup.parent / kind).glob(f'*{suffix}'):
-            destination = storage / 'cntrl' / kind / asset.name
-            with emulator_files():
-                if destination.exists():
-                    if not _same_asset(destination, asset):
-                        raise EmulatorError(
-                            f'emulator asset differs from saved session: {destination}'
-                        )
-                else:
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    copyfile(asset, destination)
-    bundled = bundled_profile(command.preview_controller)
-    if bundled is None or command.port is not None:
+    layout, target, setup, storage = prepare(
+        command, compile_setup, saved_mirror=saved_mirror
+    )
+    mirroring = command.port is not None or saved_mirror
+    if not mirroring:
+        for kind, suffix in [('fonts', '.cfont'), ('movies', '.cnsa')]:
+            for asset in (setup.parent / kind).glob(f'*{suffix}'):
+                destination = storage / 'cntrl' / kind / asset.name
+                with emulator_files():
+                    if destination.exists():
+                        if not _same_asset(destination, asset):
+                            raise EmulatorError(
+                                f'emulator asset differs from saved session: '
+                                f'{destination}'
+                            )
+                    else:
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        copyfile(asset, destination)
+    controller = (
+        layout.controller.replace('_', '-') if mirroring else command.preview_controller
+    )
+    bundled = bundled_profile(controller, mirror=mirroring)
+    if bundled is None:
         executable = build(target, storage / '.emulator-build', command.source_root)
     else:
         if (bundled / 'target_capabilities.h').read_text() != header(target):

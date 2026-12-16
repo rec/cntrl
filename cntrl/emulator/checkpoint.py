@@ -115,8 +115,9 @@ def restore(
         else:
             if (storage / 'cntrl').is_dir():
                 copytree(storage / 'cntrl', baseline / 'cntrl')
-            if (previous := storage / 'setup-source.sha256').is_file():
-                copyfile(previous, baseline / previous.name)
+            for name in ('setup-source.sha256', 'status-snapshot.bin', 'mirror.toml'):
+                if (previous := storage / name).is_file():
+                    copyfile(previous, baseline / name)
         # A newly compiled setup may refer to new generated assets.
         for kind in ('fonts', 'movies'):
             assets = storage / 'cntrl' / kind

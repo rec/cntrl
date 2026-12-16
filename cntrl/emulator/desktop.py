@@ -34,7 +34,7 @@ from ..browser.setup_sync_store import digest, read_review, write_record
 from ..file_lock import writer_lock
 from ..firmware.distribution import controller_directory
 from ..models import Button
-from . import checkpoint, installation
+from . import checkpoint, installation, mirror
 from .backend import Session
 from .cli import Emulate, profile_layouts, session_inputs
 from .gui import EmulatorWindow
@@ -49,6 +49,13 @@ from .switch_editor import SwitchDraft, SwitchEditor
 class PedalCopy(BaseModel, frozen=True):
     device: devices.Device
     upload: project_sync.PendingUpload
+
+
+class PedalPreview(BaseModel, frozen=True):
+    controller: str
+    directory: Path
+    setup_name: str
+    label: str
 
 
 class Preferences(BaseModel, frozen=True):
@@ -66,6 +73,7 @@ class Preferences(BaseModel, frozen=True):
     review_serial: str = ''
     installation_request: Path | None = None
     pedal_copy: PedalCopy | None = None
+    pedal_preview: PedalPreview | None = None
 
 
 class DesktopWindow(QtWidgets.QMainWindow):
@@ -114,6 +122,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
         menu.addSeparator()
         menu.addAction('Quit', self.close)
         pedal = self.menuBar().addMenu('Pedal')
+        pedal.addAction('Preview Pedal…', self.preview_pedal)
+        pedal.addAction('Preview Project', self.preview_project)
+        pedal.addAction('Import Pedal Setup…', self.import_pedal_setup)
         pedal.addAction('Install CNTRL Firmware…', self.install_firmware)
         pedal.addAction('Check Interrupted Copy', self.check_pedal_copy)
         pedal.addAction('Back Up Pedal…', self.back_up_pedal)
@@ -393,6 +404,11 @@ class DesktopWindow(QtWidgets.QMainWindow):
         panes.addWidget(editor)
         panes.setStretchFactor(0, 1)
         same_project = relocated or self.preferences.folder == str(folder)
+        if not same_project:
+            self.preferences = self.preferences.model_copy(
+                update={'pedal_preview': None}
+            )
+        editor.setEnabled(self.preferences.pedal_preview is None)
         if not same_project or self.preferences.draft_setup != value.current:
             self.preferences = self.preferences.model_copy(
                 update={
@@ -559,6 +575,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     choice.switch,
                     choice.first,
                     choice.second,
+                    additional=choice.additional,
                     target=self.preview.session.target
                     if self.preview is not None
                     else None,
@@ -745,19 +762,33 @@ class DesktopWindow(QtWidgets.QMainWindow):
         if self.folder is None or self.preview is not None or self.quitting:
             return
         folder = self.folder
-        storage = folder / '.cntrl' / 'preview' / self.setup_key
+        pedal = self.preferences.pedal_preview
+        storage = (
+            folder / '.cntrl' / 'preview' / self.setup_key
+            if pedal is None
+            else folder / pedal.directory
+        )
         try:
             command = Emulate(
-                setup=folder / project.PROJECT_FILE,
+                setup=(
+                    folder / project.PROJECT_FILE
+                    if pedal is None
+                    else storage / 'pedal-setup.bin'
+                ),
+                controller=pedal.controller if pedal is not None else None,
                 storage=storage,
                 source_root=self.source_root,
             )
             with ExitStack() as files:
                 files.enter_context(writer_lock(storage, operation='preview'))
                 layout, target, executable, storage, setup = session_inputs(
-                    command, compile_to_file
+                    command, compile_to_file, saved_mirror=pedal is not None
                 )
-                library = project_songs.prepare(folder, target, storage)
+                library = (
+                    project_songs.prepare(folder, target, storage)
+                    if pedal is None
+                    else None
+                )
                 state = files.enter_context(
                     checkpoint.restore(storage, executable, setup, library)
                 )
@@ -794,6 +825,12 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.preview_bundle = setup
         preview.session_finished.connect(self.preview_closed)
         self.preview_area.addWidget(preview)
+        if pedal is not None:
+            self.preview_area.insertWidget(
+                0,
+                QtWidgets.QLabel(f'Pedal preview · {pedal.label} · {pedal.setup_name}'),
+            )
+            return
         controls = target.controls
         advance = next(
             (b for b, a in controls.app_actions.items() if a == 'next-patch'), None
@@ -816,6 +853,57 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.edit_switch()
         if self.preferences.pedal_review is not None:
             self.open_pedal_review()
+
+    def preview_pedal(self) -> None:
+        if self.folder is None:
+            return
+        try:
+            if (device := self.choose_pedal()) is None:
+                return
+            controller = project.load(self.folder).controller
+            model, _, storage = mirror.download(
+                device.port, self.folder / '.cntrl' / 'mirrors', controller
+            )
+            metadata = tomlkit.parse((storage / 'mirror.toml').read_text())
+            preview = PedalPreview(
+                controller=model,
+                directory=storage.relative_to(self.folder),
+                setup_name=str(metadata['selected']),
+                label=device.label,
+            )
+            self.switch_preview(preview)
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+
+    def preview_project(self) -> None:
+        if self.preferences.pedal_preview is not None:
+            self.switch_preview(None)
+
+    def switch_preview(self, preview: PedalPreview | None) -> None:
+        assert self.folder is not None
+        self.preferences = self.preferences.model_copy(
+            update={
+                'pedal_preview': preview,
+                'draft': self.duration.text(),
+                'draft_setup': self.setup_key,
+            }
+        )
+        self.open_project(self.folder)
+
+    def import_pedal_setup(self) -> None:
+        if self.folder is None:
+            return
+        try:
+            if (device := self.choose_pedal()) is None:
+                return
+            value = project.load(self.folder)
+            with transport.SerialConnection(device.port) as connection:
+                client = transport.SetupClient(connection)
+                project_sync.check_controller(value, client)
+                name = client.current()
+            self.open_pedal_setup(device, name)
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
 
     def connect_midi_instrument(self) -> None:
         if self.preview is None:
@@ -856,6 +944,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 'pedal_review': None,
                 'review_choices': [],
                 'review_serial': '',
+                'pedal_preview': None,
             }
         )
         self.save_preferences()
@@ -1291,6 +1380,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             if self.confirm(
                 'Switch Setup', f'Open {name} to review its pedal changes?'
             ):
+                self.preferences = self.preferences.model_copy(
+                    update={'pedal_preview': None}
+                )
                 self.change_setup(matches[0])
             return
         if not self.confirm(
@@ -1307,6 +1399,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         run_setup(SetupDownload(names=[name], port=device.port, output=destination))
         project.add_setup(self.folder, name, sources=[relative / f'{name}.toml'])
         self.record_history(self.folder, f'Recover setup {name} from pedal', [relative])
+        self.preferences = self.preferences.model_copy(update={'pedal_preview': None})
         self.open_project(self.folder)
 
     def open_pedal_review(self) -> None:

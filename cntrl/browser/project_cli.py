@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 
 import tyro
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import devices, models, project, project_history, project_sync
 from .setup_sync_store import read_review
@@ -25,11 +25,12 @@ class Scroll(BaseModel, frozen=True):
 
 
 class Switch(BaseModel, frozen=True):
-    """Assign one sound or alternate two sounds on a physical switch."""
+    """Assign a sound or an ordered cycle of sounds to a physical switch."""
 
     switch: Annotated[str, tyro.conf.Positional]
     sound: Annotated[str, tyro.conf.Positional]
     alternate: str = ''
+    additional: list[str] = Field(default_factory=list)
     folder: Path = Path('.')
 
 
@@ -81,6 +82,7 @@ def run(command: Info | Scroll | Switch | Sync | SaveChanges) -> None:
             command.switch,
             command.sound,
             command.alternate,
+            additional=command.additional,
             target=preview_target(folder, value),
         )
         message = f'Change switch {command.switch}'

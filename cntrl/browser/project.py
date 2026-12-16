@@ -166,6 +166,7 @@ def set_switch(
     first: str,
     second: str = '',
     *,
+    additional: list[str] | None = None,
     target: models.Target | None = None,
 ) -> Project:
     value = load(folder)
@@ -173,7 +174,8 @@ def set_switch(
         raise ProjectError('The setup is no longer in the project.')
     setup = value.setups[key]
     settings = current_settings(folder, value.model_copy(update={'current': key}))
-    if first not in settings.patches or (second and second not in settings.patches):
+    states = [first, *([second] if second else []), *(additional or [])]
+    if any(s not in settings.patches for s in states):
         raise ProjectError('Choose a sound that belongs to this setup.')
     name, previous = find_switch(settings, button)
     assignment: dict[str, JsonValue] = {
@@ -184,8 +186,9 @@ def set_switch(
             if isinstance((value := previous.get(field)), (str, dict))
         },
     }
-    if second:
-        assignment.update(mode='cycle', steps=[first, second])
+    if len(states) > 1:
+        steps: list[JsonValue] = [*states]
+        assignment.update(mode='cycle', steps=steps)
     else:
         assignment['on'] = first
     models.SwitchAssignment.model_validate(assignment)
