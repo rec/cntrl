@@ -1,10 +1,11 @@
 """Review pedal edits without rewriting a project's original source files."""
 
+from enum import StrEnum, auto
 from pathlib import Path
 from typing import cast
 
 import tomlkit
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 
 from ..file_lock import writer_lock
 from ..firmware.distribution import controller_directory
@@ -22,6 +23,33 @@ from .setup_sync_store import (
     read_sync_file,
     write_record,
 )
+
+
+class UploadState(StrEnum):
+    verified = auto()
+    unchanged = auto()
+    changed = auto()
+
+
+class PendingUpload(BaseModel, frozen=True):
+    controller: str
+    name: str
+    snapshot: Path
+    uploaded: list[str]
+    checksum: str
+
+    def check(self, client: transport.SetupClient) -> UploadState:
+        with writer_lock(self.snapshot.parent.parent, operation='verify setup copy'):
+            if zip_backup.controller(client.request('CNTRL STATUS')) != self.controller:
+                raise SyncError('This is a different pedal model.')
+            current = digest(client.download_bundle())
+            if current == self.checksum:
+                setup_sync.finish_upload(client, self.snapshot, self.uploaded)
+                return UploadState.verified
+            before = self.snapshot.parent / 'bundle.before'
+            if current == digest(read_sync_file(before) if before.exists() else b''):
+                return UploadState.unchanged
+            return UploadState.changed
 
 
 class DifferentSetup(project.ProjectError):

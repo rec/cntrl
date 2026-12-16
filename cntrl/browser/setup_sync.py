@@ -47,6 +47,7 @@ from .setup_sync_store import (
     SyncError,
     SyncFileError,
     Value,
+    advance,
     base_record,
     baseline,
     check_pending,
@@ -61,6 +62,10 @@ from .setup_sync_store import (
     sync_files,
     write_record,
 )
+
+
+class UploadReviewRequired(SyncError):
+    """The copy would replace changes that have not been reviewed."""
 
 
 class Sync(data_files.Sources, frozen=True):
@@ -826,7 +831,7 @@ def prepare_upload(
                     )
                 prepared[n] = existing[n]
         if n in existing and n in bases and not same_saved_setup(existing[n], bases[n]):
-            raise SyncError(
+            raise UploadReviewRequired(
                 f'{n}: unreconciled pedal edits; run cntrl setup sync first. '
                 f'Backup: {folder}'
             )
@@ -835,7 +840,7 @@ def prepare_upload(
             and n not in bases
             and not same_saved_setup(existing[n], bundle.setups[n])
         ):
-            raise SyncError(
+            raise UploadReviewRequired(
                 f'{n}: no synchronization baseline; run cntrl setup sync and '
                 f'review the differences before uploading. Backup: {folder}'
             )
@@ -861,6 +866,23 @@ def prepare_upload(
         with sync_files():
             (uploaded / f'{n}.toml').write_bytes(text.encode())
     return result, uploaded
+
+
+def finish_upload(
+    client: transport.SetupClient, snapshot: Path, names: list[str]
+) -> None:
+    if (contact := device_globals.saved_contact()) is not None:
+        device_globals.sync_contact(contact, client=client)
+    capture_assets(
+        client, {n: read_sync_file(snapshot / f'{n}.bin') for n in names}, snapshot
+    )
+    live_globals = device_globals.capture(client)
+    if live_globals is not None:
+        with sync_files():
+            (snapshot / 'device-globals.toml').write_bytes(
+                device_globals.dump(live_globals)
+            )
+    advance(snapshot.parent.parent, snapshot, names)
 
 
 def check_upload(client: transport.SetupClient, folder: Path) -> None:

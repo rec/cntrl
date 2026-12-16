@@ -3,6 +3,7 @@
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
@@ -229,6 +230,7 @@ def run_setup(
     | setup_create.Create,
     *,
     connection: transport.SerialConnection | None = None,
+    prepared: Callable[[Path, bytes, list[str]], None] | None = None,
 ) -> None:
     if connection is not None and not isinstance(command, SetupCopy):
         raise ValueError('a supplied setup connection is supported for setup copy only')
@@ -326,7 +328,11 @@ def run_setup(
     )
     with lock:
         setup_transfer(
-            command, connection, overrides=overrides, controller=expected_controller
+            command,
+            connection,
+            overrides=overrides,
+            controller=expected_controller,
+            prepared=prepared,
         )
 
 
@@ -341,6 +347,7 @@ def setup_transfer(
     *,
     overrides: dict[Path, bytes] | None = None,
     controller: str | None = None,
+    prepared: Callable[[Path, bytes, list[str]], None] | None = None,
 ) -> None:
     if isinstance(command, SetupDelete):
         if not command.names:
@@ -440,7 +447,10 @@ def setup_transfer(
                 for name, data in midi.items():
                     client.copy_midi(name, data, command.overwrite)
                 setup_sync.check_upload(client, upload_snapshot.parent)
-                client.copy_bundle(bundle.pack(), command.overwrite or bool(existing))
+                payload = bundle.pack()
+                if prepared is not None:
+                    prepared(upload_snapshot, payload, uploaded_names)
+                client.copy_bundle(payload, command.overwrite or bool(existing))
                 report_bundle(bundle)
             except (
                 *transport.USB_ERRORS,
@@ -465,19 +475,7 @@ def setup_transfer(
                             unexpected.add_note(message)
             if failures:
                 raise compiler_errors.CompilationError(failures)
-            if (contact := device_globals.saved_contact()) is not None:
-                device_globals.sync_contact(contact, client=client)
-            setup_sync.capture_assets(
-                client, {n: bundle.setups[n] for n in uploaded_names}, upload_snapshot
-            )
-            live_globals = device_globals.capture(client)
-            if live_globals is not None:
-                snapshot = device_globals.dump(live_globals)
-                with setup_sync_store.sync_files():
-                    (upload_snapshot / 'device-globals.toml').write_bytes(snapshot)
-            setup_sync_store.advance(
-                setup_sync.store(command), upload_snapshot, uploaded_names
-            )
+            setup_sync.finish_upload(client, upload_snapshot, uploaded_names)
         else:
             entries = {e.name.lower(): e.name for e in client.catalogue()}
             errors: list[str] = []

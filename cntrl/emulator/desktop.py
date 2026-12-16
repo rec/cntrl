@@ -23,13 +23,14 @@ from ..browser import (
     project_sync,
     resolved,
     setup_bundle,
+    setup_sync,
     songs,
     transport,
     zip_backup,
 )
 from ..browser.cli import SetupCopy, SetupDownload, compile_to_file, run_setup
 from ..browser.models import PageRegion, Setup
-from ..browser.setup_sync_store import Value, read_review, write_record
+from ..browser.setup_sync_store import Value, digest, read_review, write_record
 from ..file_lock import writer_lock
 from ..firmware.distribution import controller_directory
 from ..models import Button
@@ -43,6 +44,11 @@ from .pedal_review import PedalReview, shown_value
 from .sequence_editor import SequenceEditor
 from .sound_editor import SoundEditor
 from .switch_editor import SwitchDraft, SwitchEditor
+
+
+class PedalCopy(BaseModel, frozen=True):
+    device: devices.Device
+    upload: project_sync.PendingUpload
 
 
 class Preferences(BaseModel, frozen=True):
@@ -59,6 +65,7 @@ class Preferences(BaseModel, frozen=True):
     review_choices: list[str] = Field(default_factory=list)
     review_serial: str = ''
     installation_request: Path | None = None
+    pedal_copy: PedalCopy | None = None
 
 
 class DesktopWindow(QtWidgets.QMainWindow):
@@ -108,6 +115,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         menu.addAction('Quit', self.close)
         pedal = self.menuBar().addMenu('Pedal')
         pedal.addAction('Install CNTRL Firmware…', self.install_firmware)
+        pedal.addAction('Check Interrupted Copy', self.check_pedal_copy)
         pedal.addAction('Back Up Pedal…', self.back_up_pedal)
         pedal.addAction('Restore Backup…', self.restore_backup)
         library = self.menuBar().addMenu('Songs')
@@ -130,6 +138,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 )
             else:
                 self.open_project(folder)
+        if self.preferences.pedal_copy is not None:
+            QtCore.QTimer.singleShot(0, self.check_pedal_copy)
 
     def start_page(self, message: str = '', *, missing: bool = False) -> None:
         self.panes = None
@@ -936,9 +946,25 @@ class DesktopWindow(QtWidgets.QMainWindow):
         if self.folder is None:
             return
         try:
-            if (device := self.choose_pedal()) is None:
+            if self.preferences.pedal_copy is not None:
+                self.check_pedal_copy()
                 return
             value = project.load(self.folder)
+            try:
+                device = self.choose_pedal()
+            except devices.DeviceSelectionError:
+                _, stock = flash.install_options(value.controller)
+                if stock:
+                    if self.confirm(
+                        'Install CNTRL Firmware',
+                        'The pedal is running its original firmware. Install CNTRL so '
+                        'it can load your setups?',
+                    ):
+                        self.install_firmware()
+                    return
+                raise
+            if device is None:
+                return
             name = value.setups[value.current].name
             if not self.confirm(
                 'Copy to Pedal',
@@ -946,27 +972,94 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 'This updates the setup if it is already on the pedal.',
             ):
                 return
-            run_setup(
-                SetupCopy(
-                    document=[str(self.folder / project.PROJECT_FILE)],
-                    port=device.port,
-                    overwrite=True,
-                )
-            )
-            self.statusBar().showMessage(
-                f'Copied and verified {name} on {device.label}.'
-            )
-            if self.confirm('Use on Pedal', f'Select {name} on {device.label} now?'):
-                with transport.SerialConnection(device.port) as connection:
-                    client = transport.SetupClient(connection)
-                    client.select(name)
-                    if client.current() != name:
-                        raise transport.UsbReplyError(
-                            'Could not verify the selected setup.'
+
+            def remember(snapshot: Path, payload: bytes, uploaded: list[str]) -> None:
+                self.preferences = self.preferences.model_copy(
+                    update={
+                        'pedal_copy': PedalCopy(
+                            device=device,
+                            upload=project_sync.PendingUpload(
+                                controller=value.controller,
+                                name=name,
+                                snapshot=snapshot,
+                                uploaded=uploaded,
+                                checksum=digest(payload),
+                            ),
                         )
-                self.statusBar().showMessage(f'{name} is selected on {device.label}.')
+                    }
+                )
+                self.save_preferences()
+
+            try:
+                run_setup(
+                    SetupCopy(
+                        document=[str(self.folder / project.PROJECT_FILE)],
+                        port=device.port,
+                        overwrite=True,
+                    ),
+                    prepared=remember,
+                )
+            except setup_sync.UploadReviewRequired:
+                self.review_pedal(device)
+                return
+            self.clear_pedal_copy()
+            self.copied_to_pedal(name, device)
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
+
+    def clear_pedal_copy(self) -> None:
+        self.preferences = self.preferences.model_copy(update={'pedal_copy': None})
+        self.save_preferences()
+
+    def check_pedal_copy(self) -> None:
+        pending = self.preferences.pedal_copy
+        if pending is None:
+            self.statusBar().showMessage('There is no interrupted copy to check.')
+            return
+        try:
+            previous = pending.device
+            matches = [
+                d
+                for d in devices.connected()
+                if (
+                    d.serial == previous.serial
+                    if previous.serial
+                    else d.port == previous.port
+                )
+            ]
+            if len(matches) != 1:
+                raise devices.DeviceSelectionError(
+                    f'Reconnect {previous.label}, then choose Check Interrupted Copy.'
+                )
+            device = matches[0]
+            with transport.SerialConnection(device.port) as connection:
+                state = pending.upload.check(transport.SetupClient(connection))
+            self.clear_pedal_copy()
+            if state == project_sync.UploadState.verified:
+                self.copied_to_pedal(pending.upload.name, device)
+            else:
+                message = (
+                    'The pedal still has the previous setups. '
+                    'You can try Copy to Pedal again.'
+                    if state == project_sync.UploadState.unchanged
+                    else 'The pedal setup changed. Choose Get Changes from Pedal '
+                    'before copying.'
+                )
+                self.statusBar().showMessage(message)
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+
+    def copied_to_pedal(self, name: str, device: devices.Device) -> None:
+        self.statusBar().showMessage(f'Copied and verified {name} on {device.label}.')
+        if self.confirm('Use on Pedal', f'Select {name} on {device.label} now?'):
+            with transport.SerialConnection(device.port) as connection:
+                client = transport.SetupClient(connection)
+                client.select(name)
+                if client.current() != name:
+                    raise transport.UsbReplyError(
+                        'Could not verify the selected setup.'
+                    )
+            self.statusBar().showMessage(f'{name} is selected on {device.label}.')
 
     def add_song(self) -> None:
         self.add_to_library(setlist=False)
@@ -1162,24 +1255,28 @@ class DesktopWindow(QtWidgets.QMainWindow):
         try:
             if (device := self.choose_pedal()) is None:
                 return
-            try:
-                report = project_sync.preview(self.folder, device.port)
-            except project_sync.DifferentSetup as error:
-                self.open_pedal_setup(device, error.name)
-                return
-            if not read_review(report).changes:
-                self.statusBar().showMessage('The pedal has no changes to review.')
-                return
-            self.preferences = self.preferences.model_copy(
-                update={
-                    'pedal_review': report.relative_to(self.folder),
-                    'review_choices': [],
-                    'review_serial': device.serial,
-                }
-            )
-            self.open_pedal_review()
+            self.review_pedal(device)
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
+
+    def review_pedal(self, device: devices.Device) -> None:
+        assert self.folder is not None
+        try:
+            report = project_sync.preview(self.folder, device.port)
+        except project_sync.DifferentSetup as error:
+            self.open_pedal_setup(device, error.name)
+            return
+        if not read_review(report).changes:
+            self.statusBar().showMessage('The pedal has no changes to review.')
+            return
+        self.preferences = self.preferences.model_copy(
+            update={
+                'pedal_review': report.relative_to(self.folder),
+                'review_choices': [],
+                'review_serial': device.serial,
+            }
+        )
+        self.open_pedal_review()
 
     def open_pedal_setup(self, device: devices.Device, name: str) -> None:
         assert self.folder is not None

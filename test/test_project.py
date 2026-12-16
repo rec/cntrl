@@ -1,11 +1,57 @@
 """Verify that project edits stay layered over their original source."""
 
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
-from cntrl.browser import backups, project, project_history, project_songs, songs
+from cntrl.browser import (
+    backups,
+    project,
+    project_history,
+    project_songs,
+    project_sync,
+    setup_sync,
+    songs,
+)
+from cntrl.browser.setup_sync_store import digest
 from cntrl.firmware.distribution import controller_directory
+
+
+@pytest.mark.parametrize(
+    ('on_pedal', 'state'),
+    [
+        (b'previous bundle', project_sync.UploadState.unchanged),
+        (b'prepared bundle', project_sync.UploadState.verified),
+        (b'unexpected bundle', project_sync.UploadState.changed),
+    ],
+)
+def test_interrupted_setup_copy_checks_the_pedal_before_finishing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    on_pedal: bytes,
+    state: project_sync.UploadState,
+) -> None:
+    snapshot = tmp_path / 'upload-example' / 'uploaded'
+    snapshot.mkdir(parents=True)
+    (snapshot.parent / 'bundle.before').write_bytes(b'previous bundle')
+    pending = project_sync.PendingUpload(
+        controller='mc6-pro',
+        name='default',
+        snapshot=snapshot,
+        uploaded=['default'],
+        checksum=digest(b'prepared bundle'),
+    )
+    finish = Mock()
+    monkeypatch.setattr(setup_sync, 'finish_upload', finish)
+    client = Mock()
+    client.request.return_value = 'CNTRL STATUS model=mc6-pro'
+    client.download_bundle.return_value = on_pedal
+    assert pending.check(client) == state
+    if state == project_sync.UploadState.verified:
+        finish.assert_called_once_with(client, snapshot, ['default'])
+    else:
+        finish.assert_not_called()
 
 
 def test_project_undo_and_save_to_file_preserve_the_original_source(
