@@ -76,7 +76,7 @@ def render(icons: dict[str, str], outline: Outline, size: int) -> Image.Image:
 def main() -> None:
     options = tyro.cli(PreviewMidiMonitorIcons)
     root = Path(__file__).resolve().parents[1]
-    with (root / 'firmware/assets/midi-monitor-icons.toml').open('rb') as file:
+    with (root / 'firmware/media/midi-monitor-icons.toml').open('rb') as file:
         icons = tomllib.load(file)
     outline = Outline(bundled_sources()['Arimo'], hinting='auto')
     small, large = (render(icons, outline, s) for s in (8, 10))

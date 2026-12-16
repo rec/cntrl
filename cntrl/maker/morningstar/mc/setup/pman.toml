@@ -1,6 +1,6 @@
 brightness = 192
-splash_movie = '../../../../../assets/spiral.gif'
-idle_movie = '../../../../../assets/spiral.gif'
+splash_movie = '../../../../../media/spiral.gif'
+idle_movie = '../../../../../media/spiral.gif'
 is_midi_interface = false
 screensaver_timeout = 3
 pad = 4

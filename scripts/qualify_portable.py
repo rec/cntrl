@@ -374,7 +374,7 @@ SOURCE_DIRECTORIES = (
     'test',
     'doc',
     'scripts',
-    'instruments',
+    'instr',
     'examples',
 )
 IGNORED_DIRECTORIES = ('maker', '__pycache__', '.pytest_cache')

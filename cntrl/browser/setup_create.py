@@ -69,7 +69,7 @@ def run(command: Create) -> None:
     if instruments:
         print('Inherited instruments: ' + ', '.join(instruments))
     generated = {
-        Path('instruments') / f'{i}-{re.sub(r"[^\w-]", "-", n)}.toml': instrument_text(
+        Path('instr') / f'{i}-{re.sub(r"[^\w-]", "-", n)}.toml': instrument_text(
             n, {}
         ).encode()
         for i, n in enumerate(instruments, 1)
@@ -92,7 +92,7 @@ def run(command: Create) -> None:
         if len(alias) > 31:
             print('Instrument names must fit in 31 characters. Choose a shorter name.')
             continue
-        path = Path('instruments') / f'{alias}.toml'
+        path = Path('instr') / f'{alias}.toml'
         if alias.casefold() in names or any(
             str(p).casefold() == str(path).casefold() for p in generated
         ):

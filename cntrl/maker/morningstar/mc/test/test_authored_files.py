@@ -21,19 +21,19 @@ from cntrl.browser.setup_sync_store import save_asset
         ),
         (
             'examples/browser/pman.toml',
-            'instruments/definitions.toml',
-            ['instruments/patchman.toml', 'instruments/tags.toml'],
+            'instr/definitions.toml',
+            ['instr/patchman.toml', 'instr/tags.toml'],
         ),
         (
             'examples/browser/dual-internal.toml',
             None,
-            ['instruments/tags.toml'],
+            ['instr/tags.toml'],
         ),
         ('cntrl/maker/morningstar/mc/font-demo.toml', None, []),
         ('cntrl/maker/morningstar/mc/patch-functions-demo.toml', None, []),
-        ('cntrl/maker/morningstar/mc/setups/pman.toml', None, []),
-        ('cntrl/maker/morningstar/mc/setups/font-demo.toml', None, []),
-        ('cntrl/maker/morningstar/mc/setups/sd-font-demo.toml', None, []),
+        ('cntrl/maker/morningstar/mc/setup/pman.toml', None, []),
+        ('cntrl/maker/morningstar/mc/setup/font-demo.toml', None, []),
+        ('cntrl/maker/morningstar/mc/setup/sd-font-demo.toml', None, []),
     ],
 )
 def test_authored_setups_compile_and_round_trip(
@@ -64,7 +64,7 @@ def test_authored_setups_compile_and_round_trip(
     'path',
     [
         'cntrl/maker/morningstar/mc/patch-functions-songs.toml',
-        'cntrl/maker/morningstar/mc/setups/songs.toml',
+        'cntrl/maker/morningstar/mc/setup/songs.toml',
     ],
 )
 def test_authored_song_library_compiles_and_round_trips(path: str) -> None:
@@ -77,9 +77,9 @@ def test_authored_song_library_compiles_and_round_trips(path: str) -> None:
 @pytest.mark.parametrize('instrument', ['patchman', 'vl70m'])
 def test_instrument_catalogues_match_declared_profiles(instrument: str) -> None:
     definitions = models.Definitions.model_validate(
-        compiler_inputs.read_document(Path('instruments/definitions.toml'))
+        compiler_inputs.read_document(Path('instr/definitions.toml'))
     )
-    table = compiler_inputs.read_document(Path('instruments') / f'{instrument}.toml')
+    table = compiler_inputs.read_document(Path('instr') / f'{instrument}.toml')
     assert isinstance(table, dict)
     patches = [
         models.TablePatch.model_validate(

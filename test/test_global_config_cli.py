@@ -166,14 +166,14 @@ def test_recovered_rig_recompiles_with_its_original_defaults_and_assets(
 ) -> None:
     rig = tmp_path / 'rig'
     rig.mkdir()
-    instruments = rig / 'instruments'
+    instruments = rig / 'instr'
     instruments.mkdir()
     (instruments / 'synth.toml').write_text(
         "[instruments.synth]\noutput='din'\nchannel=1\n"
     )
     (instruments / 'live.toml').write_text('[instruments.synth]\nchannel=2\n')
     defaults = rig / 'global.toml'
-    defaults.write_text("""instrument_files = ['instruments/synth.toml']
+    defaults.write_text("""instrument_files = ['instr/synth.toml']
 brightness = 161
 splash_movie = ['intro.cnsa']
 [patches.sound]
@@ -185,7 +185,7 @@ filename = 'intro.mid'
 """)
     monkeypatch.setattr(global_config, 'user_path', lambda: defaults)
     root = rig / 'show.toml'
-    root.write_text("""instrument_files = ['instruments/live.toml']
+    root.write_text("""instrument_files = ['instr/live.toml']
 [patches.sound]
 program = 12
 [patch_lists]

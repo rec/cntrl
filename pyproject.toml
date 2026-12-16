@@ -56,7 +56,7 @@ exclude = [
 [tool.hatch.build.targets.sdist]
 include = [
     "/cntrl", "/firmware", "/scripts", "/test", "/doc", "/plan",
-    "/examples", "/instruments", "/assets", "/typings", "/.github", "/*.toml",
+    "/examples", "/instr", "/media", "/typings", "/.github", "/*.toml",
     "/uv.lock", "/README*.md", "/LICENSE", "/AGENTS.md", "/.python-version",
     "/.gitignore", "/.gitattributes", "/conftest.py",
 ]

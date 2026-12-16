@@ -8,7 +8,7 @@ In a new folder, run `cntrl setup create` to make a setup and instrument files. 
 
 ## Name the sounds
 
-Suppose the instrument’s first three programs are Piano, a sound you don’t use, and Strings. Edit the existing table in `instruments/keys.toml`. Match the alias, output and channel to your rig.
+Suppose the instrument’s first three programs are Piano, a sound you don’t use, and Strings. Edit the existing table in `instr/keys.toml`. Match the alias, output and channel to your rig.
 
 ```toml
 [instruments.keys]
@@ -31,7 +31,7 @@ banks = [['Piano', 'Flute'], ['Bass', 'Strings']]
 The wizard lists the file in the main setup. If you created the fragment yourself, add this at the top of the setup, before any tables.
 
 ```toml
-instrument_files = ['instruments/keys.toml']
+instrument_files = ['instr/keys.toml']
 ```
 
 Paths are relative to the file containing the reference. Run `cntrl setup add-patch-list show.toml` with your setup filename to choose sounds.

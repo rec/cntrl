@@ -33,7 +33,7 @@ def test_dual_internal_setup_has_one_program_action_and_both_names(
     document = compiler_inputs.read_document(
         Path('examples/browser/dual-internal.toml')
     )
-    tags = compiler_inputs.read_document(Path('instruments/tags.toml'))
+    tags = compiler_inputs.read_document(Path('instr/tags.toml'))
     data = compiler.compile_show(document, {}, [tags], target)
     header = compiler_wire.HEADER.unpack_from(data)
     assert (header[4], header[6]) == (1, 64)

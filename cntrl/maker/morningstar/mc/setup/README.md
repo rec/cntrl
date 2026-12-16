@@ -18,7 +18,7 @@ Compile a setup from the repository root, for example:
 
 ```bash
 mkdir -p build/converted-setups
-uv run cntrl compile cntrl/maker/morningstar/mc/setups/pman.toml \
+uv run cntrl compile cntrl/maker/morningstar/mc/setup/pman.toml \
   --target cntrl/maker/morningstar/mc/browser-target.json \
   --output build/converted-setups/pman.bin
 ```
@@ -27,12 +27,12 @@ Use the same command with `font-demo` or `sd-font-demo` to compile either font
 setup. Font assets are written beside the compiled setup in `fonts/`.
 
 The generic examples remain under `examples/browser/`; their pman example
-uses `instruments/definitions.toml`, `instruments/patchman.toml`, and
-`instruments/tags.toml`. Instrument program
+uses `instr/definitions.toml`, `instr/patchman.toml`, and
+`instr/tags.toml`. Instrument program
 lists use numbered bank tables containing ordered program names and metadata.
 They are program descriptions, not executable Patch values.
 The documented program lists contain fixed voice information; personal tag
-assignments live separately in `instruments/tags.toml`.
+assignments live separately in `instr/tags.toml`.
 
 The shared channel-1 Internal-bank setup is in
 `examples/browser/dual-internal.toml`. It sends one Program Change per
@@ -42,5 +42,5 @@ set to Internal. From the repository root:
 ```sh
 uv run --frozen cntrl compile examples/browser/dual-internal.toml \
   --target cntrl/maker/morningstar/mc/browser-target.json \
-  --table instruments/tags.toml --output /tmp/dual-internal.bin
+  --table instr/tags.toml --output /tmp/dual-internal.bin
 ```

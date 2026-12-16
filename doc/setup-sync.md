@@ -29,3 +29,12 @@ Find Live in Browser. Press B to highlight Flute and A to send it. Play a note o
 ## Work from another computer
 
 Use `cntrl setup download -o recovered --port COM4` to get editable files in a fresh directory. Keep the TOML files and their assets together. For an earlier version, see [revision history](setup-revision-history.md). To save the whole collection and preferences, [make a ZIP backup](backup.md).
+
+## Organize more than one setup
+
+Use these directory names for reusable files.
+
+- `instr/` for instruments, `patch/` for patches, `list/` for patch lists, and `setup/` for setups.
+- `song/` for songs and `set/` for setlists.
+- `control/` for bindings and multi-state switches, `route/` for MIDI routing, `page/` for page layouts, and `style/` for display styles.
+- `media/` for MIDI files, artwork, fonts, and animations.

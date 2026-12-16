@@ -43,7 +43,7 @@ def test_bare_cli_creates_compilable_commented_project(
     cli.main()
     assert prompts[0] == 'Target directory [.]: '
     assert (tmp_path / 'setup.toml').exists()
-    instrument = tmp_path / 'instruments/synth.toml'
+    instrument = tmp_path / 'instr/synth.toml'
     assert tomlkit.parse(instrument.read_text()).unwrap() == {
         'instruments': {'synth': {'output': 'din', 'channel': 1}}
     }
@@ -100,10 +100,10 @@ def test_multiple_instruments_and_reviewed_cancellation_write_nothing(
     )
     setup_create.run(setup_create.Create(output=output))
     assert device_globals.saved_contact() == ''
-    assert tomlkit.parse(
-        (output / 'instruments/Bass synth.toml').read_text()
-    ).unwrap() == {'instruments': {'Bass synth': {'output': 'din', 'channel': 2}}}
-    assert tomlkit.parse((output / 'instruments/Keys.toml').read_text()).unwrap() == {
+    assert tomlkit.parse((output / 'instr/Bass synth.toml').read_text()).unwrap() == {
+        'instruments': {'Bass synth': {'output': 'din', 'channel': 2}}
+    }
+    assert tomlkit.parse((output / 'instr/Keys.toml').read_text()).unwrap() == {
         'instruments': {'Keys': {'output': 'din', 'channel': 1}}
     }
     invocation = next(
@@ -142,9 +142,9 @@ Live = ['sound']
     assert defaults.read_text() == text
     assert device_globals.saved_contact() == 'Existing message'
     assert tomlkit.parse((output / 'Live.toml').read_text()).unwrap() == {
-        'instrument_files': ['instruments/1-synth.toml']
+        'instrument_files': ['instr/1-synth.toml']
     }
-    fragments = sorted((output / 'instruments').glob('*.toml'))
+    fragments = sorted((output / 'instr').glob('*.toml'))
     assert len(fragments) == 1
     assert tomlkit.parse(fragments[0].read_text()).unwrap() == {
         'instruments': {'synth': {}}
@@ -164,7 +164,7 @@ Live = ['sound']
 def test_existing_file_prevents_all_writes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    existing = tmp_path / 'instruments/synth.toml'
+    existing = tmp_path / 'instr/synth.toml'
     existing.parent.mkdir()
     existing.write_text('keep me')
     answer(monkeypatch, ['', '', '', '', '', 'Owner', '', ''])

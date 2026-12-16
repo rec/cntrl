@@ -5,8 +5,8 @@
 output = 'din'
 channel = 1
 program_files = [
-    '../../instruments/vl70-internal.toml',
-    '../../instruments/patchman-internal.toml',
+    '../../instr/vl70-internal.toml',
+    '../../instr/patchman-internal.toml',
 ]
 
 [patch_views.patch]

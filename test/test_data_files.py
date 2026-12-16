@@ -136,7 +136,7 @@ def test_origin_defaults_are_resolved_before_combining_tables(tmp_path: Path) ->
 def test_instrument_files_resolve_relative_paths_and_preserve_edit_locations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    definitions = tmp_path / 'instruments'
+    definitions = tmp_path / 'instr'
     definitions.mkdir()
     synth = definitions / 'synth.toml'
     synth.write_text("[instruments.synth]\noutput='din'\nchannel=1\n")
@@ -144,7 +144,7 @@ def test_instrument_files_resolve_relative_paths_and_preserve_edit_locations(
     keys.write_text("[instruments.keys]\noutput='din'\nchannel=2\n")
     root = tmp_path / 'Live.toml'
     root.write_text("""instrument_files = [
-    'instruments/synth.toml', 'instruments/keys.toml',
+    'instr/synth.toml', 'instr/keys.toml',
 ]
 [instruments.synth]
 channel = 3

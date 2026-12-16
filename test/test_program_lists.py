@@ -322,7 +322,7 @@ def test_compact_program_list_can_be_loaded_as_an_external_table(
             {'instrument': 'patchman', 'name': 'default', 'banks': {'3': {'lsb': 3}}}
         ]
     }
-    table = compiler_inputs.read_document(Path('instruments/patchman-internal.toml'))
+    table = compiler_inputs.read_document(Path('instr/patchman-internal.toml'))
     data = compiler.compile_show(show, definitions, [table], target)
     patch = resolved.patch(data, 0)
     assert (patch['bank'], patch['program']) == (3, 1)
@@ -334,8 +334,8 @@ def test_preset_and_internal_program_lists_merge_by_bank() -> None:
         data_files.DataFile(
             name='patchman',
             paths=[
-                Path('instruments/patchman.toml'),
-                Path('instruments/patchman-internal.toml'),
+                Path('instr/patchman.toml'),
+                Path('instr/patchman-internal.toml'),
             ],
         ),
         True,
@@ -355,14 +355,12 @@ def test_flat_example_compiles(target: models.Target) -> None:
 def test_personal_tags_join_without_modifying_documented_program_lists(
     instrument: str, target: models.Target
 ) -> None:
-    program_list = compiler_inputs.read_document(
-        Path('instruments') / f'{instrument}.toml'
-    )
+    program_list = compiler_inputs.read_document(Path('instr') / f'{instrument}.toml')
     programs = program_list['instruments'][instrument]['programs']
     assert all(
         not isinstance(p, dict) or 'tags' not in p for v in programs.values() for p in v
     )
-    tags = compiler_inputs.read_document(Path('instruments/tags.toml'))
+    tags = compiler_inputs.read_document(Path('instr/tags.toml'))
     groups = tags['instruments'][instrument]['tags']
     show = {
         'instruments': {instrument: {'channel': 1, 'output': 'din'}},
@@ -379,7 +377,7 @@ def test_personal_tags_join_without_modifying_documented_program_lists(
             ]
         },
     }
-    definitions = compiler_inputs.read_document(Path('instruments/definitions.toml'))
+    definitions = compiler_inputs.read_document(Path('instr/definitions.toml'))
     data = compiler.compile_show(show, definitions, [program_list, tags], target)
     exported = tomlkit.parse(resolved.export(data)).unwrap()
     for p in exported['definitions']['programs']:

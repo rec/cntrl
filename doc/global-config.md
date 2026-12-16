@@ -12,10 +12,10 @@ Create a plain text file called `global.toml` in the location for your system.
 | Linux | `~/.config/cntrl/global.toml` or `$XDG_CONFIG_HOME/cntrl/global.toml` |
 | Windows | `%APPDATA%\cntrl\global.toml` |
 
-Create an `instruments` folder beside `global.toml` and put [keys.toml](instrument-definitions.md) inside it. In `global.toml`, add the following line.
+Create an `instr` folder beside `global.toml` and put [keys.toml](instrument-definitions.md) inside it. In `global.toml`, add the following line.
 
 ```toml
-instrument_files = ['instruments/keys.toml']
+instrument_files = ['instr/keys.toml']
 ```
 
 In a copy of [show.toml](patches.md), remove the entire `[instruments.keys]` section. Leave the Live list in place. Reopen the preview. It should now pick up the names from the shared file. [Copy the setup](setup-sync.md) to apply the change on the pedal.

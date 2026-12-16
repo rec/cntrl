@@ -21,7 +21,7 @@ from cntrl.browser import models
 
 class ImportOldInstruments(BaseModel, frozen=True):
     output: Annotated[Path, tyro.conf.Positional] = (
-        Path(__file__).resolve().parents[1] / 'instruments'
+        Path(__file__).resolve().parents[1] / 'instr'
     )
 
 

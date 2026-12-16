@@ -202,13 +202,13 @@ Program numbers use 1..128 and channels 1..16. Definitions associate each
 instrument/profile pair with explicit bank mappings. Table entries identify
 `instrument`, `profile`, `program` and optional `bank`. When a table record omits
 `instrument`, loading the file supplies its filename stem. Explicit values are
-preserved. The program files, `instruments/vl70m.toml` and
-`instruments/patchman.toml`, instead identify instruments by table key and programs
+preserved. The program files, `instr/vl70m.toml` and
+`instr/patchman.toml`, instead identify instruments by table key and programs
 by bank key and array position. Tables join in command-line
 order, filling missing metadata, combining tags in first-seen order, and
 reporting conflicts. SysEx references are never read or included in the binary.
 Personal program tags are separate from these program files: also supply
-`--table instruments/tags.toml` to include those classifications.
+`--table instr/tags.toml` to include those classifications.
 
 Regexes search within original synthesizer `name` values, never display labels.
 Zero matches always fails; multiple matches fails
