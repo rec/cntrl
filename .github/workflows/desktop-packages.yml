@@ -54,7 +54,7 @@ jobs:
         run: uv run --no-sync python -m cntrl.fonts.provision
       - name: Package and exercise the bundled app
         env:
-          CXX: ${{ runner.os == 'Windows' && 'cl' || 'clang++' }}
+          CXX: ${{ runner.os == 'Windows' && 'clang-cl' || 'clang++' }}
         run: uv run --no-sync scripts/package_desktop.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

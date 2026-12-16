@@ -312,6 +312,7 @@ def run_setup(
                 raise project.ProjectError('The project specifies its own controller.')
             folder = manifest.resolve().parent
             value = project.load(folder)
+            project.current_settings(folder, value)
             expected_controller = value.controller
             target = controller_directory(value.controller) / 'target.toml'
             sources, overrides = project.source_inputs(folder, value, target)

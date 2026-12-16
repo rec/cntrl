@@ -2,7 +2,10 @@
 
 from pathlib import Path
 
-from cntrl.browser import project, project_history
+import pytest
+
+from cntrl.browser import backups, project, project_history, project_songs, songs
+from cntrl.firmware.distribution import controller_directory
 
 
 def test_project_undo_and_save_to_file_preserve_the_original_source(
@@ -45,3 +48,46 @@ def test_project_undo_and_save_to_file_preserve_the_original_source(
         == 0.3
     )
     assert source.read_text() == original
+
+
+def test_project_song_library_compiles_for_preview_and_pedal(tmp_path: Path) -> None:
+    project.create(tmp_path, 'Rehearsal', 'mc6-pro')
+    target = backups.read_target(controller_directory('mc6-pro') / 'target.toml')
+    project_songs.add_song(tmp_path, 'First Light', ['Piano', 'Flute', 'Piano'], target)
+    project_songs.add_setlist(tmp_path, 'Evening', ['First Light'], target)
+    storage = tmp_path / 'preview'
+    (storage / 'cntrl').mkdir(parents=True)
+    record = project_songs.prepare(tmp_path, target, storage)
+    assert record is not None
+    assert record.startswith(b'CSG8') and record.endswith(b'DONE')
+    library = songs.decode(record[24:-4])
+    assert len(library.songs[0].patches) == 3
+    assert library.setlists[0].songs == ['First Light']
+
+
+def test_project_reviews_file_edits_before_promoting_changes(tmp_path: Path) -> None:
+    source = tmp_path / 'show.toml'
+    source.write_text('[scrolling]\nhorizontal_duration = "75 ms" # rehearsal\n')
+    value = project.create(
+        tmp_path, 'Rehearsal', 'mc6-pro', sources=[Path(source.name)]
+    )
+    key = value.current
+    value = project.set_scroll_duration(tmp_path, key, '250 ms')
+    source.write_text(source.read_text().replace('75 ms', '125 ms'))
+    with pytest.raises(project.FileChanges) as caught:
+        project.current_settings(tmp_path, value)
+    field = 'scrolling.horizontal_duration'
+    assert caught.value.values[field].value == 0.125
+    value = project.resolve_file_changes(tmp_path, key, caught.value.values, set())
+    assert (
+        project.current_settings(tmp_path, value).scrolling.horizontal_duration == 0.25
+    )
+    assert project.source_consumers(tmp_path, source) == ['default']
+    project.promote_into_source(tmp_path, key, source)
+    promoted = project.load(tmp_path)
+    assert not promoted.setups[key].changes
+    assert (
+        project.current_settings(tmp_path, promoted).scrolling.horizontal_duration
+        == 0.25
+    )
+    assert '# rehearsal' in source.read_text()

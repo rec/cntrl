@@ -10,6 +10,7 @@ from PySide6 import QtCore, QtWidgets
 from cntrl.browser import project
 from cntrl.emulator.cli import profile_layouts
 from cntrl.emulator.desktop import DesktopWindow, main
+from cntrl.emulator.installation import run
 from cntrl.maker.morningstar.mc.firmware_upload import updater_path
 
 
@@ -67,5 +68,7 @@ def qualify(report: Path) -> None:
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--qualify-desktop':
         qualify(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--install-firmware':
+        run(Path(sys.argv[2]))
     else:
         main()

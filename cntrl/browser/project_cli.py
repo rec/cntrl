@@ -7,7 +7,7 @@ from typing import Annotated
 import tyro
 from pydantic import BaseModel
 
-from . import devices, project, project_history, project_sync
+from . import devices, models, project, project_history, project_sync
 from .setup_sync_store import read_review
 
 
@@ -42,10 +42,11 @@ class Sync(BaseModel, frozen=True):
 
 
 class SaveChanges(BaseModel, frozen=True):
-    """Move the active setup's edits into a new source file."""
+    """Move the active setup's edits into a source file."""
 
     file: Annotated[Path, tyro.conf.Positional]
     folder: Path = Path('.')
+    existing: bool = False
 
 
 class ProjectCLI(BaseModel, frozen=True):
@@ -66,11 +67,21 @@ def run(command: Info | Scroll | Switch | Sync | SaveChanges) -> None:
     message = ''
     files = [Path(project.PROJECT_FILE)]
     if isinstance(command, Scroll):
-        value = project.set_scroll_duration(folder, value.current, command.duration)
+        value = project.set_scroll_duration(
+            folder,
+            value.current,
+            command.duration,
+            target=preview_target(folder, value),
+        )
         message = 'Set horizontal scroll duration'
     elif isinstance(command, Switch):
         value = project.set_switch(
-            folder, value.current, command.switch, command.sound, command.alternate
+            folder,
+            value.current,
+            command.switch,
+            command.sound,
+            command.alternate,
+            target=preview_target(folder, value),
         )
         message = f'Change switch {command.switch}'
     elif isinstance(command, Sync):
@@ -86,7 +97,10 @@ def run(command: Info | Scroll | Switch | Sync | SaveChanges) -> None:
         message = 'Apply reviewed pedal edits'
     elif isinstance(command, SaveChanges):
         setup = value.setups[value.current]
-        saved = project.promote_changes(folder, value.current, folder / command.file)
+        move = (
+            project.promote_into_source if command.existing else project.promote_changes
+        )
+        saved = move(folder, value.current, folder / command.file)
         value = project.load(folder)
         message = f'Save {setup.name} changes to {saved.name}'
         files.append(saved)
@@ -100,3 +114,13 @@ def run(command: Info | Scroll | Switch | Sync | SaveChanges) -> None:
     print(f'{value.name} · {selected.name}')
     milliseconds = settings.scrolling.horizontal_duration * 1000
     print(f'Horizontal scroll time: {milliseconds:g} ms')
+
+
+def preview_target(folder: Path, value: project.Project) -> models.Target:
+    from ..emulator.cli import bundled_profile, export_profile, load_target
+
+    bundled = bundled_profile(value.controller)
+    if bundled is not None:
+        return load_target(bundled / 'target.toml')
+    _, target = export_profile(value.controller, folder / '.cntrl' / 'preview-target')
+    return load_target(target)

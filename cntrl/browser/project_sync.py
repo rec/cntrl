@@ -33,6 +33,7 @@ class DifferentSetup(project.ProjectError):
 def preview(folder: Path, port: Path) -> Path:
     folder = folder.resolve()
     value = project.load(folder)
+    project.current_settings(folder, value)
     manifest = folder / project.PROJECT_FILE
     target = controller_directory(value.controller) / 'target.toml'
     inputs, overrides = project.source_inputs(folder, value, target)
@@ -120,10 +121,7 @@ def project_documents(
         changes['.'.join(str(part) for part in section)] = cast(
             JsonValue, lookup(settings, section).value
         )
-    updated = setup.model_copy(update={'changes': changes})
-    candidate = value.model_copy(
-        update={'setups': value.setups | {value.current: updated}}
-    )
+    candidate = project.with_changes(folder, value, value.current, changes)
     sources, overrides = project.source_inputs(folder, candidate, target)
     compiled = compile_inputs(sources, overrides=overrides).setups[name]
     if setup_sync.canonical(compiled) != expected:

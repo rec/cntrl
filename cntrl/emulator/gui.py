@@ -787,7 +787,7 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         self.connected: dict[str, QtWidgets.QCheckBox] = {}
         for panel, key in [
             (self.log, 'midi_tab'),
-            (self.endpoint_controls(), 'connections_tab'),
+            (self.endpoint_controls(test_controls=parent is None), 'connections_tab'),
             (self.expression_controls(), 'expression_tab'),
         ]:
             index = inspector.addTab(panel, self.text(key))
@@ -1175,7 +1175,7 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         else:
             self.start_request()
 
-    def endpoint_controls(self) -> QtWidgets.QWidget:
+    def endpoint_controls(self, *, test_controls: bool = True) -> QtWidgets.QWidget:
         panel = QtWidgets.QWidget()
         rows = QtWidgets.QVBoxLayout(panel)
         for e in self.session.target.midi_endpoints:
@@ -1192,7 +1192,7 @@ class EmulatorWindow(QtWidgets.QMainWindow):
             )
             self.connected[e.name] = connected
             row.addWidget(connected)
-            if e.input:
+            if e.input and test_controls:
                 value = QtWidgets.QLineEdit('90 3c 64')
                 row.addWidget(value)
                 send = self.caption(QtWidgets.QPushButton(), 'inject')
@@ -1202,7 +1202,7 @@ class EmulatorWindow(QtWidgets.QMainWindow):
                     )
                 )
                 row.addWidget(send)
-            if e.output:
+            if e.output and test_controls:
                 blocked = self.caption(QtWidgets.QCheckBox(), 'block')
                 self.blocked[e.name] = blocked
                 blocked.toggled.connect(
@@ -1309,7 +1309,7 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         except ValueError as error:
             self.log.appendPlainText(str(error))
 
-    def connect_host(self, endpoint: str) -> None:
+    def connect_host(self, endpoint: str, *, output_only: bool = False) -> None:
         if self.stopped or self.closing:
             return
         if endpoint in self.host:
@@ -1326,10 +1326,10 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         declaration = next(
             e for e in self.session.target.midi_endpoints if e.name == endpoint
         )
-        connection = HostMidi(declaration.input, declaration.output)
+        connection = HostMidi(declaration.input and not output_only, declaration.output)
         try:
             connection.refresh()
-            if declaration.input:
+            if connection.input_enabled:
                 names = [f'{i}: {p.name}' for i, p in enumerate(connection.input_ports)]
                 choice, accepted = self.host_choice('host_input', endpoint, names)
                 if accepted:
