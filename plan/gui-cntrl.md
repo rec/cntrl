@@ -12,7 +12,15 @@ The app opens from the user's desktop or application launcher. It uses the proje
 4. Ask which controller they want to try. If a supported pedal is connected, offer its model by name. Otherwise show the supported models with enough detail to identify each pedal, such as a picture and its switch count. The choice determines the physical button labels, screens, and features in the preview.
 5. After **Create**, store the source files and setup selection in the project folder. Select **default** and open the project window. Record the initial state in local Git history. The user can reach this point with a computer alone.
 
-On later launches show recent projects by name and path. **Open Project** can find a project in a new location or one received from another computer. A missing recent folder gets a **Find Folder** action. Opening an existing project returns to the last setup selected there.
+## Reopen CNTRL and carry on
+
+On a normal launch, resume where the user quit. If they quit while editing switch **B** in **My pedal · Rehearsal**, reopen that project and setup, with switch **B** selected, the field they were editing in focus, and the emulator on the same pedal page. Restore the open editor or review, pane sizes, scroll positions, and any unfinished input. Keep unfinished input as a draft until the user applies it and it validates.
+
+Save the current setup with the project. Save the last open project and the desktop session on that computer. For the emulator, restore the session state needed to continue from the same page, selection, and point in a game or other activity. Use the same setup revision and resume the emulator's clock from the saved point. Release held emulator controls on quit and restore the emulator without replaying MIDI to external equipment. If the user left a pedal transfer in progress, check its outcome against the connected pedal before resuming the transfer view.
+
+Use the start screen on the first launch, after **Close Project**, or when the app needs help reopening a project. **Close Project** leaves the app at the start screen and clears automatic reopening. Quitting with a project open remembers it. Keep recent projects by name and path on the start screen and in the **Open Recent** menu. **Open Project** opens a different folder and makes it the project to resume next time.
+
+If the last project folder has moved, show its name and previous location on the start screen and offer **Find Folder**. Once the user locates it, restore the session and remember the new location. If the files or selected setup changed through the CLI or another editor, open the current revision, restore the corresponding editor selection where it still exists, and show any saved draft that needs review. When a source file needs attention, show the problem in the project window.
 
 ## 2. Try the pedal and change a switch
 
@@ -69,7 +77,7 @@ Add the following section after **Emulator fidelity** in the project `AGENTS.md`
 
 ## Acceptance walkthroughs
 
-1. Give a new user the installed app and no pedal. Ask them to create a project, click a virtual switch, assign a different action, and find the change after closing and reopening CNTRL.
+1. Give a new user the installed app and no pedal. Ask them to create a project, click a virtual switch, and assign a different action. Select a second setup, navigate to a pedal page, and leave an editor field partly filled. Quit and relaunch. Check that the project, setup, editor position, input, and emulator state are back on screen. Resume a game from the same point and verify that restoring a session sends no external MIDI. Use **Close Project**, quit, and check that the next launch opens the start screen.
 2. Connect a supported pedal. Ask the user to preview and copy their setup, select it on the pedal, edit a setting there, and accept the edit on the computer. Repeat with a conflicting computer edit and with a transfer interrupted by a USB disconnect.
 3. Open an existing project in the app, change the scroll time, and open the same folder with the CLI. Verify the current setup and effective duration. Make another edit through the CLI and reopen the project in the app. Verify that both use the same saved history and produce the same effective setup.
-4. Verify the installation and first-use flow on macOS, Windows, and Linux. Exercise a small app window, keyboard navigation, a missing project folder, and the case where two pedals are attached.
+4. Verify the installation and first-use flow on macOS, Windows, and Linux. Exercise a small app window, keyboard navigation, and the case where two pedals are attached. Move the project folder while the app is closed, locate it on the next launch, and check that its selected setup opens and that the next launch uses the new location.
