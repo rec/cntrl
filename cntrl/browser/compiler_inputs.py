@@ -258,46 +258,52 @@ def join_tables(
                     f'{context}: expected tag names mapped to program-name lists'
                 )
                 continue
+            identity = instrument.get('instrument', alias)
             candidates = [
                 k
                 for k in entries
-                if k[:2]
-                == (
-                    instrument.get('instrument', alias),
-                    instrument.get('profile', 'default'),
-                )
+                if k[:2] == (identity, instrument.get('profile', 'default'))
             ]
-            shared = [
-                k
-                for k, v in entries.items()
-                if instrument.get('instrument', alias) in v.names
-            ]
+            shared = [k for k, v in entries.items() if identity in v.names]
+            by_name: dict[str, list[tuple[str, str, int, int | None]]] = {}
+            for key in candidates:
+                if (name := entries[key].name) is not None:
+                    by_name.setdefault(name, []).append(key)
+            for key in shared:
+                by_name.setdefault(entries[key].names[identity], []).append(key)
             for tag, names in tags.items():
-                if (
-                    not isinstance(tag, str)
-                    or not isinstance(names, list)
-                    or any(not isinstance(n, str) for n in names)
-                ):
+                if not isinstance(tag, str) or not isinstance(names, list):
                     errors.append(f'{context}.{tag}: expected a list of program names')
                     continue
-                # A shared tags file can classify programs not loaded in this show.
-                if not candidates and not shared:
-                    continue
-                for name in names:
-                    matches = list(
-                        dict.fromkeys(
-                            [k for k in candidates if entries[k].name == name]
-                            + [
-                                k
-                                for k in shared
-                                if entries[k].names[instrument.get('instrument', alias)]
-                                == name
+                for position, item in enumerate(names, 1):
+                    if isinstance(item, str):
+                        matches = by_name.get(item, [])
+                        if not matches and candidates:
+                            errors.append(
+                                f'{context}.{tag}: unknown program name {item!r}'
+                            )
+                    else:
+                        try:
+                            reference = models.ProgramTagReference.model_validate(item)
+                        except ValidationError as error:
+                            errors.extend(
+                                validation_errors(f'{context}.{tag}[{position}]', error)
+                            )
+                            continue
+                        keys = by_name.get(reference.name, [])
+                        matches = []
+                        for slot in reference.slots:
+                            at_slot = [
+                                k for k in keys if k[2:] == (slot.program, slot.bank)
                             ]
-                        )
-                    )
-                    if not matches and candidates:
-                        errors.append(f'{context}.{tag}: unknown program name {name!r}')
-                    for key in matches:
+                            if not at_slot and candidates:
+                                errors.append(
+                                    f'{context}.{tag}: unknown program '
+                                    f'{reference.name!r} '
+                                    f'at bank {slot.bank}, program {slot.program}'
+                                )
+                            matches.extend(at_slot)
+                    for key in dict.fromkeys(matches):
                         entry = entries[key]
                         entries[key] = entry.model_copy(
                             update={'tags': list(dict.fromkeys(entry.tags + [tag]))}

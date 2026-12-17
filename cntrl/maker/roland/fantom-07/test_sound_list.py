@@ -29,17 +29,33 @@ def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) 
         assert 'output' not in instrument
         assert 'channel' not in instrument
 
-    programs = table['instruments']['fantom07-scenes']['programs']
-    assert programs['0'][0]['name'] == 'Test Scene'
-    assert programs['0'][1] == 'A002'
-    assert programs['0'][2] == 'Demo with audio'
-    assert programs['0'][3] == {'name': 'Tagged demo', 'tags': ['Layer']}
-    tones_by_bank = table['instruments']['fantom07']['programs']
-    assert next(iter(tones_by_bank.values()))[:3] == [
-        {},
-        {},
-        {'name': 'Test Tone', 'tags': ['Synth PolyKey']},
+    scene_table = table['instruments']['fantom07-scenes']
+    assert scene_table['programs']['0'][:4] == [
+        'Test Scene',
+        'A002',
+        'Demo with audio',
+        'Tagged demo',
     ]
+    assert scene_table['tags']['Layer'] == [
+        'Test Scene',
+        'Tagged demo',
+        'Another Scene',
+    ]
+    tone_table = table['instruments']['fantom07']
+    assert tone_table['programs']['11228'][:3] == [{}, {}, 'Test Tone']
+    assert tone_table['tags']['Synth PolyKey'] == [
+        {
+            'name': 'Test Tone',
+            'slots': [{'bank': 11228, 'program': 3}, {'bank': 11228, 'program': 7}],
+        }
+    ]
+    errors: list[str] = []
+    entries = compiler_inputs.join_tables([table], errors)
+    assert not errors
+    tones = {(e.bank, e.program): e.tags for e in entries if e.profile == 'tones'}
+    assert tones[11228, 3] == ['Synth PolyKey']
+    assert tones[11228, 7] == ['Synth PolyKey']
+    assert tones[11229, 1] == ['Synth Lead']
     banks = table['definitions']['profiles'][0]['banks']
     assert banks == {str(i): {'msb': 85, 'lsb': i} for i in range(4)}
     scene_lists = tomlkit.parse((output / 'scene-lists.toml').read_text())[
@@ -54,7 +70,7 @@ def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) 
         'E.Organ',
     }
     assert tone_lists['38:Synth PolyKey']['tag'] == 'Synth PolyKey'
-    tone_bank = int(next(iter(tones_by_bank)))
+    tone_bank = 11228
     assert tone_lists['6:E.Organ']['patches'] == [{'bank': tone_bank, 'program': 5}]
     assert tone_lists['E.Organ']['patches'] == [{'bank': tone_bank, 'program': 6}]
 
@@ -93,5 +109,7 @@ SOUND_LIST = (
     'PR-A 0004 Another Tone 87 92 4 34:Synth Lead\n'
     'PR-A 0005 First Organ 87 92 5 6:E.Organ\n'
     'PR-A 0006 Second Organ 87 92 6 E.Organ\n'
+    'PR-A 0007 Test Tone 87 92 7 38:Synth PolyKey\n'
+    'PR-B 0001 Test Tone 87 93 1 34:Synth Lead\n'
     'PR-A 0001 Test Kit 86 64 1 Drums\n'
 )

@@ -124,23 +124,41 @@ def inline_table(values: Mapping[str, object]) -> InlineTable:
     return table
 
 
-def program_arrays(
+def program_tables(
     banks: dict[str, list[dict[str, object]]], *, tones: bool = False
-) -> dict[str, Array]:
-    arrays = {}
+) -> dict[str, dict[str, Array]]:
+    programs_by_bank: dict[str, Array] = {}
+    positions: Counter[str] = Counter()
+    tagged: dict[str, dict[str, list[dict[str, int]]]] = {}
     for bank, programs in banks.items():
-        rows = tomlkit.array().multiline(True)
-        for program in programs:
-            name = program.get('name')
-            if tones and isinstance(tags := program.get('tags'), list):
-                program = program | {'tags': [tone_tag(t) for t in tags]}
-            rows.append(
+        names = tomlkit.array().multiline(True)
+        for number, program in enumerate(programs, 1):
+            if not isinstance(name := program.get('name'), str):
+                names.append(inline_table({}))
+                continue
+            names.append(name)
+            positions[name] += 1
+            if isinstance(tags := program.get('tags'), list):
+                for label in tags:
+                    tag = tone_tag(label) if tones else label
+                    tagged.setdefault(tag, {}).setdefault(name, []).append(
+                        {'bank': int(bank), 'program': number}
+                    )
+        programs_by_bank[bank] = names
+
+    groups: dict[str, Array] = {}
+    for tag, members in tagged.items():
+        names = tomlkit.array().multiline(True)
+        for name, slots in members.items():
+            names.append(
                 name
-                if isinstance(name, str) and not program.get('tags')
-                else inline_table(program)
+                if len(slots) == positions[name]
+                else inline_table(
+                    {'name': name, 'slots': [inline_table(s) for s in slots]}
+                )
             )
-        arrays[bank] = rows
-    return arrays
+        groups[tag] = names
+    return {'programs': programs_by_bank, 'tags': groups}
 
 
 def tone_bank(program: Program) -> int:
@@ -228,13 +246,13 @@ def write_catalogues(
             SCENE_ALIAS: {
                 'instrument': 'fantom-0',
                 'profile': 'scenes',
-                'programs': program_arrays(scene_programs),
+                **program_tables(scene_programs),
             },
             TONE_ALIAS: {
                 'instrument': 'fantom-0',
                 'profile': 'tones',
                 'controllers': controllers,
-                'programs': program_arrays(tone_programs, tones=True),
+                **program_tables(tone_programs, tones=True),
             },
         },
         'definitions': {
@@ -255,7 +273,7 @@ def write_catalogues(
             | {
                 'output': options.midi_output,
                 'channel': channel,
-                'programs': program_arrays(
+                **program_tables(
                     selected_programs(programs, names), tones=alias == TONE_ALIAS
                 ),
             }

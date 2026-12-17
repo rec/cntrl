@@ -803,6 +803,20 @@ class TablePatch(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
+class ProgramTagSlot(BaseModel, frozen=True):
+    program: Annotated[int, Field(strict=True, ge=1, le=128)]
+    bank: Annotated[int, Field(strict=True, ge=0)] | None = None
+
+    model_config = ConfigDict(extra='forbid')
+
+
+class ProgramTagReference(BaseModel, frozen=True):
+    name: Annotated[str, Field(min_length=1)]
+    slots: Annotated[list[ProgramTagSlot], Field(min_length=1)]
+
+    model_config = ConfigDict(extra='forbid')
+
+
 class Definitions(BaseModel, frozen=True):
     profiles: list[InstrumentProfile]
     programs: list[TablePatch] = Field(default_factory=list)

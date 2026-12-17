@@ -6,6 +6,9 @@ The program catalogue is in [instruments.toml](instruments.toml), with
 [Scene memo lists](scene-lists.toml) and [Tone category lists](tone-lists.toml).
 Each bank is an array in MIDI program order, starting at program 1. Leave
 an empty slot as `{}` to keep the following program numbers in place.
+The `tags` tables group programs by name. When a name is used for several
+programs and only some belong to a tag, the `slots` list gives their bank
+and program numbers.
 The `scenes` and `tones` profiles specify the Bank Select bytes for each bank.
 When importing the catalogue into your own setup, give each instrument alias
 an `output` and `channel` that match your rig.
