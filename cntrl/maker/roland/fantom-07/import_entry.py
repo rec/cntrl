@@ -3,12 +3,14 @@
 import re
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated
 
 import tomlkit
 import tyro
 from pydantic import BaseModel, Field
+from tomlkit.items import Array, InlineTable
 
 
 class ImportSoundList(BaseModel, frozen=True):
@@ -111,9 +113,30 @@ def catalogue(
     return rows, banks
 
 
-def patch_lists(programs: list[Program], instrument: str) -> dict[str, dict[str, str]]:
+def inline_table(values: Mapping[str, object]) -> InlineTable:
+    table = tomlkit.inline_table()
+    table.update(values)
+    return table
+
+
+def program_arrays(banks: dict[str, list[dict[str, object]]]) -> dict[str, Array]:
+    arrays = {}
+    for bank, programs in banks.items():
+        rows = tomlkit.array().multiline(True)
+        for program in programs:
+            name = program.get('name')
+            rows.append(
+                name
+                if isinstance(name, str) and not program.get('tags')
+                else inline_table(program)
+            )
+        arrays[bank] = rows
+    return arrays
+
+
+def patch_lists(programs: list[Program], instrument: str) -> dict[str, InlineTable]:
     return {
-        tag: {'instrument': instrument, 'tag': tag}
+        tag: inline_table({'instrument': instrument, 'tag': tag})
         for program in programs
         for tag in program.tags
     }
@@ -149,7 +172,7 @@ def write_catalogues(
     controllers = definition.unwrap()['instruments']['fantom07']['controllers']
     all_scenes = patch_lists(scenes, SCENE_ALIAS)
     all_tones = patch_lists(tones, TONE_ALIAS)
-    selected: dict[str, dict[str, str]] = {}
+    selected: dict[str, InlineTable] = {}
     for names, available in (
         (options.scene_lists, all_scenes),
         (options.tone_lists, all_tones),
@@ -165,33 +188,44 @@ def write_catalogues(
             SCENE_ALIAS: {
                 'instrument': 'fantom-0',
                 'profile': 'scenes',
-                'output': options.midi_output,
-                'channel': options.scene_channel,
-                'programs': scene_programs,
+                'programs': program_arrays(scene_programs),
             },
             TONE_ALIAS: {
                 'instrument': 'fantom-0',
                 'profile': 'tones',
-                'output': options.midi_output,
-                'channel': options.tone_channel,
                 'controllers': controllers,
-                'programs': tone_programs,
+                'programs': program_arrays(tone_programs),
             },
         },
         'definitions': {
             'profiles': [
-                {'instrument': 'fantom-0', 'name': 'scenes', 'banks': scene_banks},
-                {'instrument': 'fantom-0', 'name': 'tones', 'banks': tone_banks},
+                {
+                    'instrument': 'fantom-0',
+                    'name': name,
+                    'banks': {k: inline_table(v) for k, v in banks.items()},
+                }
+                for name, banks in (('scenes', scene_banks), ('tones', tone_banks))
             ]
         },
     }
     instruments = instrument_file['instruments']
     performance = instrument_file | {
         'instruments': {
-            SCENE_ALIAS: instruments[SCENE_ALIAS]
-            | {'programs': selected_programs(scene_programs, options.scene_lists)},
-            TONE_ALIAS: instruments[TONE_ALIAS]
-            | {'programs': selected_programs(tone_programs, options.tone_lists)},
+            alias: instruments[alias]
+            | {
+                'output': options.midi_output,
+                'channel': channel,
+                'programs': program_arrays(selected_programs(programs, names)),
+            }
+            for alias, channel, programs, names in (
+                (
+                    SCENE_ALIAS,
+                    options.scene_channel,
+                    scene_programs,
+                    options.scene_lists,
+                ),
+                (TONE_ALIAS, options.tone_channel, tone_programs, options.tone_lists),
+            )
         },
         'patch_lists': selected,
     }

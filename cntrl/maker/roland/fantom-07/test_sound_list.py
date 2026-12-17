@@ -21,7 +21,23 @@ def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) 
     )
     importer['write_catalogues'](options, scenes, tones)
     output = options.output
-    table = tomlkit.parse((output / 'instruments.toml').read_text()).unwrap()
+    text = (output / 'instruments.toml').read_text()
+    table = tomlkit.parse(text).unwrap()
+    assert '0 = [\n' in text
+    assert '[[instruments.' not in text
+    for instrument in table['instruments'].values():
+        assert 'output' not in instrument
+        assert 'channel' not in instrument
+
+    programs = table['instruments']['fantom07-scenes']['programs']
+    assert programs['0'][0]['name'] == 'Test Scene'
+    assert programs['0'][1] == 'A002'
+    tones_by_bank = table['instruments']['fantom07']['programs']
+    assert next(iter(tones_by_bank.values()))[:3] == [
+        {},
+        {},
+        {'name': 'Test Tone', 'tags': ['38:Synth PolyKey']},
+    ]
     banks = table['definitions']['profiles'][0]['banks']
     assert banks == {str(i): {'msb': 85, 'lsb': i} for i in range(4)}
     for kind, expected in (

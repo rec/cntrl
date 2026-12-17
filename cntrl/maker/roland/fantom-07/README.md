@@ -2,6 +2,14 @@
 
 ## Browse Scenes and Tones by name
 
+The program catalogue is in [instruments.toml](instruments.toml), with
+[Scene memo lists](scene-lists.toml) and [Tone category lists](tone-lists.toml).
+Each bank is an array in MIDI program order, starting at program 1. Leave
+an empty slot as `{}` to keep the following program numbers in place.
+The `scenes` and `tones` profiles specify the Bank Select bytes for each bank.
+When importing the catalogue into your own setup, give each instrument alias
+an `output` and `channel` that match your rig.
+
 Download Roland's [FANTOM-06/07/08 Sound List](https://static.roland.com/assets/media/pdf/FANTOM-06_07_08_SoundList_multi01_W.pdf)
 and install `pdftotext` from Poppler or Xpdf. From the CNTRL checkout, run:
 
@@ -16,8 +24,9 @@ That setup includes just the programs in the lists you selected, so you
 can fit the sounds you need on the pedal. Run the import into a new folder
 to try different lists.
 
-The default Scene Control Channel is 16 in the generated setup. Tones use
-channel 1. Set `--scene-channel` and `--tone-channel` to match your FANTOM.
+The generated example uses the controller's DIN MIDI output, with Scenes
+on channel 16 and Tones on channel 1. Set `--midi-output`, `--scene-channel`,
+and `--tone-channel` to match your rig.
 Unlisted Scene slots appear by address in the catalogue. You can rename
 them for your own Scenes.
 
