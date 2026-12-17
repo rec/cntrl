@@ -1,7 +1,7 @@
 # Roland FANTOM-06/07/08 MIDI implementation, Control Change receive table.
 # https://static.roland.com/assets/media/pdf/FANTOM-06_07_08_MIDI_Imple_eng01_W.pdf
 
-[instruments.fantom08.controllers]
+[instruments.fantom07.controllers]
 Modulation = 1
 Volume = 7
 Pan = 10

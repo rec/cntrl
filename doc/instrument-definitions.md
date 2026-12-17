@@ -69,6 +69,6 @@ instrument = 'keys'
 controller = 'Expression'
 ```
 
-For a FANTOM-08, copy `cntrl/maker/roland/fantom-08/controllers.toml`
+For a FANTOM-07, copy `cntrl/maker/roland/fantom-07/controllers.toml`
 into your project's `instr/` directory and reference it in `instrument_files`.
-Use `[instruments.fantom08]` in the setup to set the MIDI output and channel.
+Use `[instruments.fantom07]` in the setup to set the MIDI output and channel.

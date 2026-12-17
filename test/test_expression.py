@@ -76,23 +76,23 @@ def test_fantom_named_controllers_compile_for_switch_and_expression(
     target: models.Target,
 ) -> None:
     definition = tomlkit.parse(
-        Path('cntrl/maker/roland/fantom-08/controllers.toml').read_text()
+        Path('cntrl/maker/roland/fantom-07/controllers.toml').read_text()
     ).unwrap()
     source = {
         'instruments': {
-            'fantom08': definition['instruments']['fantom08']
+            'fantom07': definition['instruments']['fantom07']
             | {'channel': 4, 'output': 'din'}
         },
         'trs_ports': {'configurable-2': 'expression'},
         'page_settings': {
             'expression': {
-                'configurable-2': {'instrument': 'fantom08', 'controller': 'Expression'}
+                'configurable-2': {'instrument': 'fantom07', 'controller': 'Expression'}
             }
         },
         'switches': {
             'bright': {
                 'button': target.buttons[0],
-                'on': {'instrument': 'fantom08', 'controller': 'Cutoff', 'value': 96},
+                'on': {'instrument': 'fantom07', 'controller': 'Cutoff', 'value': 96},
             }
         },
     }

@@ -434,10 +434,10 @@ def test_desktop_assigns_named_midi_controllers(
     project.create(tmp_path, 'Fantom', 'mc6-pro')
     (tmp_path / 'setup/default.toml').write_text(
         'instrument_files = ["controllers.toml"]\n'
-        '[instruments.fantom08]\noutput = "din"\nchannel = 4\n'
+        '[instruments.fantom07]\noutput = "din"\nchannel = 4\n'
     )
     (tmp_path / 'setup/controllers.toml').write_bytes(
-        (source / 'cntrl/maker/roland/fantom-08/controllers.toml').read_bytes()
+        (source / 'cntrl/maker/roland/fantom-07/controllers.toml').read_bytes()
     )
     window = DesktopWindow(tmp_path / 'preferences.toml', source)
     window.show()
@@ -447,7 +447,7 @@ def test_desktop_assigns_named_midi_controllers(
     dialog = window.switch_editor
     assert dialog is not None
     dialog.switch.setCurrentText('B')
-    dialog.controller.select('fantom08', 'Cutoff')
+    dialog.controller.select('fantom07', 'Cutoff')
     dialog.value.setValue(96)
     dialog.accept()
     wait_for(lambda: window.preview is not None and not window.preview.closing)
@@ -457,7 +457,7 @@ def test_desktop_assigns_named_midi_controllers(
         assert isinstance(dialog, QtWidgets.QDialog)
         picker = dialog.findChild(ControllerPicker)
         assert picker is not None
-        picker.select('fantom08', 'Expression')
+        picker.select('fantom07', 'Expression')
         dialog.accept()
 
     QtCore.QTimer.singleShot(0, assign_expression)
@@ -467,12 +467,12 @@ def test_desktop_assigns_named_midi_controllers(
     _, switch = project.find_switch(settings, 'B')
     assert switch['on'] == {
         'type': 'control-change',
-        'instrument': 'fantom08',
+        'instrument': 'fantom07',
         'controller': 'Cutoff',
         'value': 96,
     }
     (expression,) = settings.page_settings.expression.values()
-    assert (expression.instrument, expression.controller) == ('fantom08', 'Expression')
+    assert (expression.instrument, expression.controller) == ('fantom07', 'Expression')
     assert window.preview_bundle is not None
     compiled = setup_bundle.unpack(window.preview_bundle.read_bytes())['default']
     assert bytes([0xB3, 74, 96]) in compiled
