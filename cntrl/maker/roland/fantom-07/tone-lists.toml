@@ -1,0 +1,203 @@
+[patch_lists."38:Synth PolyKey"]
+instrument = "fantom07"
+tag = "38:Synth PolyKey"
+
+[patch_lists."36:Synth Pad/Str"]
+instrument = "fantom07"
+tag = "36:Synth Pad/Str"
+
+[patch_lists."37:Synth Bellpad"]
+instrument = "fantom07"
+tag = "37:Synth Bellpad"
+
+[patch_lists."32:Vox/Choir"]
+instrument = "fantom07"
+tag = "32:Vox/Choir"
+
+[patch_lists."35:Synth Brass"]
+instrument = "fantom07"
+tag = "35:Synth Brass"
+
+[patch_lists."34:Synth Lead"]
+instrument = "fantom07"
+tag = "34:Synth Lead"
+
+[patch_lists."21:Synth Bass"]
+instrument = "fantom07"
+tag = "21:Synth Bass"
+
+[patch_lists."39:Synth FX"]
+instrument = "fantom07"
+tag = "39:Synth FX"
+
+[patch_lists."42:Pulsating"]
+instrument = "fantom07"
+tag = "42:Pulsating"
+
+[patch_lists."41:Phrase"]
+instrument = "fantom07"
+tag = "41:Phrase"
+
+[patch_lists."43:Beat&Groove"]
+instrument = "fantom07"
+tag = "43:Beat&Groove"
+
+[patch_lists."47:Percussion"]
+instrument = "fantom07"
+tag = "47:Percussion"
+
+[patch_lists."49:Zone"]
+instrument = "fantom07"
+tag = "49:Zone"
+
+[patch_lists."1:Ac.Piano"]
+instrument = "fantom07"
+tag = "1:Ac.Piano"
+
+[patch_lists."4:E.Piano1"]
+instrument = "fantom07"
+tag = "4:E.Piano1"
+
+[patch_lists."5:E.Piano2"]
+instrument = "fantom07"
+tag = "5:E.Piano2"
+
+[patch_lists."14:Bell"]
+instrument = "fantom07"
+tag = "14:Bell"
+
+[patch_lists."15:Mallet"]
+instrument = "fantom07"
+tag = "15:Mallet"
+
+[patch_lists."16:Ac.Guitar"]
+instrument = "fantom07"
+tag = "16:Ac.Guitar"
+
+[patch_lists."17:E.Guitar"]
+instrument = "fantom07"
+tag = "17:E.Guitar"
+
+[patch_lists."18:Dist.Guitar"]
+instrument = "fantom07"
+tag = "18:Dist.Guitar"
+
+[patch_lists."23:Solo Strings"]
+instrument = "fantom07"
+tag = "23:Solo Strings"
+
+[patch_lists."28:Wind"]
+instrument = "fantom07"
+tag = "28:Wind"
+
+[patch_lists."29:Flute"]
+instrument = "fantom07"
+tag = "29:Flute"
+
+[patch_lists."19:Ac.Bass"]
+instrument = "fantom07"
+tag = "19:Ac.Bass"
+
+[patch_lists."20:E.Bass"]
+instrument = "fantom07"
+tag = "20:E.Bass"
+
+[patch_lists."40:Synth Seq/Pop"]
+instrument = "fantom07"
+tag = "40:Synth Seq/Pop"
+
+[patch_lists."27:Ensemble Brass"]
+instrument = "fantom07"
+tag = "27:Ensemble Brass"
+
+[patch_lists."26:Solo Brass"]
+instrument = "fantom07"
+tag = "26:Solo Brass"
+
+[patch_lists."30:Sax"]
+instrument = "fantom07"
+tag = "30:Sax"
+
+[patch_lists."2:Pop Piano"]
+instrument = "fantom07"
+tag = "2:Pop Piano"
+
+[patch_lists."9:Harpsichord"]
+instrument = "fantom07"
+tag = "9:Harpsichord"
+
+[patch_lists."10:Clav"]
+instrument = "fantom07"
+tag = "10:Clav"
+
+[patch_lists."6:E.Organ"]
+instrument = "fantom07"
+tag = "6:E.Organ"
+
+[patch_lists."7:Pipe Organ"]
+instrument = "fantom07"
+tag = "7:Pipe Organ"
+
+[patch_lists."12:Accordion"]
+instrument = "fantom07"
+tag = "12:Accordion"
+
+[patch_lists."13:Harmonica"]
+instrument = "fantom07"
+tag = "13:Harmonica"
+
+[patch_lists."31:Recorder"]
+instrument = "fantom07"
+tag = "31:Recorder"
+
+[patch_lists."22:Plucked/Stroke"]
+instrument = "fantom07"
+tag = "22:Plucked/Stroke"
+
+[patch_lists."44:Hit"]
+instrument = "fantom07"
+tag = "44:Hit"
+
+[patch_lists."33:Scat"]
+instrument = "fantom07"
+tag = "33:Scat"
+
+[patch_lists."45:Sound FX"]
+instrument = "fantom07"
+tag = "45:Sound FX"
+
+[patch_lists."25:Orchestral"]
+instrument = "fantom07"
+tag = "25:Orchestral"
+
+[patch_lists."11:Celesta"]
+instrument = "fantom07"
+tag = "11:Celesta"
+
+[patch_lists."3:E.Grand Piano"]
+instrument = "fantom07"
+tag = "3:E.Grand Piano"
+
+[patch_lists."8:Reed Organ"]
+instrument = "fantom07"
+tag = "8:Reed Organ"
+
+[patch_lists."E.Organ"]
+instrument = "fantom07"
+tag = "E.Organ"
+
+[patch_lists."26:Solo Brass ○ ○ 1:Staccato 2:Fall"]
+instrument = "fantom07"
+tag = "26:Solo Brass ○ ○ 1:Staccato 2:Fall"
+
+[patch_lists."29:Flute ○ ○ ○ *3 ○ *3 ○ 1:Staccato"]
+instrument = "fantom07"
+tag = "29:Flute ○ ○ ○ *3 ○ *3 ○ 1:Staccato"
+
+[patch_lists."29:Flute ○ ○ 1:Staccato 2:Flutter"]
+instrument = "fantom07"
+tag = "29:Flute ○ ○ 1:Staccato 2:Flutter"
+
+[patch_lists."28:Wind ○ *7 ○ *7"]
+instrument = "fantom07"
+tag = "28:Wind ○ *7 ○ *7"

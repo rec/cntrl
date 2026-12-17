@@ -1,0 +1,251 @@
+[patch_lists.Layer]
+instrument = "fantom07-scenes"
+tag = "Layer"
+
+[patch_lists."SuperNATURAL Acoustic Piano"]
+instrument = "fantom07-scenes"
+tag = "SuperNATURAL Acoustic Piano"
+
+[patch_lists."Synth Pad"]
+instrument = "fantom07-scenes"
+tag = "Synth Pad"
+
+[patch_lists."SuperNATURAL Electric Piano"]
+instrument = "fantom07-scenes"
+tag = "SuperNATURAL Electric Piano"
+
+[patch_lists."SuperNATURAL Solo Strings"]
+instrument = "fantom07-scenes"
+tag = "SuperNATURAL Solo Strings"
+
+[patch_lists."Strings Section"]
+instrument = "fantom07-scenes"
+tag = "Strings Section"
+
+[patch_lists."SuperNATURAL Solo Brass"]
+instrument = "fantom07-scenes"
+tag = "SuperNATURAL Solo Brass"
+
+[patch_lists.Sax]
+instrument = "fantom07-scenes"
+tag = "Sax"
+
+[patch_lists."Synth PolyKey"]
+instrument = "fantom07-scenes"
+tag = "Synth PolyKey"
+
+[patch_lists.Split]
+instrument = "fantom07-scenes"
+tag = "Split"
+
+[patch_lists."Drum Kit"]
+instrument = "fantom07-scenes"
+tag = "Drum Kit"
+
+[patch_lists."Synth Bass"]
+instrument = "fantom07-scenes"
+tag = "Synth Bass"
+
+[patch_lists."Synth Lead"]
+instrument = "fantom07-scenes"
+tag = "Synth Lead"
+
+[patch_lists.Pulsating]
+instrument = "fantom07-scenes"
+tag = "Pulsating"
+
+[patch_lists."Synth Brass"]
+instrument = "fantom07-scenes"
+tag = "Synth Brass"
+
+[patch_lists."Demo Song (c) 2021 Roland Corporation 15 Parts + Audio Sample"]
+instrument = "fantom07-scenes"
+tag = "Demo Song (c) 2021 Roland Corporation 15 Parts + Audio Sample"
+
+[patch_lists."Demo Song (c) 2021 Roland Corporation 7 Parts + Audio Sample"]
+instrument = "fantom07-scenes"
+tag = "Demo Song (c) 2021 Roland Corporation 7 Parts + Audio Sample"
+
+[patch_lists."Demo Song (c) 2021 Roland Corporation 8 Parts"]
+instrument = "fantom07-scenes"
+tag = "Demo Song (c) 2021 Roland Corporation 8 Parts"
+
+[patch_lists."Demo Song (c) 2021 Roland Corporation 13 Parts + Audio Sample"]
+instrument = "fantom07-scenes"
+tag = "Demo Song (c) 2021 Roland Corporation 13 Parts + Audio Sample"
+
+[patch_lists."E.Bass"]
+instrument = "fantom07-scenes"
+tag = "E.Bass"
+
+[patch_lists."E.Piano"]
+instrument = "fantom07-scenes"
+tag = "E.Piano"
+
+[patch_lists."Various SuperNATURAL Acoustic Instruments"]
+instrument = "fantom07-scenes"
+tag = "Various SuperNATURAL Acoustic Instruments"
+
+[patch_lists."Ac.Piano"]
+instrument = "fantom07-scenes"
+tag = "Ac.Piano"
+
+[patch_lists."E.Organ"]
+instrument = "fantom07-scenes"
+tag = "E.Organ"
+
+[patch_lists.Harpsichord]
+instrument = "fantom07-scenes"
+tag = "Harpsichord"
+
+[patch_lists."Beat&Groove"]
+instrument = "fantom07-scenes"
+tag = "Beat&Groove"
+
+[patch_lists.Orchestral]
+instrument = "fantom07-scenes"
+tag = "Orchestral"
+
+[patch_lists."Ensemble Strings"]
+instrument = "fantom07-scenes"
+tag = "Ensemble Strings"
+
+[patch_lists.Choir]
+instrument = "fantom07-scenes"
+tag = "Choir"
+
+[patch_lists."Ensemble Brass"]
+instrument = "fantom07-scenes"
+tag = "Ensemble Brass"
+
+[patch_lists."Solo Brass"]
+instrument = "fantom07-scenes"
+tag = "Solo Brass"
+
+[patch_lists.Organ]
+instrument = "fantom07-scenes"
+tag = "Organ"
+
+[patch_lists."Ac.Bass"]
+instrument = "fantom07-scenes"
+tag = "Ac.Bass"
+
+[patch_lists."1-SN Ac.Piano 2-Pad 3-Pluck 4-FX Pad"]
+instrument = "fantom07-scenes"
+tag = "1-SN Ac.Piano 2-Pad 3-Pluck 4-FX Pad"
+
+[patch_lists."1-SN Ac.Piano 2-EP 3-Syn Brass 4-Syn Str"]
+instrument = "fantom07-scenes"
+tag = "1-SN Ac.Piano 2-EP 3-Syn Brass 4-Syn Str"
+
+[patch_lists."1-SN Ac.Piano 2-Pad 3-Pad 4-Pad"]
+instrument = "fantom07-scenes"
+tag = "1-SN Ac.Piano 2-Pad 3-Pad 4-Pad"
+
+[patch_lists."1-SN Ac.Piano 2-Syn Str 3-Vox Pad 4-Bell Pad"]
+instrument = "fantom07-scenes"
+tag = "1-SN Ac.Piano 2-Syn Str 3-Vox Pad 4-Bell Pad"
+
+[patch_lists."1-SN Ac.Piano 2-Marc Str 3-Arco Str 4-Timp"]
+instrument = "fantom07-scenes"
+tag = "1-SN Ac.Piano 2-Marc Str 3-Arco Str 4-Timp"
+
+[patch_lists."Pop Piano"]
+instrument = "fantom07-scenes"
+tag = "Pop Piano"
+
+[patch_lists."Ensemble St rings"]
+instrument = "fantom07-scenes"
+tag = "Ensemble St rings"
+
+[patch_lists."E.Guitar"]
+instrument = "fantom07-scenes"
+tag = "E.Guitar"
+
+[patch_lists."Dist.Guitar"]
+instrument = "fantom07-scenes"
+tag = "Dist.Guitar"
+
+[patch_lists."Synth FX"]
+instrument = "fantom07-scenes"
+tag = "Synth FX"
+
+[patch_lists."Synth Po lyKey"]
+instrument = "fantom07-scenes"
+tag = "Synth Po lyKey"
+
+[patch_lists.Percussion]
+instrument = "fantom07-scenes"
+tag = "Percussion"
+
+[patch_lists."Synth Seq"]
+instrument = "fantom07-scenes"
+tag = "Synth Seq"
+
+[patch_lists.Flute]
+instrument = "fantom07-scenes"
+tag = "Flute"
+
+[patch_lists."Various piano sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various piano sounds Zones 1-8"
+
+[patch_lists."Various eps Zones 1-4 / clavs Zones 5-6 / organs Zones 7-8"]
+instrument = "fantom07-scenes"
+tag = "Various eps Zones 1-4 / clavs Zones 5-6 / organs Zones 7-8"
+
+[patch_lists."Various pad sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various pad sounds Zones 1-8"
+
+[patch_lists."Various polyphonic synth sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various polyphonic synth sounds Zones 1-8"
+
+[patch_lists."Various synth bass sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various synth bass sounds Zones 1-8"
+
+[patch_lists."Various aggressive lead sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various aggressive lead sounds Zones 1-8"
+
+[patch_lists."Various soft lead sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various soft lead sounds Zones 1-8"
+
+[patch_lists."Various short sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various short sounds Zones 1-8"
+
+[patch_lists."Various synth brass sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various synth brass sounds Zones 1-8"
+
+[patch_lists."Various ac strings Zones 1-4 / synth strings Zones 5-8"]
+instrument = "fantom07-scenes"
+tag = "Various ac strings Zones 1-4 / synth strings Zones 5-8"
+
+[patch_lists."Various bell sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various bell sounds Zones 1-8"
+
+[patch_lists."Various sound effects Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various sound effects Zones 1-8"
+
+[patch_lists."Various Roland drum machines Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various Roland drum machines Zones 1-8"
+
+[patch_lists."Various acoustic drum kits Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various acoustic drum kits Zones 1-8"
+
+[patch_lists."Various pulsating sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various pulsating sounds Zones 1-8"
+
+[patch_lists."Various rhythmic sounds Zones 1-8"]
+instrument = "fantom07-scenes"
+tag = "Various rhythmic sounds Zones 1-8"
