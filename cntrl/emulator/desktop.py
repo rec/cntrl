@@ -29,7 +29,7 @@ from ..browser import (
     zip_backup,
 )
 from ..browser.cli import SetupCopy, SetupDownload, compile_to_file, run_setup
-from ..browser.models import PageRegion, Setup
+from ..browser.models import ControlChange, PageRegion, Setup
 from ..browser.setup_sync_store import digest, read_review, write_record
 from ..file_lock import writer_lock
 from ..firmware.distribution import controller_directory
@@ -37,6 +37,7 @@ from ..models import Button
 from . import checkpoint, installation, mirror
 from .backend import Session
 from .cli import Emulate, profile_layouts, session_inputs
+from .controller_picker import ControllerPicker
 from .gui import EmulatorWindow
 from .layout import EmulatorLayout
 from .page_editor import PageDraft, PageEditor
@@ -392,6 +393,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
         edit_switch = QtWidgets.QPushButton('Edit Switches…')
         edit_switch.clicked.connect(self.edit_switch)
         form.addRow(edit_switch)
+        edit_expression = QtWidgets.QPushButton('Assign Expression Pedal…')
+        edit_expression.clicked.connect(self.edit_expression)
+        form.addRow(edit_expression)
         add_sound = QtWidgets.QPushButton('Add Sound…')
         add_sound.clicked.connect(self.add_sound)
         form.addRow(add_sound)
@@ -534,8 +538,6 @@ class DesktopWindow(QtWidgets.QMainWindow):
         try:
             value = project.load(self.folder)
             settings = project.current_settings(self.folder, value)
-            if not settings.patches:
-                raise project.ProjectError('Add a sound to this setup to assign it.')
             target = self.preview.session.target
             labels = [
                 target.button_labels.get(b, b)
@@ -543,6 +545,10 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 if b != target.controls.back
             ]
             dialog = SwitchEditor(settings, labels, self)
+            if not settings.patches and dialog.controller.count() == 1:
+                raise project.ProjectError(
+                    'Add a sound or named MIDI controller first.'
+                )
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
             return
@@ -577,6 +583,16 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 dialog.deleteLater()
                 return
             try:
+                control = (
+                    ControlChange(
+                        type='control-change',
+                        instrument=choice.instrument,
+                        controller=choice.controller,
+                        value=choice.value,
+                    )
+                    if choice.controller
+                    else None
+                )
                 value = project.set_switch(
                     self.folder,
                     self.setup_key,
@@ -584,6 +600,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     choice.first,
                     choice.second,
                     additional=choice.additional,
+                    control=control,
                     target=self.preview.session.target
                     if self.preview is not None
                     else None,
@@ -602,6 +619,66 @@ class DesktopWindow(QtWidgets.QMainWindow):
             )
             self.open_project(self.folder)
         dialog.deleteLater()
+
+    def edit_expression(self) -> None:
+        if self.folder is None or self.preview is None or self.preview.closing:
+            return
+        try:
+            target = self.preview.session.target
+            settings = project.current_settings(self.folder, project.load(self.folder))
+            picker = ControllerPicker(settings)
+            if not picker.count():
+                raise project.ProjectError(
+                    'Add an instrument with named controllers first.'
+                )
+            ports = [
+                name
+                for name, roles in target.trs_ports.items()
+                if 'expression' in roles
+                and settings.trs_ports.get(name, 'expression') == 'expression'
+            ]
+            if not ports:
+                raise project.ProjectError(
+                    'No expression input is available in this setup.'
+                )
+            with_dialog = QtWidgets.QDialog(self)
+            with_dialog.setWindowTitle('Assign Expression Pedal')
+            form = QtWidgets.QFormLayout(with_dialog)
+            jack = QtWidgets.QComboBox()
+            jack.addItems(ports)
+            form.addRow('Input', jack)
+            form.addRow('MIDI controller', picker)
+
+            def show_assignment() -> None:
+                assignment = settings.page_settings.expression.get(jack.currentText())
+                if assignment and isinstance(assignment.controller, str):
+                    picker.select(assignment.instrument or '', assignment.controller)
+
+            jack.currentTextChanged.connect(show_assignment)
+            show_assignment()
+            actions = QtWidgets.QDialogButtonBox(
+                QtWidgets.QDialogButtonBox.StandardButton.Ok
+                | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+            )
+            actions.accepted.connect(with_dialog.accept)
+            actions.rejected.connect(with_dialog.reject)
+            form.addRow(actions)
+            if not with_dialog.exec():
+                return
+            instrument, controller = picker.currentData()
+            project.set_expression(
+                self.folder,
+                self.setup_key,
+                jack.currentText(),
+                instrument,
+                controller,
+                target=target,
+            )
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+            return
+        self.record_history(self.folder, f'Assign expression to {controller}')
+        self.open_project(self.folder)
 
     def add_sound(self) -> None:
         if self.folder is None or self.preview is None or self.preview.closing:

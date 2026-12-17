@@ -37,3 +37,38 @@ instrument_files = ['instr/keys.toml']
 Paths are relative to the file containing the reference. Run `cntrl setup add-patch-list show.toml` with your setup filename to choose sounds.
 
 Preview your setup with `cntrl emulate show.toml` using the same filename. Browse to Strings and press A. Look for `c0 02` in **MIDI and errors**. That selects the third program even though only two names appear.
+
+## Name MIDI controllers
+
+Put CC numbers under the receiving instrument. Use those names for
+switch actions and expression pedals.
+
+```toml
+[instruments.keys.controllers]
+Expression = 11
+Cutoff = 74
+
+[switches.bright]
+button = 'b'
+on = {instrument = 'keys', controller = 'Cutoff', value = 96}
+```
+
+In the desktop app, pick a named controller in **Edit Switches** or
+**Assign Expression Pedal**. A switch sends the value you enter. An
+expression pedal sends values as you move it.
+
+In a setup file, use the same instrument and controller names for an
+expression input.
+
+```toml
+[trs_ports]
+configurable-2 = 'expression'
+
+[page_settings.expression.configurable-2]
+instrument = 'keys'
+controller = 'Expression'
+```
+
+For a FANTOM-08, copy `cntrl/maker/roland/fantom-08/controllers.toml`
+into your project's `instr/` directory and reference it in `instrument_files`.
+Use `[instruments.fantom08]` in the setup to set the MIDI output and channel.

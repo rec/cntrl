@@ -20,6 +20,7 @@ from cntrl.browser import cli, devices, project, project_history, resolved, setu
 from cntrl.browser.models import MidiEndpoint, ProgramChange, Target, TargetDisplay
 from cntrl.emulator import gui
 from cntrl.emulator.backend import MAX_REPLAY_ADVANCE_US, OutputEvent, Session
+from cntrl.emulator.controller_picker import ControllerPicker
 from cntrl.emulator.corrections import TranslationRegion
 from cntrl.emulator.desktop import DesktopWindow
 from cntrl.emulator.gui import ControllerCanvas, EmulatorWindow, display_rectangle
@@ -424,6 +425,60 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     closed.resume()
     assert closed.folder is None
     closed.close()
+
+
+def test_desktop_assigns_named_midi_controllers(
+    application: QtWidgets.QApplication, tmp_path: Path
+) -> None:
+    source = Path(__file__).resolve().parents[1]
+    project.create(tmp_path, 'Fantom', 'mc6-pro')
+    (tmp_path / 'setup/default.toml').write_text(
+        'instrument_files = ["controllers.toml"]\n'
+        '[instruments.fantom08]\noutput = "din"\nchannel = 4\n'
+    )
+    (tmp_path / 'setup/controllers.toml').write_bytes(
+        (source / 'cntrl/maker/roland/fantom-08/controllers.toml').read_bytes()
+    )
+    window = DesktopWindow(tmp_path / 'preferences.toml', source)
+    window.show()
+    window.open_project(tmp_path)
+    wait_for(lambda: window.preview is not None)
+    window.edit_switch()
+    dialog = window.switch_editor
+    assert dialog is not None
+    dialog.switch.setCurrentText('B')
+    dialog.controller.select('fantom08', 'Cutoff')
+    dialog.value.setValue(96)
+    dialog.accept()
+    wait_for(lambda: window.preview is not None and not window.preview.closing)
+
+    def assign_expression() -> None:
+        dialog = application.activeModalWidget()
+        assert isinstance(dialog, QtWidgets.QDialog)
+        picker = dialog.findChild(ControllerPicker)
+        assert picker is not None
+        picker.select('fantom08', 'Expression')
+        dialog.accept()
+
+    QtCore.QTimer.singleShot(0, assign_expression)
+    window.edit_expression()
+    wait_for(lambda: window.preview is not None and not window.preview.closing)
+    settings = project.current_settings(tmp_path, project.load(tmp_path))
+    _, switch = project.find_switch(settings, 'B')
+    assert switch['on'] == {
+        'type': 'control-change',
+        'instrument': 'fantom08',
+        'controller': 'Cutoff',
+        'value': 96,
+    }
+    (expression,) = settings.page_settings.expression.values()
+    assert (expression.instrument, expression.controller) == ('fantom08', 'Expression')
+    assert window.preview_bundle is not None
+    compiled = setup_bundle.unpack(window.preview_bundle.read_bytes())['default']
+    assert bytes([0xB3, 74, 96]) in compiled
+    assert 'controller = 11' in resolved.export(compiled)
+    window.close()
+    wait_for(lambda: not window.isVisible())
 
 
 def test_desktop_uses_the_selected_controller_when_two_pedals_are_connected(

@@ -222,6 +222,10 @@ class InstrumentProfile(BaseModel, frozen=True):
 class Instrument(BaseModel, frozen=True):
     instrument: str
     patches: dict[str, object] = Field(default_factory=dict)
+    controllers: dict[
+        Annotated[str, Field(min_length=1)],
+        Annotated[int, Field(strict=True, ge=0, le=127)],
+    ] = Field(default_factory=dict)
     profile: str = 'default'
     channel: Annotated[int, Field(strict=True, ge=1, le=16)]
     output: str
@@ -343,7 +347,8 @@ class ChannelMessage(OutputMessage, frozen=True):
 
 class ControlChange(ChannelMessage, frozen=True):
     type: Literal['control-change']
-    controller: Annotated[int, Field(strict=True, ge=0, le=127)]
+    instrument: str | None = None
+    controller: Annotated[int, Field(strict=True, ge=0, le=127)] | StrictStr
     value: Annotated[int, Field(strict=True, ge=0, le=16383)] = 0
     resolution: Literal[7, 14] = Field(default=7, exclude_if=lambda v: v == 7)
 
@@ -351,11 +356,19 @@ class ControlChange(ChannelMessage, frozen=True):
     def native_resolution(self) -> 'ControlChange':
         if self.resolution == 7 and self.value > 127:
             raise ValueError('7-bit CC value exceeds 127')
-        if self.resolution == 14 and (
-            self.controller > 31 or self.controller in (0, 6)
+        if (
+            self.resolution == 14
+            and isinstance(self.controller, int)
+            and (self.controller > 31 or self.controller in (0, 6))
         ):
             raise ValueError('fine CC requires a continuous MSB controller in 1..31')
         return self
+
+    @property
+    def controller_number(self) -> int:
+        if isinstance(self.controller, str):
+            raise ValueError(f'Unresolved MIDI controller {self.controller!r}')
+        return self.controller
 
 
 class PitchBend(ChannelMessage, frozen=True):
@@ -1063,10 +1076,11 @@ class NavigationSettings(PageNavigation, frozen=True):
 
 
 class ExpressionAssignment(BaseModel, frozen=True):
-    output: str
+    instrument: str | None = None
+    output: str | None = None
     mirror_output: str | None = None
-    channel: Annotated[int, Field(strict=True, ge=1, le=16)]
-    controller: Annotated[int, Field(strict=True, ge=0, le=127)]
+    channel: Annotated[int, Field(strict=True, ge=1, le=16)] | None = None
+    controller: Annotated[int, Field(strict=True, ge=0, le=127)] | StrictStr
     minimum: Annotated[int, Field(strict=True, ge=0, le=127)] = 0
     maximum: Annotated[int, Field(strict=True, ge=0, le=127)] = 127
     reverse: bool = Field(default=False, strict=True)
@@ -1074,6 +1088,12 @@ class ExpressionAssignment(BaseModel, frozen=True):
 
     @model_validator(mode='after')
     def ordered_range(self) -> 'ExpressionAssignment':
+        if self.instrument is None and (self.output is None or self.channel is None):
+            raise ValueError(
+                'expression requires an instrument or an output and channel'
+            )
+        if self.instrument is None and isinstance(self.controller, str):
+            raise ValueError('a named expression controller requires an instrument')
         if self.maximum < self.minimum:
             raise ValueError(
                 'minimum exceeds maximum; use reverse for toe-to-heel control'
@@ -1513,11 +1533,12 @@ class Setup(BindingScope, frozen=True):
             if v.output is None or v.channel is None:
                 raise ValueError('loop neutral values require output and channel')
             if isinstance(v, ControlChange):
-                if v.controller in NON_NEUTRAL_CONTROLS:
+                controller = v.controller_number
+                if controller in NON_NEUTRAL_CONTROLS:
                     raise ValueError('loop neutral values require continuous controls')
-                parts = [v.controller]
+                parts = [controller]
                 if v.resolution == 14:
-                    parts.append(v.controller + 32)
+                    parts.append(controller + 32)
                 keys = [(v.output, v.channel, v.type, p) for p in parts]
             else:
                 keys = [(v.output, v.channel, v.type, v.parameter)]

@@ -29,6 +29,7 @@ from .compiler_errors import (
 from .compiler_inputs import (
     instrument_from_source,
     join_tables,
+    resolve_controller,
 )
 from .compiler_wire import (
     BINDING_HOOKS_OFFSET,
@@ -116,7 +117,13 @@ def scoped_patch(
                 for k, v in item.scene.items()
             }
         elif isinstance(item, (models.OutputMessage, models.ProgramChange)):
-            item = resolve_midi_routing(item, {alias: instrument}, path)
+            routes = (
+                instruments
+                if isinstance(item, models.ControlChange)
+                and item.instrument is not None
+                else {alias: instrument}
+            )
+            item = resolve_midi_routing(item, routes, path)
         return item.model_copy(update=updates)
 
     return cast(models.Patch, visit(value))
@@ -178,6 +185,11 @@ def resolve_patch_routing(
 def resolve_midi_routing[T: BaseModel](
     value: T, instruments: Mapping[str, object], path: str
 ) -> T:
+    if isinstance(value, models.ControlChange):
+        try:
+            value = cast(T, resolve_controller(value, instruments, path))
+        except ValueError as error:
+            raise CompilationError([str(error)]) from error
     if isinstance(value, models.ProgramChange) and value.instrument is None:
         if len(instruments) != 1:
             raise CompilationError(
@@ -1718,13 +1730,14 @@ class PatchCompiler:
             assert value.output is not None and value.channel is not None
             route = value.output, value.channel
             if isinstance(value, models.ControlChange):
-                if value.controller in (6, 38) or value.controller >= 96:
+                controller = value.controller_number
+                if controller in (6, 38) or controller >= 96:
                     return None
                 if value.resolution == 14:
-                    pattern[(*route, value.controller)] = value.value >> 7
-                    pattern[(*route, value.controller + 32)] = value.value & 127
+                    pattern[(*route, controller)] = value.value >> 7
+                    pattern[(*route, controller + 32)] = value.value & 127
                 else:
-                    pattern[(*route, value.controller)] = value.value
+                    pattern[(*route, controller)] = value.value
             elif isinstance(value, models.ChannelProgramChange):
                 program_change(route, value.program - 1)
             elif isinstance(value, models.PitchBend):
@@ -1849,9 +1862,10 @@ class PatchCompiler:
                         channel = value.channel
                         assert channel is not None
                         if isinstance(value, models.ControlChange):
-                            resources.add((output, channel, value.controller))
+                            controller = value.controller_number
+                            resources.add((output, channel, controller))
                             if value.resolution == 14:
-                                resources.add((output, channel, value.controller + 32))
+                                resources.add((output, channel, controller + 32))
                         elif isinstance(value, models.ChannelProgramChange):
                             resources.add((output, channel, 128))
                         elif isinstance(value, models.PitchBend):

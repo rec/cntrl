@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from PySide6 import QtWidgets
 
 from ..browser import models, project
+from .controller_picker import ControllerPicker
 from .sequence_editor import SequenceEditor
 
 
@@ -13,6 +14,9 @@ class SwitchDraft(BaseModel, frozen=True):
     second: str
     additional: list[str] = Field(default_factory=list)
     focus: str = ''
+    instrument: str = ''
+    controller: str = ''
+    value: int = 0
 
 
 class SwitchEditor(QtWidgets.QDialog):
@@ -30,6 +34,16 @@ class SwitchEditor(QtWidgets.QDialog):
         self.current = QtWidgets.QLabel()
         self.current.setWordWrap(True)
         form.addRow('Current action', self.current)
+        self.controller = ControllerPicker(settings)
+        self.controller.insertItem(0, 'Play a sound')
+        self.controller.setCurrentIndex(0)
+        self.controller.setObjectName('controller')
+        self.value = QtWidgets.QSpinBox()
+        self.value.setRange(0, 127)
+        self.value.setObjectName('value')
+        if self.controller.count() > 1:
+            form.addRow('MIDI controller', self.controller)
+            form.addRow('Value', self.value)
         self.first = QtWidgets.QComboBox()
         self.first.setObjectName('first')
         self.first.addItems(list(settings.patches))
@@ -45,6 +59,15 @@ class SwitchEditor(QtWidgets.QDialog):
         self.more.setObjectName('more')
         self.more.clicked.connect(self.edit_more)
         form.addRow(self.more)
+
+        def action_changed() -> None:
+            named = self.controller.currentData() is not None
+            for field in (self.first, self.second, self.more):
+                field.setEnabled(not named)
+            self.value.setEnabled(named)
+
+        self.controller.currentIndexChanged.connect(action_changed)
+        action_changed()
         buttons = QtWidgets.QDialogButtonBox(
             QtWidgets.QDialogButtonBox.StandardButton.Ok
             | QtWidgets.QDialogButtonBox.StandardButton.Cancel
@@ -57,12 +80,16 @@ class SwitchEditor(QtWidgets.QDialog):
 
     def draft(self) -> SwitchDraft:
         focus = self.focusWidget()
+        instrument, controller = self.controller.currentData() or ('', '')
         return SwitchDraft(
             switch=self.switch.currentText(),
             first=self.first.currentText(),
             second=str(self.second.currentData()),
             additional=self.additional,
             focus=focus.objectName() if focus is not None else '',
+            instrument=instrument,
+            controller=controller,
+            value=self.value.value(),
         )
 
     def restore(self, draft: SwitchDraft) -> None:
@@ -72,6 +99,8 @@ class SwitchEditor(QtWidgets.QDialog):
         if index >= 0:
             self.second.setCurrentIndex(index)
         self.set_more(draft.additional)
+        self.controller.select(draft.instrument, draft.controller)
+        self.value.setValue(draft.value)
         if draft.focus and (widget := self.findChild(QtWidgets.QWidget, draft.focus)):
             widget.setFocus()
 
@@ -79,9 +108,18 @@ class SwitchEditor(QtWidgets.QDialog):
         name, assignment = project.find_switch(self.settings, button)
         self.first.setCurrentIndex(0)
         self.second.setCurrentIndex(0)
+        self.controller.setCurrentIndex(0 if self.settings.patches else 1)
+        self.value.setValue(0)
         self.set_more([])
         if not assignment:
             self.current.setText('Unassigned')
+            return
+        if isinstance(action := assignment.get('on'), dict) and isinstance(
+            name := action.get('controller'), str
+        ):
+            self.controller.select(str(action.get('instrument', '')), name)
+            self.value.setValue(int(action.get('value', 0)))
+            self.current.setText(name)
             return
         if (
             isinstance(first := assignment.get('on'), str)

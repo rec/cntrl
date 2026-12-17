@@ -9,10 +9,10 @@ def encode(value: models.OutputMessage) -> bytes:
         return bytes(
             (
                 0xB0 | (value.channel - 1),
-                value.controller,
+                value.controller_number,
                 value.value >> 7,
                 0xB0 | (value.channel - 1),
-                value.controller + 32,
+                value.controller_number + 32,
                 value.value & 127,
             )
         )

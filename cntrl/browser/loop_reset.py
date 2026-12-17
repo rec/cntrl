@@ -24,7 +24,7 @@ def pack(show: models.Setup, target: models.Target) -> bytes:
             )
         assert v.channel is not None
         if isinstance(v, models.ControlChange):
-            kind, address = (1 if v.resolution == 7 else 2), v.controller
+            kind, address = (1 if v.resolution == 7 else 2), v.controller_number
         elif isinstance(v, models.Nrpn):
             kind, address = (6 if v.resolution == 7 else 7), v.parameter
         else:

@@ -3,6 +3,7 @@
 import json
 import ntpath
 import posixpath
+from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
 from typing import cast
@@ -313,6 +314,40 @@ def instrument_from_source(alias: str, raw: object) -> models.Instrument:
         }
         raw.setdefault('instrument', alias)
     return models.Instrument.model_validate(raw)
+
+
+def resolve_controller[T: (models.ControlChange, models.ExpressionAssignment)](
+    action: T, instruments: Mapping[str, object], path: str
+) -> T:
+    alias = action.instrument
+    if alias is None and isinstance(action.controller, str) and len(instruments) == 1:
+        alias = next(iter(instruments))
+    if alias is None:
+        if isinstance(action.controller, str):
+            raise DocumentSourceError(
+                f'{path}: named controller requires an instrument'
+            )
+        return action
+    if alias not in instruments:
+        raise DocumentSourceError(f'{path}: unknown instrument {alias!r}')
+    instrument = instrument_from_source(alias, instruments[alias])
+    controller = action.controller
+    if isinstance(controller, str):
+        if controller not in instrument.controllers:
+            raise DocumentSourceError(
+                f'{path}: unknown controller {controller!r} on {alias!r}'
+            )
+        controller = instrument.controllers[controller]
+    return type(action).model_validate(
+        action.model_dump(exclude_unset=True)
+        | {
+            'controller': controller,
+            'output': action.output if action.output is not None else instrument.output,
+            'channel': (
+                action.channel if action.channel is not None else instrument.channel
+            ),
+        }
+    )
 
 
 def _program_rows(

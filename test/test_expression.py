@@ -72,6 +72,44 @@ def test_expression_requires_the_configured_input_role(target: models.Target) ->
         compiler.compile_show(source, {}, [], target)
 
 
+def test_fantom_named_controllers_compile_for_switch_and_expression(
+    target: models.Target,
+) -> None:
+    definition = tomlkit.parse(
+        Path('cntrl/maker/roland/fantom-08/controllers.toml').read_text()
+    ).unwrap()
+    source = {
+        'instruments': {
+            'fantom08': definition['instruments']['fantom08']
+            | {'channel': 4, 'output': 'din'}
+        },
+        'trs_ports': {'configurable-2': 'expression'},
+        'page_settings': {
+            'expression': {
+                'configurable-2': {'instrument': 'fantom08', 'controller': 'Expression'}
+            }
+        },
+        'switches': {
+            'bright': {
+                'button': target.buttons[0],
+                'on': {'instrument': 'fantom08', 'controller': 'Cutoff', 'value': 96},
+            }
+        },
+    }
+    compiled = compiler.compile_show(source, {}, [], target)
+    exported = tomlkit.parse(resolved.export(compiled)).unwrap()
+    expression = exported['page_settings']['expression']['configurable-2']
+    assert (expression['output'], expression['channel'], expression['controller']) == (
+        'din',
+        4,
+        11,
+    )
+    assert bytes([0xB3, 74, 96]) in compiled
+    source['switches']['bright']['on']['controller'] = 'Unknown'
+    with pytest.raises(compiler_errors.CompilationError, match='unknown controller'):
+        compiler.compile_show(source, {}, [], target)
+
+
 @pytest.mark.parametrize(
     'fields',
     [

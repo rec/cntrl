@@ -5,6 +5,7 @@ import struct
 from ..fonts.catalogue import UI_FONTS
 from . import graphics, midi_endpoints, models
 from .binary_format import DocumentFormatError
+from .compiler_inputs import resolve_controller
 
 
 def pack(show: models.Setup, target: models.Target) -> list[int]:
@@ -137,6 +138,9 @@ def pack_expression(
         return b''
     data = bytearray(EXPRESSION.size * 4)
     for jack, assignment in assignments.items():
+        assignment = resolve_controller(
+            assignment, show.instruments, f'expression jack {jack}'
+        )
         if jack not in jacks or 'expression' not in target.trs_ports.get(jack, []):
             raise ValueError(f'expression jack {jack} unavailable on target')
         if show.trs_ports.get(jack) != 'expression':
@@ -150,6 +154,9 @@ def pack_expression(
             raise ValueError(
                 f'expression jack {jack}: disabled output {assignment.output!r}'
             )
+        assert assignment.output is not None
+        assert assignment.channel is not None
+        assert isinstance(assignment.controller, int)
         name = assignment.output.encode('ascii')
         if not name or len(name) >= 32:
             raise ValueError('expression output name must fit the MIDI output record')

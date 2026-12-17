@@ -167,6 +167,7 @@ def set_switch(
     second: str = '',
     *,
     additional: list[str] | None = None,
+    control: models.ControlChange | None = None,
     target: models.Target | None = None,
 ) -> Project:
     value = load(folder)
@@ -175,7 +176,7 @@ def set_switch(
     setup = value.setups[key]
     settings = current_settings(folder, value.model_copy(update={'current': key}))
     states = [first, *([second] if second else []), *(additional or [])]
-    if any(s not in settings.patches for s in states):
+    if control is None and any(s not in settings.patches for s in states):
         raise ProjectError('Choose a sound that belongs to this setup.')
     name, previous = find_switch(settings, button)
     assignment: dict[str, JsonValue] = {
@@ -186,7 +187,9 @@ def set_switch(
             if isinstance((value := previous.get(field)), (str, dict))
         },
     }
-    if len(states) > 1:
+    if control is not None:
+        assignment['on'] = control.model_dump(mode='json', exclude_unset=True)
+    elif len(states) > 1:
         steps: list[JsonValue] = [*states]
         assignment.update(mode='cycle', steps=steps)
     else:
@@ -196,6 +199,46 @@ def set_switch(
         folder,
         key,
         setup.changes | {f'switches.{name}': assignment},
+        previous=setup,
+        target=target,
+    )
+
+
+def set_expression(
+    folder: Path,
+    key: str,
+    jack: str,
+    instrument: str,
+    controller: str,
+    *,
+    target: models.Target,
+) -> Project:
+    value = load(folder)
+    setup = value.setups[key]
+    settings = current_settings(folder, value.model_copy(update={'current': key}))
+    if settings.trs_ports.get(jack, 'expression') != 'expression':
+        raise ProjectError(f'{jack} already has another role.')
+    assignments = settings.page_settings.expression
+    fields = (
+        assignments[jack].model_dump(mode='json', exclude={'output', 'channel'})
+        if jack in assignments
+        else {}
+    )
+    updated = models.ExpressionAssignment.model_validate(
+        fields | {'instrument': instrument, 'controller': controller}
+    )
+    assignments = assignments | {jack: updated}
+    return save_changes(
+        folder,
+        key,
+        setup.changes
+        | {
+            f'trs_ports.{jack}': 'expression',
+            'page_settings.expression': {
+                name: action.model_dump(mode='json', exclude_none=True)
+                for name, action in assignments.items()
+            },
+        },
         previous=setup,
         target=target,
     )
