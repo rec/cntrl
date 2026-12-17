@@ -318,7 +318,15 @@ def instrument_from_source(alias: str, raw: object) -> models.Instrument:
         raw = {
             k: v
             for k, v in raw.items()
-            if k not in ('programs', 'tags', 'banks', 'bank_select', 'bank_map')
+            if k
+            not in (
+                'programs',
+                'tags',
+                'banks',
+                'bank_select',
+                'bank_map',
+                'bank_encoding',
+            )
         }
         raw.setdefault('instrument', alias)
     return models.Instrument.model_validate(raw)
@@ -378,6 +386,20 @@ def _program_rows(
             if isinstance(identity, str) and isinstance(profile, str)
             else None
         )
+        programs = instrument.get('programs')
+        packed = 'bank_encoding' in instrument
+        if packed:
+            if instrument['bank_encoding'] != 'msb-lsb':
+                errors.append(f"{context}.bank_encoding: expected 'msb-lsb'")
+                continue
+            if not isinstance(programs, dict) or (
+                {'banks', 'bank_select', 'bank_map'} & instrument.keys()
+            ):
+                errors.append(
+                    f'{context}.bank_encoding: requires a keyed programs table '
+                    'without banks, bank_select, or bank_map'
+                )
+                continue
         if 'bank_map' in instrument:
             try:
                 mappings = BANK_MAP.validate_python(instrument['bank_map'])
@@ -388,7 +410,6 @@ def _program_rows(
                     _merge_bank_map(
                         profiles, key, mappings, f'{context}.bank_map', errors
                     )
-        programs = instrument.get('programs')
         if 'banks' in instrument or 'bank_select' in instrument:
             try:
                 ordered, controller = _ordered_banks(instrument, context)
@@ -415,7 +436,9 @@ def _program_rows(
         else:
             errors.append(f'{context}.programs: expected an array or bank table')
             continue
+        packed_banks: dict[int, models.Bank] = {}
         for bank, values in banks.items():
+            bank_id = None
             context = f'instruments.{alias}.{field}'
             if bank is not None:
                 context += f'.{bank}'
@@ -426,9 +449,16 @@ def _program_rows(
                 ):
                     errors.append(f'{context}: bank key must be a nonnegative integer')
                     continue
+                bank_id = int(bank)
+                if packed and bank_id >= 128 * 128:
+                    errors.append(f'{context}: packed bank must be in 0–16383')
+                    continue
             if not isinstance(values, list) or len(values) > 128:
                 errors.append(f'{context}: expected an array of at most 128 programs')
                 continue
+            if packed and bank_id is not None:
+                msb, lsb = divmod(bank_id, 128)
+                packed_banks[bank_id] = models.Bank(msb=msb, lsb=lsb)
             for number, value in enumerate(values, 1):
                 if value == {}:
                     continue
@@ -443,7 +473,7 @@ def _program_rows(
                     'instrument': identity,
                     'profile': profile,
                     'program': number,
-                    'bank': int(bank) if bank is not None else None,
+                    'bank': bank_id,
                 }
                 if any(k in value for k in address):
                     errors.append(
@@ -451,6 +481,10 @@ def _program_rows(
                     )
                     continue
                 rows.append(value | address)
+        if packed_banks and profiles is not None and key is not None:
+            _merge_bank_map(
+                profiles, key, packed_banks, f'instruments.{alias}.programs', errors
+            )
     return rows
 
 

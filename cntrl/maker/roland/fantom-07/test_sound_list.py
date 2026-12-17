@@ -60,7 +60,8 @@ def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) 
     assert tones[11229, 1] == ['Synth Lead']
     banks = scene_table['bank_map']
     assert banks == {str(i): {'msb': 85, 'lsb': i} for i in range(4)}
-    assert tone_table['bank_map']['11228'] == {'msb': 87, 'lsb': 92}
+    assert tone_table['bank_encoding'] == 'msb-lsb'
+    assert 'bank_map' not in tone_table
     assert not (output / 'scene-lists.toml').exists()
     tone_lists = tomlkit.parse((output / 'tone-lists.toml').read_text())['patch_lists']
     assert set(tone_lists) == {
@@ -77,6 +78,7 @@ def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) 
     source = output / 'setup.toml'
     document = compiler_inputs.read_document(source)
     settings = models.Setup.model_validate(document)
+    assert settings.model_dump()['instruments']['fantom07']['programs']['11229'] == []
     assert list(settings.patch_lists) == [
         'Pulsating',
         'Electric Piano',

@@ -101,6 +101,32 @@ def test_instrument_bank_map_produces_the_same_midi_bytes_as_a_profile(
         compiler.compile_show(show, definitions, [], target)
 
 
+def test_packed_bank_encoding_matches_explicit_bank_map(target: models.Target) -> None:
+    route = {
+        'channel': 1,
+        'output': 'din',
+        'programs': {'11200': ['Flute'], '16383': []},
+    }
+    show = {
+        'instruments': {
+            'synth': route
+            | {
+                'bank_map': {
+                    '11200': {'msb': 87, 'lsb': 64},
+                    '16383': {'msb': 127, 'lsb': 127},
+                }
+            },
+        },
+        'patch_lists': {'Live': [{'program': 'Flute'}]},
+    }
+    expected = compiler.compile_show(show, {}, [], target)
+    show['instruments']['synth'] = route | {'bank_encoding': 'msb-lsb'}
+    assert compiler.compile_show(show, {}, [], target) == expected
+    show['instruments']['synth']['programs'] = {'16384': ['Flute']}
+    with pytest.raises(compiler_errors.CompilationError, match='packed bank must be'):
+        compiler.compile_show(show, {}, [], target)
+
+
 @pytest.mark.parametrize(
     ('controller', 'select_bytes'), [(0, b'\x02\xff'), (32, b'\xff\x02')]
 )

@@ -92,12 +92,10 @@ def scene_rows(page: str) -> list[Program]:
 
 def catalogue(
     programs: list[Program], *, scenes: bool = False
-) -> tuple[dict[str, list[dict[str, object]]], dict[str, dict[str, int]]]:
-    banks: dict[str, dict[str, int]] = {}
+) -> dict[str, list[dict[str, object]]]:
     rows: dict[str, list[dict[str, object]]] = {}
     for program in programs:
         key = str(program.lsb if scenes else tone_bank(program))
-        banks[key] = {'msb': program.msb, 'lsb': program.lsb}
         bank = rows.setdefault(key, [{} for _ in range(128)])
         index = program.number - 1
         entry: dict[str, object] = {'name': program.name, 'tags': program.tags}
@@ -110,12 +108,11 @@ def catalogue(
     if scenes:
         for lsb, letter in enumerate('ABCD'):
             key = str(lsb)
-            banks.setdefault(key, {'msb': 85, 'lsb': lsb})
             bank = rows.setdefault(key, [{} for _ in range(128)])
             for index, entry in enumerate(bank):
                 if not entry:
                     bank[index] = {'name': f'{letter}{index + 1:03}'}
-    return rows, banks
+    return rows
 
 
 def inline_table(values: Mapping[str, object]) -> InlineTable:
@@ -224,8 +221,8 @@ def run(options: ImportSoundList) -> None:
 def write_catalogues(
     options: ImportSoundList, scenes: list[Program], tones: list[Program]
 ) -> None:
-    scene_programs, scene_banks = catalogue(scenes, scenes=True)
-    tone_programs, tone_banks = catalogue(tones)
+    scene_programs = catalogue(scenes, scenes=True)
+    tone_programs = catalogue(tones)
     definition = tomlkit.parse(Path(__file__).with_name('controllers.toml').read_text())
     controllers = definition.unwrap()['instruments']['fantom07']['controllers']
     all_scenes = patch_lists(scenes, SCENE_ALIAS)
@@ -244,11 +241,13 @@ def write_catalogues(
     instrument_file = {
         'instruments': {
             SCENE_ALIAS: {
-                'bank_map': {k: inline_table(v) for k, v in scene_banks.items()},
+                'bank_map': {
+                    k: inline_table({'msb': 85, 'lsb': int(k)}) for k in scene_programs
+                },
                 **program_tables(scene_programs),
             },
             TONE_ALIAS: {
-                'bank_map': {k: inline_table(v) for k, v in tone_banks.items()},
+                'bank_encoding': 'msb-lsb',
                 'controllers': controllers,
                 **program_tables(tone_programs, tones=True),
             },
@@ -301,9 +300,8 @@ def selected_programs(
             else {}
             for p in programs
         ]
-        if any(rows):
-            last = max(i for i, row in enumerate(rows) if row)
-            result[bank] = rows[: last + 1]
+        last = max((i for i, row in enumerate(rows) if row), default=-1)
+        result[bank] = rows[: last + 1]
     return result
 
 

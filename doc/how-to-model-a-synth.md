@@ -49,7 +49,9 @@ Choose the program table that matches the receive implementation.
   Bank Select bytes or the bank IDs differ from the values sent. Give each
   bank ID used for recall an entry in the map. Set `msb` and `lsb` to the
   required bytes. Omit a component only when recall does not require that
-  message.
+  message. If your bank IDs already encode both bytes as `MSB × 128 + LSB`,
+  set `bank_encoding = 'msb-lsb'` under the instrument and use those IDs as
+  keys in `programs`.
 
 The following illustrative `instr/keys.toml` models a synth whose Scenes are
 recalled by Bank Select followed by Program Change. `A001`, `A003`, and `B001`

@@ -9,7 +9,8 @@ an empty slot as `{}` to keep the following program numbers in place.
 The `tags` tables group programs by name. When a name is used for several
 programs and only some belong to a tag, the `slots` list gives their bank
 and program numbers.
-The `bank_map` under each instrument lists its Bank Select bytes.
+The Scene `bank_map` lists the four Scene bank addresses. Tone bank keys
+pack both Bank Select bytes using `bank_encoding = 'msb-lsb'`.
 When importing the catalogue into your own setup, give each instrument alias
 an `output` and `channel` that match your rig.
 
