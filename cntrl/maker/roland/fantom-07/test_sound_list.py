@@ -10,14 +10,14 @@ from cntrl.browser.setup_compiler import compile_inputs
 from cntrl.firmware.distribution import controller_directory
 
 
-def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) -> None:
+def test_import_uses_catalogue_tags_for_selected_patch_lists(tmp_path: Path) -> None:
     importer = runpy.run_path(str(Path(__file__).with_name('import_entry.py')))
     scenes, tones = importer['read_sound_list'](SOUND_LIST)
     options = importer['ImportSoundList'](
         pdf=tmp_path / 'unused.pdf',
         output=tmp_path / 'fantom',
         scene_lists=['Pulsating', 'Electric Piano'],
-        tone_lists=['38:Synth PolyKey', '6:E.Organ'],
+        tone_lists=['38:Synth PolyKey', 'E.Organ', 'E.Piano'],
     )
     importer['write_catalogues'](options, scenes, tones)
     output = options.output
@@ -58,32 +58,33 @@ def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) 
     assert tones[11228, 3] == ['Synth PolyKey']
     assert tones[11228, 7] == ['Synth PolyKey']
     assert tones[11229, 1] == ['Synth Lead']
+    assert tones[11228, 5] == tones[11228, 6] == ['E.Organ']
+    assert tones[11228, 8] == tones[11228, 9] == ['E.Piano']
     banks = scene_table['bank_map']
     assert banks == {str(i): {'msb': 85, 'lsb': i} for i in range(4)}
     assert tone_table['bank_encoding'] == 'msb-lsb'
     assert 'bank_map' not in tone_table
     assert not (output / 'scene-lists.toml').exists()
-    tone_lists = tomlkit.parse((output / 'tone-lists.toml').read_text())['patch_lists']
-    assert set(tone_lists) == {
-        '38:Synth PolyKey',
-        '34:Synth Lead',
-        '6:E.Organ',
-        'E.Organ',
-    }
-    assert tone_lists['38:Synth PolyKey']['tag'] == 'Synth PolyKey'
-    tone_bank = 11228
-    assert tone_lists['6:E.Organ']['patches'] == [{'bank': tone_bank, 'program': 5}]
-    assert tone_lists['E.Organ']['patches'] == [{'bank': tone_bank, 'program': 6}]
+    assert not (output / 'tone-lists.toml').exists()
 
     source = output / 'setup.toml'
     document = compiler_inputs.read_document(source)
     settings = models.Setup.model_validate(document)
-    assert settings.model_dump()['instruments']['fantom07']['programs']['11229'] == []
+    selected_programs = settings.model_dump()['instruments']['fantom07']['programs']
+    assert selected_programs['11229'] == []
+    assert selected_programs['11228'][4:9] == [
+        'First Organ',
+        'Second Organ',
+        'Test Tone',
+        'First Electric Piano',
+        'Second Electric Piano',
+    ]
     assert list(settings.patch_lists) == [
         'Pulsating',
         'Electric Piano',
-        '38:Synth PolyKey',
-        '6:E.Organ',
+        'Synth PolyKey',
+        'E.Organ',
+        'E.Piano',
     ]
     inputs = data_files.Sources(
         document=[str(source)],
@@ -94,8 +95,9 @@ def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) 
     assert set(exported['patch_lists']) == {
         'Pulsating',
         'Electric Piano',
-        '38:Synth PolyKey',
-        '6:E.Organ',
+        'Synth PolyKey',
+        'E.Organ',
+        'E.Piano',
     }
 
 
@@ -112,6 +114,8 @@ SOUND_LIST = (
     'PR-A 0005 First Organ 87 92 5 6:E.Organ\n'
     'PR-A 0006 Second Organ 87 92 6 E.Organ\n'
     'PR-A 0007 Test Tone 87 92 7 38:Synth PolyKey\n'
+    'PR-A 0008 First Electric Piano 87 92 8 4:E.Piano1\n'
+    'PR-A 0009 Second Electric Piano 87 92 9 5:E.Piano2\n'
     'PR-B 0001 Test Tone 87 93 1 34:Synth Lead\n'
     'PR-A 0001 Test Kit 86 64 1 Drums\n'
 )

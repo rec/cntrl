@@ -2,8 +2,7 @@
 
 ## Browse Scenes and Tones by name
 
-The program catalogue is in [instruments.toml](instruments.toml), with
-[Tone category lists](tone-lists.toml) in a separate file.
+Scene and Tone names and tags are in [instruments.toml](instruments.toml).
 Each bank is an array in MIDI program order, starting at program 1. Leave
 an empty slot as `{}` to keep the following program numbers in place.
 The `tags` tables group programs by name. When a name is used for several
@@ -18,12 +17,12 @@ Download Roland's [FANTOM-06/07/08 Sound List](https://static.roland.com/assets/
 and install `pdftotext` from Poppler or Xpdf. From the CNTRL checkout, run:
 
 ```sh
-cntrl import --target-dir cntrl/maker/roland/fantom-07 -- SoundList.pdf --output fantom --scene-lists Pulsating --tone-lists '38:Synth PolyKey'
+cntrl import --target-dir cntrl/maker/roland/fantom-07 -- SoundList.pdf --output fantom --scene-lists Pulsating --tone-lists 'Synth PolyKey'
 ```
 
-Read the Scene tags in `instruments.toml` to see which names you can pass
-to `--scene-lists`. In your own setup, run `cntrl setup add-patch-list show.toml`
-and choose the Scene instrument and tag.
+Use catalogue tags with `--scene-lists` and `--tone-lists`. The `E.Piano` Tone
+tag includes both factory electric-piano categories. In your own setup, run
+`cntrl setup add-patch-list show.toml` and choose the instrument and tag.
 
 Preview the generated example with `cntrl emulate fantom/setup.toml`. It
 includes just the programs in the lists you selected, so you can fit the

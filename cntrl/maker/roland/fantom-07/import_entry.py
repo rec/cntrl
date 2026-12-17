@@ -11,7 +11,7 @@ from typing import Annotated
 import tomlkit
 import tyro
 from pydantic import BaseModel, Field
-from tomlkit.items import Array, InlineTable, Table
+from tomlkit.items import Array, InlineTable
 
 
 class ImportSoundList(BaseModel, frozen=True):
@@ -53,7 +53,7 @@ def read_sound_list(text: str) -> tuple[list[Program], list[Program]]:
                             lsb=int(lsb),
                             number=int(number),
                             name=name,
-                            tags=[category] if category else [],
+                            tags=[tone_tag(category)] if category else [],
                         )
                     )
         else:
@@ -122,7 +122,7 @@ def inline_table(values: Mapping[str, object]) -> InlineTable:
 
 
 def program_tables(
-    banks: dict[str, list[dict[str, object]]], *, tones: bool = False
+    banks: dict[str, list[dict[str, object]]],
 ) -> dict[str, dict[str, Array]]:
     programs_by_bank: dict[str, Array] = {}
     positions: Counter[str] = Counter()
@@ -137,8 +137,7 @@ def program_tables(
             positions[name] += 1
             if isinstance(tags := program.get('tags'), list):
                 for label in tags:
-                    tag = tone_tag(label) if tones else label
-                    tagged.setdefault(tag, {}).setdefault(name, []).append(
+                    tagged.setdefault(label, {}).setdefault(name, []).append(
                         {'bank': int(bank), 'program': number}
                     )
         programs_by_bank[bank] = names
@@ -163,38 +162,8 @@ def tone_bank(program: Program) -> int:
 
 
 def tone_tag(category: str) -> str:
-    return TONE_CATEGORY_NUMBER.sub('', category)
-
-
-def patch_lists(programs: list[Program], instrument: str) -> dict[str, InlineTable]:
-    return {
-        tag: inline_table({'instrument': instrument, 'tag': tag})
-        for program in programs
-        for tag in program.tags
-    }
-
-
-def tone_patch_lists(programs: list[Program]) -> dict[str, InlineTable | Table]:
-    labels = dict.fromkeys(t for p in programs for t in p.tags)
-    counts = Counter(tone_tag(label) for label in labels)
-    lists: dict[str, InlineTable | Table] = {}
-    for label in labels:
-        tag = tone_tag(label)
-        if counts[tag] == 1:
-            lists[label] = inline_table({'instrument': TONE_ALIAS, 'tag': tag})
-        else:
-            patches = tomlkit.array().multiline(True)
-            for program in programs:
-                if label in program.tags:
-                    patches.append(
-                        inline_table(
-                            {'bank': tone_bank(program), 'program': program.number}
-                        )
-                    )
-            patch_list = tomlkit.table()
-            patch_list.update({'instrument': TONE_ALIAS, 'patches': patches})
-            lists[label] = patch_list
-    return lists
+    tag = TONE_CATEGORY_NUMBER.sub('', category)
+    return 'E.Piano' if tag in ('E.Piano1', 'E.Piano2') else tag
 
 
 def run(options: ImportSoundList) -> None:
@@ -225,19 +194,20 @@ def write_catalogues(
     tone_programs = catalogue(tones)
     definition = tomlkit.parse(Path(__file__).with_name('controllers.toml').read_text())
     controllers = definition.unwrap()['instruments']['fantom07']['controllers']
-    all_scenes = patch_lists(scenes, SCENE_ALIAS)
-    all_tones = tone_patch_lists(tones)
-    selected: dict[str, InlineTable | Table] = {}
-    for names, available in (
-        (options.scene_lists, all_scenes),
-        (options.tone_lists, all_tones),
+    tone_list_names = [tone_tag(n) for n in options.tone_lists]
+    selected: dict[str, InlineTable] = {}
+    for names, programs, instrument in (
+        (options.scene_lists, scenes, SCENE_ALIAS),
+        (tone_list_names, tones, TONE_ALIAS),
     ):
+        available = {t for p in programs for t in p.tags}
         for name in names:
             if name not in available:
                 raise ValueError(f'Unknown patch list {name!r}.')
-            if name in selected and selected[name] != available[name]:
+            locator = inline_table({'instrument': instrument, 'tag': name})
+            if name in selected and selected[name] != locator:
                 raise ValueError(f'Two patch lists are named {name!r}. Select one.')
-            selected[name] = available[name]
+            selected[name] = locator
     instrument_file = {
         'instruments': {
             SCENE_ALIAS: {
@@ -249,7 +219,7 @@ def write_catalogues(
             TONE_ALIAS: {
                 'bank_encoding': 'msb-lsb',
                 'controllers': controllers,
-                **program_tables(tone_programs, tones=True),
+                **program_tables(tone_programs),
             },
         },
     }
@@ -260,9 +230,7 @@ def write_catalogues(
             | {
                 'output': options.midi_output,
                 'channel': channel,
-                **program_tables(
-                    selected_programs(programs, names), tones=alias == TONE_ALIAS
-                ),
+                **program_tables(selected_programs(programs, names)),
             }
             for alias, channel, programs, names in (
                 (
@@ -271,14 +239,13 @@ def write_catalogues(
                     scene_programs,
                     options.scene_lists,
                 ),
-                (TONE_ALIAS, options.tone_channel, tone_programs, options.tone_lists),
+                (TONE_ALIAS, options.tone_channel, tone_programs, tone_list_names),
             )
         },
         'patch_lists': selected,
     }
     files = {
         'instruments.toml': tomlkit.dumps(instrument_file),
-        'tone-lists.toml': tomlkit.dumps({'patch_lists': all_tones}),
         'setup.toml': tomlkit.dumps(performance),
     }
     options.output.mkdir(parents=True)
@@ -286,7 +253,6 @@ def write_catalogues(
         with (options.output / name).open('x', encoding='utf-8') as file:
             file.write(content)
     print(f'{len(scenes)} named Scenes, {len(tones)} factory Tones in {options.output}')
-    print(f'{len(all_tones)} Tone patch lists')
 
 
 def selected_programs(
