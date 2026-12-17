@@ -201,7 +201,7 @@ private:
             if (capture_.begin_scene_learn(song_name_, cursor_)) {
                 patch_cursor_ = cursor_; library_generation_ = songs_.generation();
                 scene_ready_ = false; mode_ = learning_scene;
-            } else ui::utf8::copy(feedback_, sizeof(feedback_), "Scene Learn needs MIDI In and bank mappings");
+            } else ui::utf8::copy(feedback_, sizeof(feedback_), "Learn Patch needs MIDI In and bank mappings");
         } else if (mode_ == patch_actions && button == 2) {
             if (managing_library_) {
                 const auto *song = songs_.song(song_name_);
@@ -264,7 +264,7 @@ private:
     Songs &songs_; Hardware &hardware_; SongCapture &capture_;
     Documents *documents_;
     Mode mode_ = closed, return_mode_ = root;
-    static constexpr char learn_scene_text[] = "Learn Scene";
+    static constexpr char learn_patch_text[] = "Learn Patch";
     unsigned patch_cursor_ = 0;
     unsigned cursor_ = 0, entry_ = 0, insertion_ = 0, added_ = 0, character_ = 0;
     char song_name_[64] = {}, picker_[64] = {};
@@ -394,8 +394,8 @@ private:
         }
         auto text = [&](unsigned pane, unsigned line, const char *s) { ui::copy_caption(panes[pane].lines[line], s); };
         if (mode_ == learning_scene) {
-            text(1, 0, learn_scene_text);
-            text(1, 1, scene_ready_ ? capture_.learned_scene() : "Select a Scene on MIDI In");
+            text(1, 0, learn_patch_text);
+            text(1, 1, scene_ready_ ? capture_.learned_scene() : "Select a sound on the synth");
             text(1, 2, feedback_);
             if (scene_ready_) prompt.add(Role::confirm, ui::i18n::text(ui::i18n::Message::add_action));
             prompt.add(Role::back, ui::i18n::text(ui::i18n::Message::back));
@@ -495,7 +495,7 @@ private:
         } else text(1, 1, ui::i18n::text(ui::i18n::Message::add_songs));
         prompt.pair(Role::previous, Role::next, mode_ == performance ? ui::i18n::text(ui::i18n::Message::entry_action) : mode_ == naming ? ui::i18n::text(ui::i18n::Message::letter_action) : ui::i18n::text(ui::i18n::Message::browse));
         if (mode_ == performance) prompt.add(Role::previous_section, ui::i18n::text(ui::i18n::Message::edit_action));
-        else if (mode_ == patches) prompt.add(Role::previous_section, learn_scene_text);
+        else if (mode_ == patches) prompt.add(Role::previous_section, learn_patch_text);
         else prompt.pair(Role::previous_section, Role::next_section, mode_ == naming ? ui::i18n::text(ui::i18n::Message::position_action) : ui::i18n::text(ui::i18n::Message::jump_action));
         text(0, 3, prompt.text());
         prompt.clear().add(mode_ == performance ? Role::back : Role::confirm, mode_ == performance ? ui::i18n::text(ui::i18n::Message::next_action) : mode_ == adding ? ui::i18n::text(ui::i18n::Message::add_action) : ui::i18n::text(ui::i18n::Message::ok));

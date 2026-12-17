@@ -49,7 +49,7 @@ def test_fantom_setlist_learns_and_recalls_a_new_scene(tmp_path: Path) -> None:
 
     with backend.Session(layout, target, executable, storage, setup) as session:
         session.advance(1_000_000)
-        for button in 'cbbccbbcd':  # Songs, First Light, Edit patches, Learn Scene.
+        for button in 'cbbccbbcd':  # Songs, First Light, Edit patches, Learn Patch.
             press(session, button)
 
         session.midi('din', b'\xbf\x00\x55\xbf\x20\x00\xcf\x25')

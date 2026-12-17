@@ -69,7 +69,7 @@ Bank Select MSB 85 and LSB 0 for A or 1 for B before the Program Change. See
 [Roland’s FANTOM-06/07/08 Sound List](https://www.fullcompass.com/common/files/73254-FANTOM0SeriesSoundList.pdf)
 for the Scene addresses.
 
-## Learn a Scene on the pedal
+## Learn a patch on the pedal
 
 Add a second DIN cable from **FANTOM MIDI Out** to the pedal’s **MIDI In**.
 On the FANTOM, enable **Transmit Bank Select** and **Transmit Program Change**
@@ -77,11 +77,12 @@ under **System → MIDI**.
 
 1. Open **Songs and setlists → Songs**, choose **First Light**, and open
    **Edit patches**.
-2. Highlight the step after which you want to add the new Scene. Press
-   **D** for **Learn Scene**.
+2. Highlight the step after which you want to add the new patch. Press
+   **D** for **Learn Patch**.
 3. Select a Scene on the FANTOM. For example, select **B037** and check for
    **Bank 1 / PC 37** on the pedal. Press **C** to add it or **F** to cancel.
 
-The saved step recalls the Scene when you play the song. Scene Learn uses the
-bank mappings in the selected step’s embedded setup, or the active setup if
-the step provides none. This example maps banks A and B on channel 16.
+The saved patch recalls the FANTOM Scene when you play the song. **Learn
+Patch** uses the bank mappings in the selected step’s embedded setup, or the
+active setup if the step provides none. This example maps banks A and B on
+channel 16.
