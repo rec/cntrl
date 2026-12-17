@@ -405,6 +405,10 @@ public:
     bool capture_source(const Document *&d) override { return song_sources->capture_source(d); }
     bool revision(const SongSelection &s,uint32_t &crc) override { return song_sources->revision(s,crc); }
     bool capture(Song &s,bool reference) override { return song_sources->capture(s,reference); }
+    bool begin_scene_learn(const char *song,unsigned step) override { return song_sources->begin_scene_learn(song,step); }
+    const char *learned_scene() const override { return song_sources->learned_scene(); }
+    bool insert_learned_scene(const char *song,unsigned step) override { return song_sources->insert_learned_scene(song,step); }
+    void cancel_scene_learn() override { if (song_sources) song_sources->cancel_scene_learn(); }
     void recalled() override { song_sources->recalled(); }
     bool write_packet(unsigned route,const midi::Packet &packet) override {
         if (firmware_exited) return false;
@@ -427,6 +431,7 @@ public:
     bool midi_trigger(unsigned input, unsigned, const midi::Packet &packet, uint32_t) {
         return switches && switches->midi_trigger(input, packet);
     }
+    void scene_midi(unsigned input, unsigned cable, const midi::Packet &packet) { song_sources->scene_midi(input, cable, packet); }
     void midi_switch_tick(uint32_t now) {
         switches->tick(now, uint32_t(app->held));
         if (switches->revision() == binding_revision) return;

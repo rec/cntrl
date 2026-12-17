@@ -1016,11 +1016,11 @@ def _decode(data: bytes) -> dict[str, object]:
         )
         if data[address] != 1:
             continue
-        entry = dict(
-            cast(
-                dict[str, object], cast(dict[str, object], metadata[str(i)])['_program']
-            )
-        )
+        properties = cast(dict[str, object], metadata.get(str(i), {}))
+        if (origin := properties.get('_program')) is None:
+            # A learned song step has no catalogue metadata.
+            continue
+        entry = dict(cast(dict[str, object], origin))
         if (
             patch_list_programs is not None
             and i not in patch_list_programs
@@ -1262,10 +1262,13 @@ def _patch(
             instrument=_text(data, 76 + instrument * 68, 32),
             program=program + 1,
         )
-        origin = cast(
-            dict[str, object], cast(dict[str, object], metadata[str(index)])['_program']
-        )
-        if origin['program'] != program + 1 or origin.get('bank') != (
+        origin = cast(dict[str, object] | None, properties.get('_program'))
+        if origin is None:
+            caption = f'PC {program + 1}'
+            if bank != 0xFFFFFFFF:
+                caption = f'Bank {bank} / {caption}'
+            value.setdefault('display_name', caption)
+        elif origin['program'] != program + 1 or origin.get('bank') != (
             None if bank == 0xFFFFFFFF else bank
         ):
             value.pop('name', None)

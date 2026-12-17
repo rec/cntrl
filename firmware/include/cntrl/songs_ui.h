@@ -12,6 +12,10 @@ struct SongCapture {
     virtual ~SongCapture() = default;
     virtual bool capture(Song &song, bool reference) = 0;
     virtual void recalled() = 0;
+    virtual bool begin_scene_learn(const char *, unsigned) { return false; }
+    virtual const char *learned_scene() const { return ""; }
+    virtual bool insert_learned_scene(const char *, unsigned) { return false; }
+    virtual void cancel_scene_learn() {}
 };
 class SongsUi {
 public:
@@ -21,7 +25,10 @@ public:
     bool editing_name() const { return mode_ == naming; }
     bool browser_requested = false;
     void refresh() { if (open()) { feedback_[0] = 0; render(); } }
-    void leave() { mode_ = closed; waiting_ = managing_library_ = managing_setlists_ = false; }
+    void leave() {
+        if (mode_ == learning_scene) capture_.cancel_scene_learn();
+        mode_ = closed; waiting_ = managing_library_ = managing_setlists_ = false;
+    }
     void perform() { managing_library_ = managing_setlists_ = false; mode_ = performance; cursor_ = 0; locked_ = true; ui::utf8::copy(feedback_, sizeof(feedback_), songs_.last_error()); render(); }
     void enter() { managing_library_ = managing_setlists_ = false; mode_ = root; cursor_ = 0; locked_ = true; browser_requested = false; render(); }
     void edit_library(bool setlists, bool shortcut_hint) {
@@ -45,13 +52,17 @@ public:
     bool library_returning_to_performance() const { return return_to_performance_; }
     void poll(uint8_t held) {
         if (!held) locked_ = false;
+        if (mode_ == learning_scene && !scene_ready_ && capture_.learned_scene()[0]) {
+            scene_ready_ = true; render();
+        }
         if (mode_ == performance && !songs_.busy() && std::strcmp(feedback_, songs_.last_error())) {
             ui::utf8::copy(feedback_, sizeof(feedback_), songs_.last_error()); render();
         }
         if (waiting_ && !songs_.busy()) {
             waiting_ = false;
             if (!songs_.success()) {
-                mode_ = saved_.mode; cursor_ = saved_.cursor; insertion_ = saved_.insertion;
+                mode_ = saved_.mode == learning_scene ? patches : saved_.mode;
+                cursor_ = saved_.cursor; insertion_ = saved_.insertion;
                 added_ = saved_.added; std::snprintf(picker_, 64, "%s", saved_.picker);
                 std::snprintf(song_name_, 64, "%s", saved_.song); fail();
             } else {
@@ -107,6 +118,17 @@ private:
         feedback_[0] = 0;
         if (mode_ == naming) { name_button(button); render(); return; }
         if (mode_ == library_decision) { library_decision_button(button); if (open()) render(); return; }
+        if (mode_ == learning_scene) {
+            if (button == 5) { capture_.cancel_scene_learn(); mode_ = patches; }
+            else if (button == 2 && scene_ready_) {
+                if (songs_.generation() != library_generation_) {
+                    capture_.cancel_scene_learn(); mode_ = patches; cursor_ = 0; fail();
+                } else if (!capture_.insert_learned_scene(song_name_, patch_cursor_)) {
+                    capture_.cancel_scene_learn(); mode_ = patches; fail();
+                } else { mode_ = patches; cursor_ = patch_cursor_ + 1; }
+            }
+            render(); return;
+        }
         if (button == 5) {
             if (managing_setlists_ && mode_ == moving && cursor_ != entry_) review_move();
             else if (managing_setlists_) {
@@ -175,6 +197,11 @@ private:
         } else if (mode_ == patches && button == 2 && count) {
             patch_cursor_ = cursor_; mode_ = patch_actions; cursor_ = 0;
             library_generation_ = songs_.generation();
+        } else if (mode_ == patches && button == 3 && count) {
+            if (capture_.begin_scene_learn(song_name_, cursor_)) {
+                patch_cursor_ = cursor_; library_generation_ = songs_.generation();
+                scene_ready_ = false; mode_ = learning_scene;
+            } else ui::utf8::copy(feedback_, sizeof(feedback_), "Scene Learn needs MIDI In and bank mappings");
         } else if (mode_ == patch_actions && button == 2) {
             if (managing_library_) {
                 const auto *song = songs_.song(song_name_);
@@ -233,16 +260,17 @@ private:
         render();
     }
 private:
-    enum Mode { closed, root, sets, set_entries, set_actions, library, song_actions, performance, editing, adding, moving, library_decision, naming, patches, patch_actions };
+    enum Mode { closed, root, sets, set_entries, set_actions, library, song_actions, performance, editing, adding, moving, library_decision, naming, patches, patch_actions, learning_scene };
     Songs &songs_; Hardware &hardware_; SongCapture &capture_;
     Documents *documents_;
     Mode mode_ = closed, return_mode_ = root;
+    static constexpr char learn_scene_text[] = "Learn Scene";
     unsigned patch_cursor_ = 0;
     unsigned cursor_ = 0, entry_ = 0, insertion_ = 0, added_ = 0, character_ = 0;
     char song_name_[64] = {}, picker_[64] = {};
     bool locked_ = false, naming_set_ = false, dropped_keys_ = false;
     struct Saved { Mode mode; unsigned cursor, insertion, added; char picker[64], song[64]; } saved_ = {};
-    bool waiting_ = false;
+    bool waiting_ = false, scene_ready_ = false;
     char feedback_[64] = {}, name_[64] = {};
     bool managing_library_ = false, managing_setlists_ = false, shortcut_hint_ = false, return_to_performance_ = false;
     enum class LibraryEdit { move, insert, remove, rename_song, rename_setlist, remove_patch, move_patch_earlier, move_patch_later };
@@ -365,6 +393,16 @@ private:
             return;
         }
         auto text = [&](unsigned pane, unsigned line, const char *s) { ui::copy_caption(panes[pane].lines[line], s); };
+        if (mode_ == learning_scene) {
+            text(1, 0, learn_scene_text);
+            text(1, 1, scene_ready_ ? capture_.learned_scene() : "Select a Scene on MIDI In");
+            text(1, 2, feedback_);
+            if (scene_ready_) prompt.add(Role::confirm, ui::i18n::text(ui::i18n::Message::add_action));
+            prompt.add(Role::back, ui::i18n::text(ui::i18n::Message::back));
+            text(2, 3, prompt.text());
+            ui::present(hardware_, panes, 1);
+            return;
+        }
         const auto title = [&](unsigned pane, unsigned line, const char *name) {
             songs_.song_title(name, panes[pane].lines[line].text);
         };
@@ -457,6 +495,7 @@ private:
         } else text(1, 1, ui::i18n::text(ui::i18n::Message::add_songs));
         prompt.pair(Role::previous, Role::next, mode_ == performance ? ui::i18n::text(ui::i18n::Message::entry_action) : mode_ == naming ? ui::i18n::text(ui::i18n::Message::letter_action) : ui::i18n::text(ui::i18n::Message::browse));
         if (mode_ == performance) prompt.add(Role::previous_section, ui::i18n::text(ui::i18n::Message::edit_action));
+        else if (mode_ == patches) prompt.add(Role::previous_section, learn_scene_text);
         else prompt.pair(Role::previous_section, Role::next_section, mode_ == naming ? ui::i18n::text(ui::i18n::Message::position_action) : ui::i18n::text(ui::i18n::Message::jump_action));
         text(0, 3, prompt.text());
         prompt.clear().add(mode_ == performance ? Role::back : Role::confirm, mode_ == performance ? ui::i18n::text(ui::i18n::Message::next_action) : mode_ == adding ? ui::i18n::text(ui::i18n::Message::add_action) : ui::i18n::text(ui::i18n::Message::ok));

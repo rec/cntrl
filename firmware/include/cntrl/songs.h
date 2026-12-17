@@ -183,10 +183,11 @@ public:
         unsigned offset; return song_offset(position, offset)
             && payload(active_, offset + sizeof(Song) + (index - 1) * sizeof(SongSelection), &result, sizeof(result));
     }
-    bool insert_patch(const char *name, unsigned after, const SongSelection &selection) {
+    bool insert_patch(const char *name, unsigned after, const SongSelection &selection,
+                      const Document *source = nullptr) {
         if (length_ > 0xffffffffu - 20 - sizeof(SongSelection)
             || !prepare(Edit::insert_patch, name)) return false;
-        job_.at = after; job_.selection = selection; return prepare_source(job_.selection);
+        job_.at = after; job_.selection = selection; return prepare_source(job_.selection, source);
     }
     bool replace_patch(const char *name, unsigned at, const SongSelection &selection) {
         if (!prepare(Edit::replace_patch, name)) return false;
@@ -712,6 +713,9 @@ public:
         unsigned offset, length;
         return source_offset(index, offset, length) ? length : 0;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(songs_read_source)
+#endif
     bool read_source(unsigned index, unsigned offset, uint8_t *data, unsigned n) const {
         unsigned start, length;
         return source_offset(index, start, length) && offset <= length && n <= length - offset
@@ -1029,6 +1033,9 @@ private:
         }
         return activate_patch(current_song_, patch_position_ + 1, position_);
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(songs_source_offset)
+#endif
     bool source_offset(unsigned index, unsigned &offset, unsigned &length) const {
         offset = records_end_ + 4;
         uint8_t bytes[4];
@@ -1041,10 +1048,12 @@ private:
         }
         return false;
     }
-    bool prepare_source(SongSelection &selection) {
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(songs_prepare_source)
+#endif
+    bool prepare_source(SongSelection &selection, const Document *source = nullptr) {
         if (selection.source != 0xfffffffe || selection.document[0]) return true;
-        const Document *source = nullptr;
-        if (!resolver_.capture_source(source) || !source || !source->valid()
+        if ((!source && !resolver_.capture_source(source)) || !source || !source->valid()
             || source->length() > 0xffffffffu - 24 - length_) { finish_job(false); return false; }
         selection.source = source_count_;
         job_.source_data = source->data(); job_.source_data_size = source->length();

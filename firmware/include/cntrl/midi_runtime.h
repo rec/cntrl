@@ -459,8 +459,10 @@ private:
             packet.source = uint16_t(event.input * 16 + event.cable);
         }
         const unsigned kind = packet.bytes[0] >> 4;
-        if ((kind != 8 && kind != 9 && kind != 11) || packet.cin != kind
-            || packet.bytes[1] >= 128 || packet.bytes[2] >= 128) return false;
+        if (packet.cin != kind || packet.bytes[1] >= 128) return false;
+        if (kind == 12) { scene_midi(s, event.input, event.cable, packet, 0); return false; }
+        if ((kind != 8 && kind != 9 && kind != 11) || packet.bytes[2] >= 128) return false;
+        if (kind == 11) scene_midi(s, event.input, event.cable, packet, 0);
         if (kind == 9 && !packet.bytes[2]) {
             packet.cin = 8;
             packet.bytes[0] -= 16;
@@ -469,6 +471,11 @@ private:
     }
     template<class Services>
     static bool trigger(Services &, const InputEvent &, uint32_t, long) { return false; }
+    template<class Services>
+    static auto scene_midi(Services &s, unsigned input, unsigned cable, const Packet &packet, int)
+        -> decltype(s.scene_midi(input, cable, packet)) { s.scene_midi(input, cable, packet); }
+    template<class Services>
+    static void scene_midi(Services &, unsigned, unsigned, const Packet &, long) {}
     template<class Services>
     static auto endpoint_connected(Services &s, const OutputConnection &endpoint, int) -> decltype(s.midi_endpoint_connected(endpoint.route)) {
         return s.midi_endpoint_connected(endpoint.route);
