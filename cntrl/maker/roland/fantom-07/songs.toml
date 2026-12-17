@@ -1,0 +1,53 @@
+[instruments.fantom]
+instrument = 'fantom-0'
+profile = 'scenes'
+output = 'din'
+channel = 16
+
+[[definitions.profiles]]
+instrument = 'fantom-0'
+name = 'scenes'
+
+[definitions.profiles.banks.0]
+msb = 85
+lsb = 0
+
+[definitions.profiles.banks.1]
+msb = 85
+lsb = 1
+
+[patches.a001]
+name = 'A001'
+instrument = 'fantom'
+bank = 0
+program = 1
+
+[patches.b002]
+name = 'B002'
+instrument = 'fantom'
+bank = 1
+program = 2
+
+[patches.b001]
+name = 'B001'
+instrument = 'fantom'
+bank = 1
+program = 1
+
+[patches.a002]
+name = 'A002'
+instrument = 'fantom'
+bank = 0
+program = 2
+
+[[songs]]
+name = 'First Light'
+patches = ['a001', 'b002', 'a001']
+
+[[songs]]
+name = 'River Road'
+patches = ['b001', 'a002', 'b001']
+
+[[setlists]]
+name = 'FANTOM Rehearsal'
+songs = ['First Light', 'River Road']
