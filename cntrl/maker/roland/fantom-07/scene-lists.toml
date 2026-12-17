@@ -14,10 +14,6 @@ Split = {instrument = "fantom07-scenes", tag = "Split"}
 "Synth Lead" = {instrument = "fantom07-scenes", tag = "Synth Lead"}
 Pulsating = {instrument = "fantom07-scenes", tag = "Pulsating"}
 "Synth Brass" = {instrument = "fantom07-scenes", tag = "Synth Brass"}
-"Demo Song (c) 2021 Roland Corporation 15 Parts + Audio Sample" = {instrument = "fantom07-scenes", tag = "Demo Song (c) 2021 Roland Corporation 15 Parts + Audio Sample"}
-"Demo Song (c) 2021 Roland Corporation 7 Parts + Audio Sample" = {instrument = "fantom07-scenes", tag = "Demo Song (c) 2021 Roland Corporation 7 Parts + Audio Sample"}
-"Demo Song (c) 2021 Roland Corporation 8 Parts" = {instrument = "fantom07-scenes", tag = "Demo Song (c) 2021 Roland Corporation 8 Parts"}
-"Demo Song (c) 2021 Roland Corporation 13 Parts + Audio Sample" = {instrument = "fantom07-scenes", tag = "Demo Song (c) 2021 Roland Corporation 13 Parts + Audio Sample"}
 "E.Bass" = {instrument = "fantom07-scenes", tag = "E.Bass"}
 "E.Piano" = {instrument = "fantom07-scenes", tag = "E.Piano"}
 "Various SuperNATURAL Acoustic Instruments" = {instrument = "fantom07-scenes", tag = "Various SuperNATURAL Acoustic Instruments"}

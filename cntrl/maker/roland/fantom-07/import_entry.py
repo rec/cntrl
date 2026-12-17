@@ -3,6 +3,7 @@
 import re
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated
@@ -10,7 +11,7 @@ from typing import Annotated
 import tomlkit
 import tyro
 from pydantic import BaseModel, Field
-from tomlkit.items import Array, InlineTable
+from tomlkit.items import Array, InlineTable, Table
 
 
 class ImportSoundList(BaseModel, frozen=True):
@@ -76,7 +77,11 @@ def scene_rows(page: str) -> list[Program]:
         slot, name, bank, number, _ = match.groups()
         if ord(slot[0]) - ord('A') != int(bank) or int(slot[1:]) != int(number):
             raise ValueError(f'Scene address does not match slot {slot}.')
-        tags = dict.fromkeys(t.strip() for t in ' '.join(memo).split(';') if t.strip())
+        tags = dict.fromkeys(
+            tag
+            for tag in map(str.strip, ' '.join(memo).split(';'))
+            if tag and not DEMO_SONG_TAG.fullmatch(tag)
+        )
         result.append(
             Program(
                 msb=85, lsb=int(bank), number=int(number), name=name, tags=list(tags)
@@ -91,7 +96,7 @@ def catalogue(
     banks: dict[str, dict[str, int]] = {}
     rows: dict[str, list[dict[str, object]]] = {}
     for program in programs:
-        key = str(program.lsb if scenes else 128 * program.msb + program.lsb)
+        key = str(program.lsb if scenes else tone_bank(program))
         banks[key] = {'msb': program.msb, 'lsb': program.lsb}
         bank = rows.setdefault(key, [{} for _ in range(128)])
         index = program.number - 1
@@ -119,12 +124,16 @@ def inline_table(values: Mapping[str, object]) -> InlineTable:
     return table
 
 
-def program_arrays(banks: dict[str, list[dict[str, object]]]) -> dict[str, Array]:
+def program_arrays(
+    banks: dict[str, list[dict[str, object]]], *, tones: bool = False
+) -> dict[str, Array]:
     arrays = {}
     for bank, programs in banks.items():
         rows = tomlkit.array().multiline(True)
         for program in programs:
             name = program.get('name')
+            if tones and isinstance(tags := program.get('tags'), list):
+                program = program | {'tags': [tone_tag(t) for t in tags]}
             rows.append(
                 name
                 if isinstance(name, str) and not program.get('tags')
@@ -134,12 +143,43 @@ def program_arrays(banks: dict[str, list[dict[str, object]]]) -> dict[str, Array
     return arrays
 
 
+def tone_bank(program: Program) -> int:
+    return 128 * program.msb + program.lsb
+
+
+def tone_tag(category: str) -> str:
+    return TONE_CATEGORY_NUMBER.sub('', category)
+
+
 def patch_lists(programs: list[Program], instrument: str) -> dict[str, InlineTable]:
     return {
         tag: inline_table({'instrument': instrument, 'tag': tag})
         for program in programs
         for tag in program.tags
     }
+
+
+def tone_patch_lists(programs: list[Program]) -> dict[str, InlineTable | Table]:
+    labels = dict.fromkeys(t for p in programs for t in p.tags)
+    counts = Counter(tone_tag(label) for label in labels)
+    lists: dict[str, InlineTable | Table] = {}
+    for label in labels:
+        tag = tone_tag(label)
+        if counts[tag] == 1:
+            lists[label] = inline_table({'instrument': TONE_ALIAS, 'tag': tag})
+        else:
+            patches = tomlkit.array().multiline(True)
+            for program in programs:
+                if label in program.tags:
+                    patches.append(
+                        inline_table(
+                            {'bank': tone_bank(program), 'program': program.number}
+                        )
+                    )
+            patch_list = tomlkit.table()
+            patch_list.update({'instrument': TONE_ALIAS, 'patches': patches})
+            lists[label] = patch_list
+    return lists
 
 
 def run(options: ImportSoundList) -> None:
@@ -171,8 +211,8 @@ def write_catalogues(
     definition = tomlkit.parse(Path(__file__).with_name('controllers.toml').read_text())
     controllers = definition.unwrap()['instruments']['fantom07']['controllers']
     all_scenes = patch_lists(scenes, SCENE_ALIAS)
-    all_tones = patch_lists(tones, TONE_ALIAS)
-    selected: dict[str, InlineTable] = {}
+    all_tones = tone_patch_lists(tones)
+    selected: dict[str, InlineTable | Table] = {}
     for names, available in (
         (options.scene_lists, all_scenes),
         (options.tone_lists, all_tones),
@@ -194,7 +234,7 @@ def write_catalogues(
                 'instrument': 'fantom-0',
                 'profile': 'tones',
                 'controllers': controllers,
-                'programs': program_arrays(tone_programs),
+                'programs': program_arrays(tone_programs, tones=True),
             },
         },
         'definitions': {
@@ -215,7 +255,9 @@ def write_catalogues(
             | {
                 'output': options.midi_output,
                 'channel': channel,
-                'programs': program_arrays(selected_programs(programs, names)),
+                'programs': program_arrays(
+                    selected_programs(programs, names), tones=alias == TONE_ALIAS
+                ),
             }
             for alias, channel, programs, names in (
                 (
@@ -262,6 +304,10 @@ def selected_programs(
 
 SCENE_ALIAS = 'fantom07-scenes'
 TONE_ALIAS = 'fantom07'
+TONE_CATEGORY_NUMBER = re.compile(r'^\d+:\s*')
+DEMO_SONG_TAG = re.compile(
+    r'Demo Song \(c\) 2021 Roland Corporation \d+ Parts?(?: \+ Audio Sample)?'
+)
 SCENE_ROW = re.compile(r'([A-D][0-9]{3})\s+(.+?)\s+85\s+([0-3])\s+(\d+)(?:\s+(.+))?')
 TONE_ROW = re.compile(
     r'[A-Z][A-Z0-9-]*\s+\d+\s+(.+?)\s+(87|89|91|93|97|101|105)\s+(\d+)'
