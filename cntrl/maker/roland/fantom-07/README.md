@@ -3,7 +3,7 @@
 ## Browse Scenes and Tones by name
 
 The program catalogue is in [instruments.toml](instruments.toml), with
-[Scene memo lists](scene-lists.toml) and [Tone category lists](tone-lists.toml).
+[Tone category lists](tone-lists.toml) in a separate file.
 Each bank is an array in MIDI program order, starting at program 1. Leave
 an empty slot as `{}` to keep the following program numbers in place.
 The `tags` tables group programs by name. When a name is used for several
@@ -20,12 +20,14 @@ and install `pdftotext` from Poppler or Xpdf. From the CNTRL checkout, run:
 cntrl import --target-dir cntrl/maker/roland/fantom-07 -- SoundList.pdf --output fantom --scene-lists Pulsating --tone-lists '38:Synth PolyKey'
 ```
 
-The generated folder contains the full program catalogue in
-`instruments.toml` and all available list names in `scene-lists.toml` and
-`tone-lists.toml`. Preview your selections with `cntrl emulate fantom/setup.toml`.
-That setup includes just the programs in the lists you selected, so you
-can fit the sounds you need on the pedal. Run the import into a new folder
-to try different lists.
+Read the Scene tags in `instruments.toml` to see which names you can pass
+to `--scene-lists`. In your own setup, run `cntrl setup add-patch-list show.toml`
+and choose the Scene instrument and tag.
+
+Preview the generated example with `cntrl emulate fantom/setup.toml`. It
+includes just the programs in the lists you selected, so you can fit the
+sounds you need on the pedal. Run the import into a new folder to try
+different lists.
 
 The generated example uses the controller's DIN MIDI output, with Scenes
 on channel 16 and Tones on channel 1. Set `--midi-output`, `--scene-channel`,

@@ -58,11 +58,8 @@ def test_import_makes_separate_exact_named_scene_and_tone_lists(tmp_path: Path) 
     assert tones[11229, 1] == ['Synth Lead']
     banks = table['definitions']['profiles'][0]['banks']
     assert banks == {str(i): {'msb': 85, 'lsb': i} for i in range(4)}
-    scene_lists = tomlkit.parse((output / 'scene-lists.toml').read_text())[
-        'patch_lists'
-    ]
+    assert not (output / 'scene-lists.toml').exists()
     tone_lists = tomlkit.parse((output / 'tone-lists.toml').read_text())['patch_lists']
-    assert set(scene_lists) == {'Pulsating', 'Electric Piano', 'Layer'}
     assert set(tone_lists) == {
         '38:Synth PolyKey',
         '34:Synth Lead',

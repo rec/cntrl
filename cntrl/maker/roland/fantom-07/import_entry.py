@@ -291,7 +291,6 @@ def write_catalogues(
     }
     files = {
         'instruments.toml': tomlkit.dumps(instrument_file),
-        'scene-lists.toml': tomlkit.dumps({'patch_lists': all_scenes}),
         'tone-lists.toml': tomlkit.dumps({'patch_lists': all_tones}),
         'setup.toml': tomlkit.dumps(performance),
     }
@@ -300,7 +299,7 @@ def write_catalogues(
         with (options.output / name).open('x', encoding='utf-8') as file:
             file.write(content)
     print(f'{len(scenes)} named Scenes, {len(tones)} factory Tones in {options.output}')
-    print(f'{len(all_scenes)} Scene patch lists, {len(all_tones)} Tone patch lists')
+    print(f'{len(all_tones)} Tone patch lists')
 
 
 def selected_programs(
