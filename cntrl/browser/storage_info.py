@@ -8,11 +8,12 @@ import tomlkit
 import tyro
 from pydantic import BaseModel, Field
 
+from . import devices
 from .transport import SerialConnection, SetupClient, UsbReplyError
 
 
 class Options(BaseModel, frozen=True):
-    port: Path
+    port: Path | None = None
     output: Path | None = None
 
 
@@ -162,7 +163,7 @@ def query_storage_info(port: Path) -> StorageInfo:
 def main() -> None:
     options = tyro.cli(Options, prog='python -m cntrl.browser.storage_info')
     try:
-        result = query_storage_info(options.port)
+        result = query_storage_info(devices.select_port(options.port))
         report = tomlkit.dumps(result.model_dump(exclude_none=True))
         if options.output is None:
             print(report, end='')

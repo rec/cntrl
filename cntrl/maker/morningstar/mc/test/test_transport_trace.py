@@ -5,6 +5,7 @@ import pytest
 import tomlkit
 from pytest_regressions.file_regression import FileRegressionFixture
 
+from cntrl.browser import devices
 from cntrl.maker.morningstar.mc import qualify_usb_midi, transport_trace
 
 
@@ -64,6 +65,8 @@ def test_transport_capture_keeps_raw_evidence_and_closes_each_phase(
     failure: str,
 ) -> None:
     events: list[str] = []
+    pedal = devices.Device(port=Path('COM11'), name='CNTRL', serial='101')
+    monkeypatch.setattr(devices, 'connected', lambda: [pedal])
     expected = transport_trace.TraceBuild(
         trace_id='0123456789abcdef', image_sha256='0' * 64
     )
@@ -72,6 +75,7 @@ def test_transport_capture_keeps_raw_evidence_and_closes_each_phase(
     def read_snapshot(
         port: Path, identity: str, command: str
     ) -> transport_trace.TraceSnapshot:
+        assert port == pedal.port
         assert identity == expected.trace_id
         events.append(command)
         if command == 'STOP' and failure == 'serial':
@@ -85,6 +89,7 @@ def test_transport_capture_keeps_raw_evidence_and_closes_each_phase(
     def midi_run(options: qualify_usb_midi.Options) -> None:
         assert events == ['RESET']
         assert options.trace_build is None and options.midi_only
+        assert options.port == pedal.port
         events.append('MIDI')
         received = 'f07df7' if failure == 'midi' else 'f07d01f7'
         qualify_usb_midi.save_report(

@@ -2,10 +2,10 @@
 
 Suppose you changed a channel on the pedal but also added a patch to `show.toml` on your computer. Copying one version over the other could lose an edit. Sync lets you decide which changes belong in your local files.
 
-Connect by USB and save the changes on the pedal. From the project you uploaded, request a comparison. Substitute your [port and target](setup-sync.md).
+Connect by USB and save the changes on the pedal. From the project you uploaded, request a comparison. Substitute your [controller target](setup-sync.md).
 
 ```sh
-cntrl setup sync show.toml --target target.toml --port COM4
+cntrl setup sync show.toml --target target.toml
 ```
 
 This first command is a preview. Both copies stay unchanged. Open the reported `review.toml`. **Base** is the last agreed version, **Host** is your file and **Pedal** is the saved pedal version. Without a base, review every difference.

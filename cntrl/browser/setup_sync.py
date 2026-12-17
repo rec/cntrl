@@ -22,6 +22,7 @@ from . import (
     data_files,
     device_globals,
     device_settings,
+    devices,
     global_config,
     global_overlay,
     models,
@@ -794,9 +795,9 @@ def run(command: Sync) -> None:
     elif command.apply is not None:
         apply_review(command.apply)
     else:
-        if command.port is None:
-            raise SyncError('--port is required for preview')
-        with transport.SerialConnection(command.port) as connection:
+        with transport.SerialConnection(
+            devices.select_port(command.port)
+        ) as connection:
             preview(command, transport.SetupClient(connection))
 
 

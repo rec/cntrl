@@ -12,10 +12,10 @@ Follow the [MC6 Pro first-install checklist](https://github.com/rec/cntrl/blob/m
 
 ## Update an existing installation
 
-For an MC6 Pro already running CNTRL, replace `COM4` with [its USB serial port](setup-sync.md). Run this from the `cntrl` project directory.
+Connect the MC6 Pro running CNTRL by USB. Run this from the `cntrl` project directory.
 
 ```sh
-cntrl flash --controller mc6-pro --port COM4
+cntrl flash --controller mc6-pro
 ```
 
 The installer backs up and restores your data. Keep the new directory under `.cntrl-install/` until you have checked your setups. If the update fails, retain that directory for [recovery](https://github.com/rec/cntrl/blob/main/cntrl/maker/morningstar/mc/firmware-distribution.md#updating-cntrl).

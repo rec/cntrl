@@ -15,7 +15,14 @@ from PIL import Image
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from tomlkit.exceptions import ParseError
 
-from ..browser import data_files, device_globals, languages, project, setup_compiler
+from ..browser import (
+    data_files,
+    device_globals,
+    devices,
+    languages,
+    project,
+    setup_compiler,
+)
 from ..browser.models import Target
 from ..browser.setup_bundle import SetupBundle
 from ..browser.setup_sync_store import atomic_output
@@ -44,14 +51,14 @@ class CompileSetup(Protocol):
 
 
 class Emulate(BaseModel, frozen=True):
-    """Compile and open a setup on a built-in or explicitly configured controller."""
+    """Preview a setup, or omit it to mirror a connected pedal."""
 
     setup: Annotated[Path | None, tyro.conf.Positional] = Field(
         default=None, description='Setup source file or compiled setup bundle'
     )
     port: Path | None = Field(
         default=None,
-        description='Mirror compiled files and preferences from a connected pedal',
+        description='Serial endpoint override when mirroring a pedal',
     )
     controller: str | None = Field(
         default=None, description='Built-in controller profile (setup default: mc6-pro)'
@@ -106,16 +113,14 @@ class Emulate(BaseModel, frozen=True):
 
     @model_validator(mode='after')
     def profile_selection(self) -> Self:
-        if (self.setup is None) == (self.port is None):
+        if self.setup is not None and self.port is not None:
             raise ValueError('supply a setup file or --port, not both')
-        if self.port is not None and (
-            self.layout is not None or self.target is not None
-        ):
-            raise ValueError('--port uses the connected controller profile')
+        if self.setup is None and (self.layout is not None or self.target is not None):
+            raise ValueError('pedal mirroring uses the connected controller profile')
         if self.controller is not None:
             if self.layout is not None or self.target is not None:
                 raise ValueError('use --controller or --layout and --target, not both')
-        elif self.port is None:
+        elif self.setup is not None:
             if (self.layout is None) != (self.target is None):
                 raise ValueError('supply both --layout and --target')
             if self.layout is None and (
@@ -140,10 +145,10 @@ def prepare(
     command: Emulate, compile_setup: CompileSetup, *, saved_mirror: bool = False
 ) -> tuple[EmulatorLayout, Target, Path, Path]:
     """Resolve a profile and compile source inputs without starting the runtime."""
-    mirroring = command.port is not None or saved_mirror
-    if command.port is not None:
+    mirroring = command.setup is None or saved_mirror
+    if command.setup is None:
         controller, setup, storage = download(
-            command.port, command.storage, command.controller
+            devices.select_port(command.port), command.storage, command.controller
         )
         command = command.model_copy(
             update=dict(controller=controller, setup=setup, storage=storage)
@@ -363,9 +368,11 @@ def preview_storage(command: Emulate) -> Path:
 
 def emulate(command: Emulate, compile_setup: CompileSetup) -> None:
     # Live mirrors allocate their own fresh snapshot directory.
+    if command.setup is None and command.port is None:
+        command = command.model_copy(update={'port': devices.select_port()})
     lock = (
         writer_lock(preview_storage(command), operation='emulator session')
-        if command.port is None
+        if command.setup is not None
         else nullcontext()
     )
     with lock:
@@ -407,7 +414,7 @@ def session_inputs(
     layout, target, setup, storage = prepare(
         command, compile_setup, saved_mirror=saved_mirror
     )
-    mirroring = command.port is not None or saved_mirror
+    mirroring = command.setup is None or saved_mirror
     if not mirroring:
         for kind, suffix in [('fonts', '.cfont'), ('movies', '.cnsa')]:
             for asset in (setup.parent / kind).glob(f'*{suffix}'):

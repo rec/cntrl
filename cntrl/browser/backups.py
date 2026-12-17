@@ -58,14 +58,14 @@ class Backup(BaseModel, frozen=True):
     """Save setups, history, assets, songs and selection to a new directory."""
 
     directory: Annotated[Path, tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
 
 
 class Restore(BaseModel, frozen=True):
     """Restore the backup, including songs and history; keep unrelated setups."""
 
     directory: Annotated[Path, tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
     target: Path
     """Current target description, used to refresh RAM estimates."""
     preserve_memory_estimates: bool = False
@@ -76,7 +76,7 @@ class Verify(BaseModel, frozen=True):
     """Compare the flashed pedal with a backup without changing saved data."""
 
     directory: Annotated[Path, tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
     target: Path
     preserve_memory_estimates: bool = False
     """Compare recorded RAM estimates when verifying a same-firmware restore."""
@@ -93,7 +93,7 @@ class Convert(BaseModel, frozen=True):
 class Recover(BaseModel, frozen=True):
     """Select a retained, firmware-compatible storage root after a failed update."""
 
-    port: Path
+    port: Path | None = None
     root: int = Field(ge=0, le=0xFFFFFFFF)
 
 

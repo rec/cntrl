@@ -110,7 +110,7 @@ are recorded in `~/.cntrl/doc/flash-record.md`.
 ## Updating cntrl
 
 ```sh
-cntrl flash --controller mc6-pro --port PORT
+cntrl flash --controller mc6-pro
 ```
 
 The installer discovers the serial from the selected cntrl USB port, makes a

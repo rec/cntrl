@@ -1,10 +1,61 @@
 """Validation errors keep actionable details at the cntrl command line."""
 
+import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
-from cntrl.browser import cli
+from cntrl.browser import cli, devices, transport
+
+
+@pytest.mark.parametrize(
+    'arguments',
+    [
+        ['songs', 'download', 'saved-songs'],
+        ['setup', 'list'],
+        ['setup', 'sync', 'show.toml'],
+        ['setup', 'history', 'show'],
+        ['setup', 'backup', 'saved-setups'],
+    ],
+)
+def test_pedal_commands_discover_a_connected_pedal(
+    arguments: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pedal = devices.Device(port=Path('COM11'), name='CNTRL', serial='101')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(devices, 'connected', lambda: [pedal])
+    connect = Mock(side_effect=transport.UsbReplyError('Stopped at USB open'))
+    monkeypatch.setattr(transport, 'SerialConnection', connect)
+    monkeypatch.setattr(sys, 'argv', ['cntrl', *arguments])
+
+    with pytest.raises(SystemExit, match='Stopped at USB open'):
+        cli.main()
+
+    assert connect.call_args.args[0] == pedal.port
+    assert connect.call_count == 1
+
+
+def test_song_download_prompts_among_pedals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pedals = [
+        devices.Device(port=Path('COM4'), name='CNTRL Stage', serial='101'),
+        devices.Device(port=Path('COM11'), name='CNTRL Spare', serial='102'),
+    ]
+    monkeypatch.setattr(devices, 'connected', lambda: pedals)
+    monkeypatch.setattr(sys.stdin, 'isatty', lambda: True)
+    monkeypatch.setattr('builtins.input', lambda: '2')
+    connect = Mock(side_effect=transport.UsbReplyError('Stopped at USB open'))
+    monkeypatch.setattr(transport, 'SerialConnection', connect)
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'songs', 'download', str(tmp_path)])
+
+    with pytest.raises(SystemExit, match='Stopped at USB open'):
+        cli.main()
+
+    connect.assert_called_once_with(pedals[1].port)
+    output = capsys.readouterr().err
+    assert 'CNTRL Stage (101)' in output and 'CNTRL Spare (102)' in output
 
 
 @pytest.mark.parametrize('flags', [[], ['--verbose'], ['--verbose', '--no-verbose']])

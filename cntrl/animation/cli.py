@@ -7,6 +7,7 @@ from typing import Annotated
 import tyro
 from pydantic import BaseModel
 
+from ..browser import devices
 from ..browser.compiler_inputs import read_document
 from ..browser.models import Target
 from ..browser.transport import SerialConnection, SetupClient
@@ -21,7 +22,7 @@ class Prepare(BaseModel, frozen=True):
 
 class Upload(BaseModel, frozen=True):
     asset: Annotated[Path, tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
 
 
 def upload_asset(port: Path, data: bytes) -> str:
@@ -48,7 +49,11 @@ def main() -> None:
                 f'{info.duration_ms} ms, {info.size} bytes'
             )
         else:
-            print(upload_asset(options.port, options.asset.read_bytes()))
+            print(
+                upload_asset(
+                    devices.select_port(options.port), options.asset.read_bytes()
+                )
+            )
     except KeyboardInterrupt:
         sys.exit(130)
     except (OSError, ValueError) as error:

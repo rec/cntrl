@@ -173,13 +173,7 @@ def sync_contact(
             connected = devices.connected()
             if not connected:
                 return
-            if len(connected) > 1:
-                print(
-                    'Connect one CNTRL pedal or use --port to sync name_and_contact.',
-                    file=sys.stderr,
-                )
-                return
-            port = connected[0].port
+            port = devices.choose_device(connected).port
         with transport.SerialConnection(port) as connection:
             sync_contact(value, client=transport.SetupClient(connection))
         return

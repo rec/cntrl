@@ -24,7 +24,7 @@ from ....firmware.distribution import controller_directory
 
 
 class Options(BaseModel, frozen=True):
-    port: Path
+    port: Path | None = None
     workspace: Path = Field(description='New folder for the qualification records.')
 
 
@@ -39,9 +39,10 @@ class QualificationWindow(DesktopWindow):
 
 
 def run(options: Options) -> None:
+    port = devices.select_port(options.port)
     workspace = options.workspace.resolve()
     workspace.mkdir(parents=True, exist_ok=False)
-    with transport.SerialConnection(options.port) as connection:
+    with transport.SerialConnection(port) as connection:
         client = transport.SetupClient(connection)
         controller = zip_backup.controller(client.request('CNTRL STATUS'))
         if controller not in ('mc6-pro', 'mc8-pro'):
@@ -74,11 +75,11 @@ def run(options: Options) -> None:
         ['CNTRL qualification', '-platform', 'offscreen']
     )
     window = QualificationWindow(workspace / 'desktop.toml', Path.cwd())
-    window.device = devices.Device(port=options.port, name=controller)
+    window.device = devices.Device(port=port, name=controller)
     window.open_project(folder)
     try:
         window.copy_to_pedal()
-        with transport.SerialConnection(options.port) as connection:
+        with transport.SerialConnection(port) as connection:
             client = transport.SetupClient(connection)
             if client.current() != name:
                 raise ValueError(window.statusBar().currentMessage())
@@ -112,7 +113,7 @@ def run(options: Options) -> None:
         )
     finally:
         window.close()
-        with transport.SerialConnection(options.port) as connection:
+        with transport.SerialConnection(port) as connection:
             client = transport.SetupClient(connection)
             if client.current() != previous:
                 client.select(previous)

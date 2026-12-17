@@ -208,9 +208,19 @@ def enter_cntrl(pedal: Pedal) -> Pedal | None:
 
 def select_pedal(port: Path | None) -> Pedal:
     matches = [p for p in connected() if port is None or p.port == port]
-    if len(matches) != 1:
+    if not matches:
         raise FactoryError('connect one MC6 Pro by USB or select it with --port')
-    return matches[0]
+    choice = devices.choose_device(
+        [
+            devices.Device(
+                port=p.port,
+                name='Morningstar MC6 Pro' if p.stock else 'CNTRL',
+                serial=p.serial,
+            )
+            for p in matches
+        ]
+    )
+    return next(p for p in matches if p.port == choice.port)
 
 
 def connected() -> list[Pedal]:

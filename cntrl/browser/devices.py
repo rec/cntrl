@@ -40,14 +40,17 @@ def connected() -> list[Device]:
 def select_port(port: Path | None = None) -> Path:
     if port is not None:
         return port
-    devices = connected()
+    return choose_device(connected()).port
+
+
+def choose_device(devices: list[Device]) -> Device:
     if not devices:
         raise DeviceSelectionError(
             'No cntrl device found. Connect it by USB and make sure '
             'cntrl firmware is running.'
         )
     if len(devices) == 1:
-        return devices[0].port
+        return devices[0]
     print('Connected cntrl devices:', file=sys.stderr)
     for i, device in enumerate(devices, 1):
         print(f'  {i}. {device.label}', file=sys.stderr)
@@ -63,7 +66,7 @@ def select_port(port: Path | None = None) -> Path:
         raise DeviceSelectionError('Device selection cancelled') from None
     if not answer.isdecimal() or not 1 <= int(answer) <= len(devices):
         raise DeviceSelectionError(f'Choose a device number from 1 to {len(devices)}')
-    return devices[int(answer) - 1].port
+    return devices[int(answer) - 1]
 
 
 def is_cntrl(product: str, manufacturer: str) -> bool:

@@ -12,7 +12,15 @@ import tomlkit
 import tyro
 from pydantic import BaseModel, Field, ValidationError
 
-from . import binary_format, data_files, display, resolved, setup_bundle, transport
+from . import (
+    binary_format,
+    data_files,
+    devices,
+    display,
+    resolved,
+    setup_bundle,
+    transport,
+)
 from .usb_frames import Kind
 
 
@@ -34,7 +42,7 @@ class History(BaseModel, frozen=True):
     """List, save, download, compare, restore or delete complete setup revisions."""
 
     name: Annotated[str, tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
     action: Annotated[Command, tyro.conf.Positional] = Command.list
     revision: int = 0
     label: str = ''
@@ -257,7 +265,7 @@ def run(command: History) -> None:
             raise HistoryError('Input ended; history deletion cancelled.') from error
         if answer.lower() not in ('y', 'yes'):
             raise HistoryError('deletion requires confirmation or --yes')
-    with transport.SerialConnection(command.port) as connection:
+    with transport.SerialConnection(devices.select_port(command.port)) as connection:
         client = transport.SetupClient(connection)
         prefix = 'CNTRL HISTORY'
         if action == 'list':

@@ -31,6 +31,7 @@ from . import (
     data_files,
     device_globals,
     device_settings,
+    devices,
     display,
     formatting,
     global_config,
@@ -158,14 +159,14 @@ class New(BaseModel, frozen=True):
 
 class Copy(BaseModel, frozen=True):
     document: Annotated[Path, tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
     overwrite: bool = False
     target: Path | None = None
 
 
 class Download(BaseModel, frozen=True):
     directory: Annotated[Path, tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
 
 
 def text(value: str, size: int) -> bytes:
@@ -1327,7 +1328,9 @@ def run(command: New | Copy | Download) -> None:
         movies: dict[int, bytes] = {}
         if companion_names and target is None:
             raise SongLibraryError('reference imports require --target')
-        with transport.SerialConnection(command.port) as connection:
+        with transport.SerialConnection(
+            devices.select_port(command.port)
+        ) as connection:
             client = transport.SetupClient(connection)
             if not command.overwrite:
                 existing = decode(download(client))
@@ -1445,7 +1448,9 @@ def run(command: New | Copy | Download) -> None:
                 device_globals.sync_contact(contact, client=client)
         print('Song library copied and verified')
     else:
-        with transport.SerialConnection(command.port) as connection:
+        with transport.SerialConnection(
+            devices.select_port(command.port)
+        ) as connection:
             client = transport.SetupClient(connection)
             data = download(client)
             library = decode(data)

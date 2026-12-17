@@ -61,9 +61,10 @@ class CapturedPedal(transport.SetupClient):
         return data
 
 
-def test_mirror_invocation_uses_the_connected_controller() -> None:
-    command = tyro.cli(Emulate, args=['--port', '/dev/test-pedal'])
-    assert command.port == Path('/dev/test-pedal')
+@pytest.mark.parametrize('port', [None, Path('/dev/test-pedal')])
+def test_mirror_invocation_uses_the_connected_controller(port: Path | None) -> None:
+    command = tyro.cli(Emulate, args=['--port', str(port)] if port is not None else [])
+    assert command.port == port
     assert command.setup is None
     assert command.controller is None
 
@@ -71,9 +72,9 @@ def test_mirror_invocation_uses_the_connected_controller() -> None:
 @pytest.mark.parametrize(
     'arguments',
     [
-        [],
         ['setup.toml', '--port', '/dev/test-pedal'],
         ['--port', '/dev/test-pedal', '--layout', 'layout.toml'],
+        ['--layout', 'layout.toml'],
     ],
 )
 def test_mirror_requires_one_session_source(arguments: list[str]) -> None:

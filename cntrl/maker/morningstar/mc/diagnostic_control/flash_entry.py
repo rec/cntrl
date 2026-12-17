@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 class Flash(BaseModel, frozen=True):
     directory: Path
-    port: Path
+    port: Path | None = None
     legacy_usb: bool = False
 
 
@@ -24,8 +24,7 @@ def run(command: Flash) -> None:
             str(source / 'cntrl/maker/morningstar/mc/flash_entry.py'),
             '--directory',
             str(directory),
-            '--port',
-            str(command.port),
+            *(['--port', str(command.port)] if command.port is not None else []),
             *(['--legacy-usb'] if command.legacy_usb else []),
         ],
         check=True,

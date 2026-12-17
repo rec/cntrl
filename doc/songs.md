@@ -20,11 +20,11 @@ The two verses share one definition. Change the volume in `[patches.soft]` once 
 
 ## Load the library
 
-You need a [pedal running CNTRL](firmware.md). Use your [USB serial port and controller target](setup-sync.md) in place of `COM4` and `target.toml`. Save the existing library in a fresh directory first.
+Connect a [pedal running CNTRL](firmware.md) by USB. Use your [controller target](setup-sync.md) in place of `target.toml`. Save the existing library in a fresh directory first.
 
 ```sh
-cntrl songs download saved-songs --port COM4
-cntrl songs copy examples/browser/scenes.toml --port COM4 --target target.toml
+cntrl songs download saved-songs
+cntrl songs copy examples/browser/scenes.toml --target target.toml
 ```
 
 If a library already exists, check the download before adding `--overwrite` to the copy command. That replaces the library, including your other songs.

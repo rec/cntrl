@@ -49,7 +49,7 @@ class Options(BaseModel, frozen=True):
     """Intentionally hang diagnostic firmware and verify its watchdog warm reset."""
     destination: str = ''
     source: str = ''
-    port: Path = Path('/dev/cu.usbmodem144682801')
+    port: Path | None = None
     expect_enabled: bool = False
     stress_seconds: Annotated[Seconds, unit_spec(Seconds, 'DURATION')] = 0
     stress_bursts: Annotated[int, Field(strict=True, gt=0)] | None = None
@@ -94,7 +94,7 @@ class Options(BaseModel, frozen=True):
             or self.destination
             or self.source
             or self.expect_enabled
-            or self.port != Path('/dev/cu.usbmodem144682801')
+            or self.port is not None
         ):
             raise ValueError('reliability requires --report and uses profile settings')
         if self.observe_seconds < 0 or (self.observe_seconds and not self.source):
@@ -278,7 +278,10 @@ def capture_transport(options: Options) -> None:
     }
     try:
         expected = transport_trace.expected_build(export)
-        before = transport_trace.snapshot(options.port, expected.trace_id, 'RESET')
+        port = devices.select_port(options.port)
+        options = options.model_copy(update={'port': port})
+        result['options'] = options.model_dump(mode='json', exclude_none=True)
+        before = transport_trace.snapshot(port, expected.trace_id, 'RESET')
         if before.din_route.split()[2] != str(int(options.expect_enabled)):
             raise ValueError(
                 'bridge enabled state differs from requested qualification'
@@ -306,7 +309,7 @@ def capture_transport(options: Options) -> None:
         result['options'] = options.model_dump(mode='json', exclude_none=True)
         result['midi_report'] = str(midi_path)
         try:
-            after = transport_trace.snapshot(options.port, expected.trace_id, 'STOP')
+            after = transport_trace.snapshot(port, expected.trace_id, 'STOP')
             result['transport_after'] = after.model_dump()
             last = status_fields(after.device)
             if last.get('starts_status') != 'ready' or first.get('starts') != last.get(
@@ -404,7 +407,11 @@ def watchdog_test(options: Options) -> None:
         'options': options.model_dump(mode='json', exclude_none=True),
     }
     try:
-        with SerialConnection(options.port, timeout=3, retry=False) as connection:
+        port = devices.select_port(options.port)
+        report['options'] = options.model_dump(mode='json', exclude_none=True) | {
+            'port': str(port)
+        }
+        with SerialConnection(port, timeout=3, retry=False) as connection:
             client = SetupClient(connection)
             before = diagnostics(client)
             report['before'] = before
@@ -437,11 +444,9 @@ def watchdog_test(options: Options) -> None:
         last_error = 'USB serial endpoint has not returned'
         while time.monotonic() < deadline:
             after = None
-            if any(d.port == options.port for d in devices.connected()):
+            if any(d.port == port for d in devices.connected()):
                 try:
-                    with SerialConnection(
-                        options.port, timeout=3, retry=False
-                    ) as connection:
+                    with SerialConnection(port, timeout=3, retry=False) as connection:
                         client = SetupClient(connection)
                         current = status_fields(client.request('CNTRL STATUS'))
                         if (
@@ -711,7 +716,11 @@ def run(options: Options) -> None:
             'options': options.model_dump(mode='json', exclude_none=True),
         }
         try:
-            with SerialConnection(options.port, timeout=3, retry=False) as connection:
+            port = devices.select_port(options.port)
+            inspection['options'] = options.model_dump(
+                mode='json', exclude_none=True
+            ) | {'port': str(port)}
+            with SerialConnection(port, timeout=3, retry=False) as connection:
                 inspection['diagnostics'] = diagnostics(SetupClient(connection))
         except (OSError, ValueError) as error:
             inspection['error'] = str(error)
@@ -807,7 +816,11 @@ def run(options: Options) -> None:
                 midi, destination, None, report, options.report, options.probe_trial
             )
             return
-        with SerialConnection(options.port, timeout=3, retry=False) as connection:
+        port = devices.select_port(options.port)
+        report['options'] = options.model_dump(mode='json', exclude_none=True) | {
+            'port': str(port)
+        }
+        with SerialConnection(port, timeout=3, retry=False) as connection:
             client = SetupClient(connection)
             before = client.request('CNTRL MIDI STATUS 0')
             print(before, flush=True)

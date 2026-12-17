@@ -8,6 +8,7 @@ import pytest
 from cntrl.browser import (
     binary_format,
     compiler,
+    devices,
     languages,
     setup_bundle,
     storage_info,
@@ -140,6 +141,7 @@ def test_mirrored_native_session_keeps_selection_language_and_installed_packs(
     def download(
         port: Path, storage: Path | None, controller: str | None
     ) -> tuple[str, Path, Path]:
+        assert port == Path('/dev/test-pedal')
         return (
             'mc6-pro',
             mirror.capture(pedal, captured, pedal.request('CNTRL STATUS')),
@@ -152,8 +154,13 @@ def test_mirrored_native_session_keeps_selection_language_and_installed_packs(
         pytest.fail('mirrored setups must never be recompiled')
 
     monkeypatch.setattr(cli, 'download', download)
+    monkeypatch.setattr(
+        devices,
+        'connected',
+        lambda: [devices.Device(port=Path('/dev/test-pedal'), name='CNTRL')],
+    )
     mirrored_layout, mirrored_target, setup, storage = cli.prepare(
-        cli.Emulate(port=Path('/dev/test-pedal')), compile_forbidden
+        cli.Emulate(), compile_forbidden
     )
     assert sorted(p.stem for p in (storage / 'cntrl/languages').glob('*.bin')) == [
         'en',

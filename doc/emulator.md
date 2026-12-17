@@ -43,10 +43,10 @@ Choose **Host MIDI…** again to disconnect. If the names don’t match the soun
 
 Choose **Pedal → Preview Pedal** to try the setup currently selected on a connected MC6 Pro. The app reads the pedal’s compiled setups, assets, languages and preferences. Changes you try in the preview stay on the computer. Choose **Preview Project** to return to the project, or **Import Pedal Setup** to recover a setup you can edit.
 
-From the command line, use your pedal’s [serial port](setup-sync.md) in place of `COM4`.
+From the command line, omit the setup filename to preview a [connected pedal](setup-sync.md#identify-the-pedal).
 
 ```sh
-cntrl emulate --port COM4
+cntrl emulate
 ```
 
 For file previews, use `cntrl emulate show.toml --storage trial` with a new directory to keep an experiment separate. You can also [save and repeat your switch presses](replay.md).

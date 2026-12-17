@@ -79,14 +79,14 @@ class DownloadOutputError(OSError):
 class SetupCopy(data_files.Sources, frozen=True):
     """Compile, copy and verify named setups or a project on the pedal's SD card."""
 
-    port: Path
+    port: Path | None = None
     overwrite: Annotated[bool, tyro.conf.arg(aliases=['-o'])] = False
 
 
 class SetupSet(BaseModel, frozen=True):
     """Print the persistent selection, or select a named setup."""
 
-    port: Path
+    port: Path | None = None
     name: Annotated[str | None, tyro.conf.Positional] = None
 
 
@@ -94,7 +94,7 @@ class SetupAddDoom(BaseModel, frozen=True):
     """Insert Doom into one live setup without recompiling its patches or fonts."""
 
     name: Annotated[str, tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
     target: Path
     region: str
     before: str
@@ -105,21 +105,21 @@ class SetupAddDoom(BaseModel, frozen=True):
 class SetupList(BaseModel, frozen=True):
     """List setups and commit dates, one per line."""
 
-    port: Path
+    port: Path | None = None
 
 
 class SetupDelete(BaseModel, frozen=True):
     """Delete named setups after confirmation."""
 
     names: Annotated[list[str], tyro.conf.Positional]
-    port: Path
+    port: Path | None = None
     yes: Annotated[bool, tyro.conf.arg(aliases=['-y'])] = False
 
 
 class SetupRotate(BaseModel, frozen=True):
     """Select the next setup, wrapping alphabetically."""
 
-    port: Path
+    port: Path | None = None
     backward: Annotated[bool, tyro.conf.arg(aliases=['-b'])] = False
 
 
@@ -127,7 +127,7 @@ class SetupDownload(BaseModel, frozen=True):
     """Download editable setups and their files; omit names to download all setups."""
 
     names: Annotated[list[str], tyro.conf.Positional] = Field(default_factory=list)
-    port: Path
+    port: Path | None = None
     output: Annotated[Path, tyro.conf.arg(aliases=['-o'])] = Path('.')
     force: Annotated[bool, tyro.conf.arg(aliases=['-f'])] = False
 
@@ -245,7 +245,7 @@ def run_setup(
             raise compiler_errors.CompilationError(
                 ['Doom is unavailable on this target']
             )
-        with transport.SerialConnection(command.port) as serial:
+        with transport.SerialConnection(devices.select_port(command.port)) as serial:
             client = transport.SetupClient(serial)
             original = client.download(command.name)
             updated = resolved.insert_doom_page(
@@ -266,7 +266,7 @@ def run_setup(
         setup_sync.run(command)
         return
     if isinstance(command, backups.Backup):
-        backups.backup_pedal(command.directory, command.port)
+        backups.backup_pedal(command.directory, devices.select_port(command.port))
         return
     if isinstance(command, backups.Convert):
         backups.prepare_restore(
@@ -281,7 +281,9 @@ def run_setup(
             raise compiler_errors.CompilationError(
                 ['root must be between 0 and 4294967295']
             )
-        with transport.SerialConnection(command.port) as connection:
+        with transport.SerialConnection(
+            devices.select_port(command.port)
+        ) as connection:
             client = transport.SetupClient(connection)
             client.ok(f'CNTRL DEPLOY RECOVER {command.root:08x}')
             print(client.request('CNTRL STATUS'))
@@ -289,7 +291,7 @@ def run_setup(
     if isinstance(command, backups.Restore):
         backups.restore_setups(
             command.directory,
-            command.port,
+            devices.select_port(command.port),
             backups.read_target(command.target),
             preserve_memory_estimates=command.preserve_memory_estimates,
         )
@@ -297,7 +299,7 @@ def run_setup(
     if isinstance(command, backups.Verify):
         backups.verify_after_flashing(
             command.directory,
-            command.port,
+            devices.select_port(command.port),
             backups.read_target(command.target),
             preserve_memory_estimates=command.preserve_memory_estimates,
         )
@@ -370,7 +372,7 @@ def setup_transfer(
     with (
         nullcontext(connection)
         if connection is not None
-        else transport.SerialConnection(command.port) as connection
+        else transport.SerialConnection(devices.select_port(command.port)) as connection
     ):
         client = transport.SetupClient(connection)
         if isinstance(command, SetupSet):

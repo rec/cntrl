@@ -41,12 +41,13 @@ channel, change `channel` under `[instruments.fantom]` in `songs.toml` to match.
 
 Use a pedal running CNTRL with **Songs and setlists** in its setup. From
 the CNTRL project directory, back up its current song library and copy the
-example. These commands use the MC6 Pro target and a Windows port as an
-example. Substitute [your serial port and target](../../../../doc/setup-sync.md).
+example. These commands use the MC6 Pro target. See
+[connecting a pedal](../../../../doc/setup-sync.md) for other targets or
+an explicit serial port.
 
 ```sh
-cntrl songs download saved-songs --port COM4
-cntrl songs copy cntrl/maker/roland/fantom-07/songs.toml --port COM4 --target cntrl/maker/morningstar/mc/distribution/target.toml
+cntrl songs download saved-songs
+cntrl songs copy cntrl/maker/roland/fantom-07/songs.toml --target cntrl/maker/morningstar/mc/distribution/target.toml
 ```
 
 If the copy reports an existing library, check your backup before repeating
