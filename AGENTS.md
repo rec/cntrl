@@ -60,6 +60,11 @@ specific to the Morningstar MC Pro series of footpedals must live under
 `cntrl/maker/morningstar/mc/`.  As much code as possible should be generic and
 applicable to any MIDi controller.
 
+# Model a synthesizer
+
+When preparing CNTRL configuration from a synth's official documentation, follow
+[Model a synthesizer for CNTRL](doc/how-to-model-a-synth.md).
+
 # Emulator fidelity
 
 The emulator must execute the shared firmware UI and MIDI runtime. Do not add
