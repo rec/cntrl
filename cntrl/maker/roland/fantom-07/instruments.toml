@@ -1,6 +1,8 @@
-[instruments.fantom07-scenes]
-instrument = "fantom-0"
-profile = "scenes"
+[instruments.fantom07-scenes.bank_map]
+0 = {msb = 85, lsb = 0}
+1 = {msb = 85, lsb = 1}
+2 = {msb = 85, lsb = 2}
+3 = {msb = 85, lsb = 3}
 
 [instruments.fantom07-scenes.programs]
 0 = [
@@ -1184,9 +1186,42 @@ Flute = [
     "Groove Menu",
 ]
 
-[instruments.fantom07]
-instrument = "fantom-0"
-profile = "tones"
+[instruments.fantom07.bank_map]
+11228 = {msb = 87, lsb = 92}
+11229 = {msb = 87, lsb = 93}
+11200 = {msb = 87, lsb = 64}
+11201 = {msb = 87, lsb = 65}
+11202 = {msb = 87, lsb = 66}
+11203 = {msb = 87, lsb = 67}
+11204 = {msb = 87, lsb = 68}
+11205 = {msb = 87, lsb = 69}
+11206 = {msb = 87, lsb = 70}
+11207 = {msb = 87, lsb = 71}
+11208 = {msb = 87, lsb = 72}
+11209 = {msb = 87, lsb = 73}
+11210 = {msb = 87, lsb = 74}
+11211 = {msb = 87, lsb = 75}
+11212 = {msb = 87, lsb = 76}
+11213 = {msb = 87, lsb = 77}
+11214 = {msb = 87, lsb = 78}
+11215 = {msb = 87, lsb = 79}
+11216 = {msb = 87, lsb = 80}
+11217 = {msb = 87, lsb = 81}
+11218 = {msb = 87, lsb = 82}
+11219 = {msb = 87, lsb = 83}
+11220 = {msb = 87, lsb = 84}
+11221 = {msb = 87, lsb = 85}
+11222 = {msb = 87, lsb = 86}
+11223 = {msb = 87, lsb = 87}
+11224 = {msb = 87, lsb = 88}
+11225 = {msb = 87, lsb = 89}
+11226 = {msb = 87, lsb = 90}
+11227 = {msb = 87, lsb = 91}
+11713 = {msb = 91, lsb = 65}
+13504 = {msb = 105, lsb = 64}
+13506 = {msb = 105, lsb = 66}
+13505 = {msb = 105, lsb = 65}
+11457 = {msb = 89, lsb = 65}
 
 [instruments.fantom07.controllers]
 Modulation = 1
@@ -9528,54 +9563,3 @@ Celesta = [
     "Uilleann Pipes",
     "Bag Pipes",
 ]
-
-[[definitions.profiles]]
-instrument = "fantom-0"
-name = "scenes"
-
-[definitions.profiles.banks]
-0 = {msb = 85, lsb = 0}
-1 = {msb = 85, lsb = 1}
-2 = {msb = 85, lsb = 2}
-3 = {msb = 85, lsb = 3}
-
-[[definitions.profiles]]
-instrument = "fantom-0"
-name = "tones"
-
-[definitions.profiles.banks]
-11228 = {msb = 87, lsb = 92}
-11229 = {msb = 87, lsb = 93}
-11200 = {msb = 87, lsb = 64}
-11201 = {msb = 87, lsb = 65}
-11202 = {msb = 87, lsb = 66}
-11203 = {msb = 87, lsb = 67}
-11204 = {msb = 87, lsb = 68}
-11205 = {msb = 87, lsb = 69}
-11206 = {msb = 87, lsb = 70}
-11207 = {msb = 87, lsb = 71}
-11208 = {msb = 87, lsb = 72}
-11209 = {msb = 87, lsb = 73}
-11210 = {msb = 87, lsb = 74}
-11211 = {msb = 87, lsb = 75}
-11212 = {msb = 87, lsb = 76}
-11213 = {msb = 87, lsb = 77}
-11214 = {msb = 87, lsb = 78}
-11215 = {msb = 87, lsb = 79}
-11216 = {msb = 87, lsb = 80}
-11217 = {msb = 87, lsb = 81}
-11218 = {msb = 87, lsb = 82}
-11219 = {msb = 87, lsb = 83}
-11220 = {msb = 87, lsb = 84}
-11221 = {msb = 87, lsb = 85}
-11222 = {msb = 87, lsb = 86}
-11223 = {msb = 87, lsb = 87}
-11224 = {msb = 87, lsb = 88}
-11225 = {msb = 87, lsb = 89}
-11226 = {msb = 87, lsb = 90}
-11227 = {msb = 87, lsb = 91}
-11713 = {msb = 91, lsb = 65}
-13504 = {msb = 105, lsb = 64}
-13506 = {msb = 105, lsb = 66}
-13505 = {msb = 105, lsb = 65}
-11457 = {msb = 89, lsb = 65}

@@ -6,14 +6,16 @@ import posixpath
 from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
-from typing import cast
+from typing import Annotated, cast
 
 import tomlkit
-from pydantic import ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 
 from .. import source_files
 from . import models
 from .compiler_errors import validation_errors
+
+BANK_MAP = TypeAdapter(dict[Annotated[int, Field(ge=0)], models.Bank])
 
 
 class DocumentSourceError(ValueError):
@@ -203,7 +205,7 @@ def join_tables(
     *,
     profiles: dict[tuple[str, str], models.InstrumentProfile] | None = None,
 ) -> list[models.TablePatch]:
-    """Merge program entries and add ordered bank mappings to profiles when supplied."""
+    """Merge program entries and add instrument bank mappings to profiles."""
     entries: dict[tuple[str, str, int, int | None], models.TablePatch] = {}
     for index, table in enumerate(tables):
         if not isinstance(table, dict) or not (
@@ -316,7 +318,7 @@ def instrument_from_source(alias: str, raw: object) -> models.Instrument:
         raw = {
             k: v
             for k, v in raw.items()
-            if k not in ('programs', 'tags', 'banks', 'bank_select')
+            if k not in ('programs', 'tags', 'banks', 'bank_select', 'bank_map')
         }
         raw.setdefault('instrument', alias)
     return models.Instrument.model_validate(raw)
@@ -371,6 +373,21 @@ def _program_rows(
         context = f'instruments.{alias}'
         identity = instrument.get('instrument', alias)
         profile = instrument.get('profile', 'default')
+        key = (
+            (identity, profile)
+            if isinstance(identity, str) and isinstance(profile, str)
+            else None
+        )
+        if 'bank_map' in instrument:
+            try:
+                mappings = BANK_MAP.validate_python(instrument['bank_map'])
+            except ValidationError as error:
+                errors.extend(validation_errors(f'{context}.bank_map', error))
+            else:
+                if profiles is not None and key is not None:
+                    _merge_bank_map(
+                        profiles, key, mappings, f'{context}.bank_map', errors
+                    )
         programs = instrument.get('programs')
         if 'banks' in instrument or 'bank_select' in instrument:
             try:
@@ -380,31 +397,13 @@ def _program_rows(
                 continue
             field = 'banks'
             banks = {str(i): p for i, p in enumerate(ordered)}
-            if (
-                profiles is not None
-                and isinstance(identity, str)
-                and isinstance(profile, str)
-            ):
-                key = identity, profile
-                previous = profiles.get(key) or models.InstrumentProfile(
-                    instrument=identity, name=profile
-                )
-                mappings = dict(previous.banks)
-                for bank, values in enumerate(ordered):
-                    if not values:
-                        continue
-                    mapping = (
-                        models.Bank(msb=bank)
-                        if controller == 0
-                        else models.Bank(lsb=bank)
-                    )
-                    if bank in mappings and mappings[bank] != mapping:
-                        errors.append(
-                            f'{context}.banks[{bank}]: conflicting mapping for {key}'
-                        )
-                    else:
-                        mappings[bank] = mapping
-                profiles[key] = previous.model_copy(update={'banks': mappings})
+            if profiles is not None and key is not None:
+                mappings = {
+                    i: models.Bank(msb=i) if controller == 0 else models.Bank(lsb=i)
+                    for i, p in enumerate(ordered)
+                    if p
+                }
+                _merge_bank_map(profiles, key, mappings, f'{context}.banks', errors)
         elif isinstance(programs, list):
             field = 'programs'
             banks = {None: programs}
@@ -453,6 +452,25 @@ def _program_rows(
                     continue
                 rows.append(value | address)
     return rows
+
+
+def _merge_bank_map(
+    profiles: dict[tuple[str, str], models.InstrumentProfile],
+    key: tuple[str, str],
+    bank_map: dict[int, models.Bank],
+    context: str,
+    errors: list[str],
+) -> None:
+    previous = profiles.get(key) or models.InstrumentProfile(
+        instrument=key[0], name=key[1]
+    )
+    mappings = dict(previous.banks)
+    for bank, mapping in bank_map.items():
+        if bank in mappings and mappings[bank] != mapping:
+            errors.append(f'{context}.{bank}: conflicting mapping for {key}')
+        else:
+            mappings[bank] = mapping
+    profiles[key] = previous.model_copy(update={'banks': mappings})
 
 
 def _ordered_banks(

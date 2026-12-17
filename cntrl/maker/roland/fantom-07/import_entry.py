@@ -244,26 +244,14 @@ def write_catalogues(
     instrument_file = {
         'instruments': {
             SCENE_ALIAS: {
-                'instrument': 'fantom-0',
-                'profile': 'scenes',
+                'bank_map': {k: inline_table(v) for k, v in scene_banks.items()},
                 **program_tables(scene_programs),
             },
             TONE_ALIAS: {
-                'instrument': 'fantom-0',
-                'profile': 'tones',
+                'bank_map': {k: inline_table(v) for k, v in tone_banks.items()},
                 'controllers': controllers,
                 **program_tables(tone_programs, tones=True),
             },
-        },
-        'definitions': {
-            'profiles': [
-                {
-                    'instrument': 'fantom-0',
-                    'name': name,
-                    'banks': {k: inline_table(v) for k, v in banks.items()},
-                }
-                for name, banks in (('scenes', scene_banks), ('tones', tone_banks))
-            ]
         },
     }
     instruments = instrument_file['instruments']

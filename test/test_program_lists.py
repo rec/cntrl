@@ -76,6 +76,31 @@ def test_keyed_bank_uses_configured_controller_mapping(target: models.Target) ->
         compiler.compile_show(show, {}, [], target)
 
 
+def test_instrument_bank_map_produces_the_same_midi_bytes_as_a_profile(
+    target: models.Target,
+) -> None:
+    route = {'channel': 1, 'output': 'din', 'programs': {'3': ['Flute']}}
+    show = {
+        'instruments': {'synth': route},
+        'patch_lists': {'Live': [{'program': 'Flute'}]},
+    }
+    bank_map = {'3': {'msb': 87, 'lsb': 64}}
+    definitions = {
+        'profiles': [{'instrument': 'synth', 'name': 'default', 'banks': bank_map}]
+    }
+    expected = compiler.compile_show(show, definitions, [], target)
+    show['instruments']['synth'] = route | {'bank_map': bank_map}
+    assert compiler.compile_show(show, {}, [], target) == expected
+    show['instruments']['synth'] = route | {'bank_map': {'3': {'msb': 128}}}
+    with pytest.raises(
+        compiler_errors.CompilationError, match=r'instruments\.synth\.bank_map'
+    ):
+        compiler.compile_show(show, {}, [], target)
+    show['instruments']['synth'] = route | {'bank_map': {'3': {'msb': 88}}}
+    with pytest.raises(compiler_errors.CompilationError, match='conflicting mapping'):
+        compiler.compile_show(show, definitions, [], target)
+
+
 @pytest.mark.parametrize(
     ('controller', 'select_bytes'), [(0, b'\x02\xff'), (32, b'\xff\x02')]
 )

@@ -45,20 +45,17 @@ Choose the program table that matches the receive implementation.
 - Use `bank_select = 0` or `bank_select = 32` with `banks` when a single CC
   selects the bank by its array position. `banks = [['Piano'], [], ['Strings']]`
   has named programs at bank values 0 and 2. `[]` leaves an unused bank.
-- Use a keyed `programs` table and an explicit profile when the synth requires
-  both Bank Select bytes or the bank IDs differ from the values sent. The keys
-  are CNTRL bank IDs. Each key used for recall needs a mapping in the profile.
-  Set `msb` and `lsb` to the required bytes. Omit a component only when recall
-  does not require that message.
+- Use a keyed `programs` table and a `bank_map` when the synth requires both
+  Bank Select bytes or the bank IDs differ from the values sent. Give each
+  bank ID used for recall an entry in the map. Set `msb` and `lsb` to the
+  required bytes. Omit a component only when recall does not require that
+  message.
 
 The following illustrative `instr/keys.toml` models a synth whose Scenes are
 recalled by Bank Select followed by Program Change. `A001`, `A003`, and `B001`
 are slot labels. Use the actual Scene names when you have them.
 
 ```toml
-[instruments.keys]
-profile = 'scenes'
-
 [instruments.keys.programs]
 0 = ['A001', {}, 'A003']
 1 = ['B001']
@@ -67,23 +64,13 @@ profile = 'scenes'
 Expression = 11
 Cutoff = 74
 
-[[definitions.profiles]]
-instrument = 'keys'
-name = 'scenes'
-
-[definitions.profiles.banks.0]
-msb = 85
-lsb = 0
-
-[definitions.profiles.banks.1]
-msb = 85
-lsb = 1
+[instruments.keys.bank_map]
+0 = {msb = 85, lsb = 0}
+1 = {msb = 85, lsb = 1}
 ```
 
-The profile's `instrument` matches the instrument alias here. If the
-instrument table specifies an `instrument` identity, use that identity in the
-profile instead. Give separate address spaces distinct profiles where needed.
-For a real device example, see the
+When Scenes and Tones use different Bank Select addresses, give each its own
+instrument alias and bank map. For a real device example, see the
 [FANTOM-07 controller map](../cntrl/maker/roland/fantom-07/controllers.toml) and
 [FANTOM-07 Scene recall](../cntrl/maker/roland/fantom-07/README.md).
 

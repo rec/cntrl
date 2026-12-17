@@ -9,7 +9,7 @@ an empty slot as `{}` to keep the following program numbers in place.
 The `tags` tables group programs by name. When a name is used for several
 programs and only some belong to a tag, the `slots` list gives their bank
 and program numbers.
-The `scenes` and `tones` profiles specify the Bank Select bytes for each bank.
+The `bank_map` under each instrument lists its Bank Select bytes.
 When importing the catalogue into your own setup, give each instrument alias
 an `output` and `channel` that match your rig.
 
@@ -51,7 +51,7 @@ both Scene banks A and B.
 Connect the controller’s **MIDI Out** to the FANTOM’s **MIDI In** with a
 5-pin DIN cable. On the FANTOM, open **Menu → System → MIDI** and check
 **Scene Control Channel**. The example uses channel 16. If you use another
-channel, change `channel` under `[instruments.fantom]` in `songs.toml` to match.
+channel, change `channel` under `[instruments.fantom07-scenes]` in `songs.toml` to match.
 
 Use a pedal running CNTRL with **Songs and setlists** in its setup. From
 the CNTRL project directory, back up its current song library and copy the

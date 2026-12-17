@@ -117,7 +117,6 @@ def test_learn_patch_starts_a_song_and_builds_browser_lists_from_a_bank_map(
         },
         'regions': {'main': {'pages': ['songs', 'browser']}},
         'instruments': profile['instruments'],
-        'definitions': profile['definitions'],
         'use_animations': False,
     }
     raw = compiler.compile_show(source, {}, [], target)
@@ -213,9 +212,11 @@ def test_learn_patch_starts_a_song_and_builds_browser_lists_from_a_bank_map(
 
     # Appending to an automatic list must export all its entries, including a
     # learned address outside the catalogue, as a recompilable explicit list.
-    instrument = profile['instruments']['fantom'] | {'programs': {'0': ['A001']}}
-    source['instruments'] = {'fantom': instrument}
-    source['patch_lists'] = {'Automatic': {'instrument': 'fantom'}}
+    instrument = profile['instruments']['fantom07-scenes'] | {
+        'programs': {'0': ['A001']}
+    }
+    source['instruments'] = {'fantom07-scenes': instrument}
+    source['patch_lists'] = {'Automatic': {'instrument': 'fantom07-scenes'}}
     raw = compiler.compile_show(
         source, {}, [], target, include_patch_list_programs=True
     )

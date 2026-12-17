@@ -1,42 +1,32 @@
-[instruments.fantom]
-instrument = 'fantom-0'
-profile = 'scenes'
+[instruments.fantom07-scenes]
 output = 'din'
 channel = 16
 
-[[definitions.profiles]]
-instrument = 'fantom-0'
-name = 'scenes'
-
-[definitions.profiles.banks.0]
-msb = 85
-lsb = 0
-
-[definitions.profiles.banks.1]
-msb = 85
-lsb = 1
+[instruments.fantom07-scenes.bank_map]
+0 = {msb = 85, lsb = 0}
+1 = {msb = 85, lsb = 1}
 
 [patches.a001]
 name = 'A001'
-instrument = 'fantom'
+instrument = 'fantom07-scenes'
 bank = 0
 program = 1
 
 [patches.b002]
 name = 'B002'
-instrument = 'fantom'
+instrument = 'fantom07-scenes'
 bank = 1
 program = 2
 
 [patches.b001]
 name = 'B001'
-instrument = 'fantom'
+instrument = 'fantom07-scenes'
 bank = 1
 program = 1
 
 [patches.a002]
 name = 'A002'
-instrument = 'fantom'
+instrument = 'fantom07-scenes'
 bank = 0
 program = 2
 
