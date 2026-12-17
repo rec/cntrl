@@ -277,14 +277,17 @@ public:
         std::snprintf(result, 64, "%s", have_best ? best.name : have_wrap ? wrap.name : "");
         return have_best || have_wrap;
     }
-    bool save_song(const char *name, const SongSelection &selection) {
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(songs_save_song)
+#endif
+    bool save_song(const char *name, const SongSelection &selection, const Document *source = nullptr) {
         if (song(name)) { error_ = "Song name exists"; return false; }
         if (length_ > 0xffffffffu - 20 - sizeof(Song)) return false;
         Song s; static_cast<SongSelection &>(s) = selection;
         std::snprintf(s.name, 64, "%s", name);
         SongCounts counts = counts_; ++counts.songs;
         if (!prepare(Edit::append_song, name)) return false;
-        if (!prepare_source(s) || !valid_song(s)) { finish_job(false); return false; }
+        if (!prepare_source(s, source) || !valid_song(s)) { finish_job(false); return false; }
         job_.counts = counts; encode_song_record(s, job_.inserted); return true;
     }
     bool rename_song(const char *from, const char *name) {

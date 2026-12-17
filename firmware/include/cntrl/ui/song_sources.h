@@ -60,8 +60,8 @@ public:
         const auto *din = hardware_.midi_outputs().find("din");
         if (!din || !din->input || songs_.busy() || songs_.executing()) return false;
         SongSelection step;
-        if (!songs_.patch_at(song, after, step)) return false;
-        if (!step.document[0]) {
+        if (song && !songs_.patch_at(song, after, step)) return false;
+        if (song && !step.document[0]) {
             const unsigned size = songs_.source_size(step.source);
             if (!size || !learned_source_.resize(size)
                 || !songs_.read_source(step.source, 0, learned_source_.data, size)
@@ -78,6 +78,7 @@ public:
         if (active.valid() && active.mappings() && learned_source_.resize(active.length())) {
             std::memcpy(learned_source_.data, active.data(), active.length());
             if (learned_document_.load(learned_source_.data, learned_source_.size, hardware_)) {
+                std::strcpy(learned_setup_, documents_.selected());
                 learn_input_ = din->route;
                 return true;
             }
@@ -97,16 +98,49 @@ public:
     CNTRL_FLASH_ROUTINE(song_sources_insert_learned_scene)
 #endif
     bool insert_learned_scene(const char *song, unsigned after) override {
+        return save_learned_song(song, &after);
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(song_sources_create_learned_song)
+#endif
+    bool create_learned_song(const char *song) override {
+        if (!*song || songs_.song(song)) return false;
+        return save_learned_song(song, nullptr);
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(song_sources_save_learned_browser_patch)
+#endif
+    bool save_learned_browser_patch(unsigned list, const char *name, uint32_t now) override {
+        const auto &active = documents_.document();
+        if (!learned_label_[0] || saving_learned_ || !active.valid()
+            || std::strcmp(documents_.selected(), learned_setup_)
+            || active.length() != learned_document_.length()
+            || std::memcmp(active.data(), learned_document_.data(), active.length())) return false;
+        if (!documents_.edit_add_browser_program(list, name, learned_label_, learned_program())) return false;
+        cancel_scene_learn();
+        if (documents_.edit_save(now)) return true;
+        documents_.edit_cancel();
+        return false;
+    }
+private:
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(song_sources_save_learned_song)
+#endif
+    bool save_learned_song(const char *song, const unsigned *after) {
         if (!learned_label_[0] || saving_learned_) return false;
         SongSelection selection;
         selection.source = 0xfffffffe;
         selection.node = learned_document_.nodes();
         std::snprintf(selection.label, sizeof(selection.label), "%s", learned_label_);
-        if (!append_learned_program() || !songs_.insert_patch(song, after, selection, &learned_document_)) return false;
+        if (!append_learned_program(learned_source_, learned_document_, learned_program())
+            || !learned_document_.load(learned_source_.data, learned_source_.size, hardware_)) return false;
+        if (!(after ? songs_.insert_patch(song, *after, selection, &learned_document_)
+                    : songs_.save_song(song, selection, &learned_document_))) return false;
         saving_learned_ = true;
         learn_input_ = midi::no_port;
         return true;
     }
+public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(song_sources_cancel_scene_learn)
 #endif
@@ -114,6 +148,7 @@ public:
         if (saving_learned_) return;
         learn_input_ = midi::no_port;
         learned_label_[0] = 0;
+        learned_setup_[0] = 0;
         for (auto &bank : learned_banks_) bank = {};
         learned_document_ = Document();
         learned_source_.clear();
@@ -227,48 +262,11 @@ public:
     }
 private:
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(song_sources_append_learned_program)
+    CNTRL_FLASH_ROUTINE(song_sources_learned_program)
 #endif
-    bool append_learned_program() {
-        // Embed the new program in a copy of the mapping's source document.
-        // Appending preserves every existing node index and the song wire format.
-        const auto &doc = learned_document_;
-        const unsigned count = doc.nodes();
-        if (count >= 65535) return false;
-        const auto *mapping = doc.mapping(learned_mapping_);
-        uint8_t node[] = {1, 0, 11, 0, mapping[0], mapping[1], learned_program_,
-                          mapping[6], mapping[7], 255, 255, mapping[2], mapping[3], mapping[4], mapping[5]};
-        const unsigned graph = doc.graph_metadata(), display = doc.display_metadata();
-        const unsigned length = doc.length(), core = doc.core_offset(), core_size = doc.core_length();
-        const auto *pickup = doc.pickup_record();
-        const unsigned pickup_offset = pickup ? unsigned(pickup - doc.data()) : 0;
-        const unsigned added = 4 + sizeof(node) + unsigned(bool(pickup));
-        if (length > binary::maximum_payload - added || !learned_source_.resize(length + added)) return false;
-        auto *bytes = learned_source_.data;
-        const unsigned table_end = graph + 16 + 4 * count;
-        std::memmove(bytes + display + 4 + sizeof(node), bytes + display, length - display);
-        std::memmove(bytes + table_end + 4, bytes + table_end, display - table_end);
-        for (unsigned i = 0; i < count; ++i) {
-            auto *offset = bytes + graph + 16 + 4 * i;
-            put32(offset, u32(offset) + 4);
-        }
-        put32(bytes + table_end, display - graph + 4);
-        std::memcpy(bytes + display + 4, node, sizeof(node));
-        put32(bytes + graph + 4, display - graph + 4 + sizeof(node));
-        bytes[graph + 8] = uint8_t(count + 1); bytes[graph + 9] = uint8_t((count + 1) >> 8);
-        if (pickup_offset) {
-            const unsigned end = pickup_offset + 9 + count;
-            std::memmove(bytes + end + 1, bytes + end, length + added - 1 - end);
-            bytes[end] = 0; // Inherit pickup settings for the new node.
-            bytes[pickup_offset + 4] = uint8_t(count + 1); bytes[pickup_offset + 5] = uint8_t((count + 1) >> 8);
-        }
-        put32(bytes + core + 8, core_size + added);
-        if (core) {
-            put32(bytes + 12, length + added - binary::header_size);
-            put32(bytes + 24, core_size + added);
-        }
-        return binary::seal_setup(bytes, length + added)
-            && learned_document_.load(bytes, length + added, hardware_);
+    LearnedProgram learned_program() const {
+        const auto *mapping = learned_document_.mapping(learned_mapping_);
+        return {u16(mapping), u32(mapping + 2), learned_program_, mapping[6], mapping[7]};
     }
     Hardware &hardware_;
     PatchOutputs &outputs_;
@@ -286,6 +284,7 @@ private:
     unsigned learn_input_ = midi::no_port, learned_mapping_ = 0;
     uint8_t learned_program_ = 0;
     char learned_label_[32] = {};
+    char learned_setup_[64] = {};
     bool saving_learned_ = false;
 };
 } // namespace cntrl::ui

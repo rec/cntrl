@@ -506,6 +506,7 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
             if (!mapped) return false;
             for (unsigned s = 0; s < 3; ++s) {
                 unsigned page = u16(q + 76 + s * 2);
+                if (!function && page == learned_patch_page) continue;
                 if (page >= pages) return false;
                 const uint8_t *entry = bytes + page_start;
                 while (page--) entry += 1 + entry[0] * 8;

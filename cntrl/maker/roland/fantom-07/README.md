@@ -75,6 +75,10 @@ Add a second DIN cable from **FANTOM MIDI Out** to the pedal’s **MIDI In**.
 On the FANTOM, enable **Transmit Bank Select** and **Transmit Program Change**
 under **System → MIDI**.
 
+To start a song or save a Browser patch from the FANTOM's bank map, use
+[Learn Patch from the Songs and setlists menu](../../../../doc/songs.md#learn-a-patch-on-the-pedal).
+To add a step to the example song, follow these steps.
+
 1. Open **Songs and setlists → Songs**, choose **First Light**, and open
    **Edit patches**.
 2. Highlight the step after which you want to add the new patch. Press

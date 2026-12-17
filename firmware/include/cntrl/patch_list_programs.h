@@ -43,8 +43,8 @@ public:
     }
     unsigned size() const { return data_ ? binary::read16(data_) : 0; }
     unsigned tags() const { return data_ ? binary::read16(data_ + 2) : 0; }
-    unsigned patch_limit() const { return binary::read16(data_ + 4); }
-    unsigned patch_list_limit() const { return binary::read16(data_ + 6); }
+    unsigned patch_limit() const { return data_ ? binary::read16(data_ + 4) : UINT16_MAX; }
+    unsigned patch_list_limit() const { return data_ ? binary::read16(data_ + 6) : UINT16_MAX; }
     const char *tag(unsigned i) const { return reinterpret_cast<const char *>(data_ + 8 + i * 64); }
     Program first() const { return {data_ + 8 + tags() * 64}; }
 #ifdef CNTRL_FLASH_ROUTINE

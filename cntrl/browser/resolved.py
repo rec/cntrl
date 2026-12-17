@@ -1590,10 +1590,10 @@ def _edited_program(
             offset + struct.unpack_from('<I', data, offset + GRAPH.size + index * 4)[0]
         )
         if data[address] == 1:
-            origin = cast(
-                dict[str, object],
-                cast(dict[str, object], metadata[str(index)])['_program'],
-            )
+            properties = cast(dict[str, object], metadata.get(str(index), {}))
+            origin = cast(dict[str, object] | None, properties.get('_program'))
+            if origin is None:
+                return True
             bank = struct.unpack_from('<I', data, address + 11)[0]
             return origin['program'] != data[address + 6] + 1 or origin.get('bank') != (
                 None if bank == 0xFFFFFFFF else bank

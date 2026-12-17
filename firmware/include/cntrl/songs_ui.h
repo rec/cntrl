@@ -15,6 +15,8 @@ struct SongCapture {
     virtual bool begin_scene_learn(const char *, unsigned) { return false; }
     virtual const char *learned_scene() const { return ""; }
     virtual bool insert_learned_scene(const char *, unsigned) { return false; }
+    virtual bool create_learned_song(const char *) { return false; }
+    virtual bool save_learned_browser_patch(unsigned, const char *, uint32_t) { return false; }
     virtual void cancel_scene_learn() {}
 };
 class SongsUi {
@@ -26,7 +28,7 @@ public:
     bool browser_requested = false;
     void refresh() { if (open()) { feedback_[0] = 0; render(); } }
     void leave() {
-        if (mode_ == learning_scene) capture_.cancel_scene_learn();
+        capture_.cancel_scene_learn();
         mode_ = closed; waiting_ = managing_library_ = managing_setlists_ = false;
     }
     void perform() { managing_library_ = managing_setlists_ = false; mode_ = performance; cursor_ = 0; locked_ = true; ui::utf8::copy(feedback_, sizeof(feedback_), songs_.last_error()); render(); }
@@ -52,6 +54,12 @@ public:
     bool library_returning_to_performance() const { return return_to_performance_; }
     void poll(uint8_t held) {
         if (!held) locked_ = false;
+        if (waiting_browser_ && !documents_->busy()) {
+            waiting_browser_ = false;
+            if (documents_->dirty()) { documents_->edit_cancel(); fail(); }
+            else ui::utf8::copy(feedback_, sizeof(feedback_), ui::i18n::text(ui::i18n::Message::saved));
+            if (open()) render();
+        }
         if (mode_ == learning_scene && !scene_ready_ && capture_.learned_scene()[0]) {
             scene_ready_ = true; render();
         }
@@ -61,7 +69,8 @@ public:
         if (waiting_ && !songs_.busy()) {
             waiting_ = false;
             if (!songs_.success()) {
-                mode_ = saved_.mode == learning_scene ? patches : saved_.mode;
+                mode_ = saved_.mode == learning_scene ? patches
+                    : saved_.mode == naming && return_mode_ == learn_destination ? root : saved_.mode;
                 cursor_ = saved_.cursor; insertion_ = saved_.insertion;
                 added_ = saved_.added; std::snprintf(picker_, 64, "%s", saved_.picker);
                 std::snprintf(song_name_, 64, "%s", saved_.song); fail();
@@ -79,17 +88,17 @@ public:
             if (open()) render();
         }
     }
-    void button(unsigned button, bool down) {
-        if (songs_.busy() || waiting_) return;
+    void button(unsigned button, bool down, uint32_t now = 0) {
+        if (songs_.busy() || waiting_ || waiting_browser_) return;
         saved_ = {mode_, cursor_, insertion_, added_, {}, {}};
         std::snprintf(saved_.picker, 64, "%s", picker_);
         std::snprintf(saved_.song, 64, "%s", song_name_);
-        handle_button(button, down);
+        handle_button(button, down, now);
         if (songs_.busy()) { waiting_ = true; render(); }
     }
-    void key(uint8_t key) {
+    void key(uint8_t key, uint32_t now = 0) {
         if (mode_ != naming || locked_ || songs_.busy() || waiting_) return;
-        if (key == '\n' || key == 27) { button(key == '\n' ? 2 : 5, true); return; }
+        if (key == '\n' || key == 27) { button(key == '\n' ? 2 : 5, true, now); return; }
         if (key != '\b' && (key < 32 || key > 126)) return;
         unsigned length = unsigned(std::strlen(name_));
         character_ = std::min(character_, length);
@@ -112,16 +121,17 @@ public:
         render();
     }
 private:
-    void handle_button(unsigned button, bool down) {
+    void handle_button(unsigned button, bool down, uint32_t now) {
         if (!down || locked_ || !open() || (mode_ == performance && button == 2)) return;
         uint32_t before = songs_.generation();
         feedback_[0] = 0;
-        if (mode_ == naming) { name_button(button); render(); return; }
+        if (mode_ == naming) { name_button(button, now); render(); return; }
         if (mode_ == library_decision) { library_decision_button(button); if (open()) render(); return; }
         if (mode_ == learning_scene) {
-            if (button == 5) { capture_.cancel_scene_learn(); mode_ = patches; }
+            if (button == 5) { capture_.cancel_scene_learn(); mode_ = learn_return_; }
             else if (button == 2 && scene_ready_) {
-                if (songs_.generation() != library_generation_) {
+                if (learn_return_ == root) { mode_ = learn_destination; cursor_ = 0; }
+                else if (songs_.generation() != library_generation_) {
                     capture_.cancel_scene_learn(); mode_ = patches; cursor_ = 0; fail();
                 } else if (!capture_.insert_learned_scene(song_name_, patch_cursor_)) {
                     capture_.cancel_scene_learn(); mode_ = patches; fail();
@@ -129,6 +139,7 @@ private:
             }
             render(); return;
         }
+        if (mode_ == learn_destination) { learn_destination_button(button, now); render(); return; }
         if (button == 5) {
             if (managing_setlists_ && mode_ == moving && cursor_ != entry_) review_move();
             else if (managing_setlists_) {
@@ -147,7 +158,7 @@ private:
             }
             if (open()) render(); return;
         }
-        unsigned count = mode_ == root ? 5 + bool(documents_ && documents_->document().valid() && documents_->document().page_layout().controllers()) : mode_ == sets ? songs_.counts().sets + !managing_setlists_
+        unsigned count = mode_ == root ? 6 + bool(documents_ && documents_->document().valid() && documents_->document().page_layout().controllers()) : mode_ == sets ? songs_.counts().sets + !managing_setlists_
             : mode_ == library || mode_ == adding ? songs_.counts().songs
             : mode_ == editing ? 9 : mode_ == set_actions ? 3 + bool(current_set() && current_set()->count)
             : mode_ == song_actions ? (managing_library_ ? 2 : 4) : mode_ == patch_actions ? (managing_library_ ? 3 : 5)
@@ -163,7 +174,8 @@ private:
             if (action == 0) mode_ = performance;
             else if (action == 1) mode_ = sets;
             else if (action == 2) mode_ = library;
-            else if (action == 5) { browser_requested = true; mode_ = closed; }
+            else if (action == 5) begin_learn(root);
+            else if (action == 6) { browser_requested = true; mode_ = closed; }
             else {
                 Song item;
                 if (!capture_.capture(item, action == 4) || !songs_.save_song(item.name, item)) fail();
@@ -198,10 +210,7 @@ private:
             patch_cursor_ = cursor_; mode_ = patch_actions; cursor_ = 0;
             library_generation_ = songs_.generation();
         } else if (mode_ == patches && button == 3 && count) {
-            if (capture_.begin_scene_learn(song_name_, cursor_)) {
-                patch_cursor_ = cursor_; library_generation_ = songs_.generation();
-                scene_ready_ = false; mode_ = learning_scene;
-            } else ui::utf8::copy(feedback_, sizeof(feedback_), "Learn Patch needs MIDI In and bank mappings");
+            begin_learn(patches);
         } else if (mode_ == patch_actions && button == 2) {
             if (managing_library_) {
                 const auto *song = songs_.song(song_name_);
@@ -260,10 +269,11 @@ private:
         render();
     }
 private:
-    enum Mode { closed, root, sets, set_entries, set_actions, library, song_actions, performance, editing, adding, moving, library_decision, naming, patches, patch_actions, learning_scene };
+    enum Mode { closed, root, sets, set_entries, set_actions, library, song_actions, performance, editing, adding, moving, library_decision, naming, patches, patch_actions, learning_scene, learn_destination };
     Songs &songs_; Hardware &hardware_; SongCapture &capture_;
     Documents *documents_;
     Mode mode_ = closed, return_mode_ = root;
+    Mode learn_return_ = root;
     static constexpr char learn_patch_text[] = "Learn Patch";
     unsigned patch_cursor_ = 0;
     unsigned cursor_ = 0, entry_ = 0, insertion_ = 0, added_ = 0, character_ = 0;
@@ -271,6 +281,7 @@ private:
     bool locked_ = false, naming_set_ = false, dropped_keys_ = false;
     struct Saved { Mode mode; unsigned cursor, insertion, added; char picker[64], song[64]; } saved_ = {};
     bool waiting_ = false, scene_ready_ = false;
+    bool waiting_browser_ = false;
     char feedback_[64] = {}, name_[64] = {};
     bool managing_library_ = false, managing_setlists_ = false, shortcut_hint_ = false, return_to_performance_ = false;
     enum class LibraryEdit { move, insert, remove, rename_song, rename_setlist, remove_patch, move_patch_earlier, move_patch_later };
@@ -328,6 +339,41 @@ private:
     void fail() { ui::utf8::copy(feedback_, sizeof(feedback_), ui::i18n::text(ui::i18n::Message::not_saved)); }
     void ensure_picker() { if (!songs_.song(picker_)) songs_.browse("", picker_, false); }
     void jump(bool backward) { ensure_picker(); songs_.browse(picker_, picker_, backward, true); }
+    void begin_learn(Mode from) {
+        if (capture_.begin_scene_learn(from == patches ? song_name_ : nullptr, cursor_)) {
+            learn_return_ = from;
+            patch_cursor_ = cursor_; library_generation_ = songs_.generation();
+            scene_ready_ = false; mode_ = learning_scene;
+        } else ui::utf8::copy(feedback_, sizeof(feedback_), "Learn Patch needs MIDI In and bank mappings");
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(songs_ui_browser_list)
+#endif
+    int browser_list(const char *name) const {
+        const auto &doc = documents_->document();
+        for (unsigned i = 0; i < doc.patch_lists(); ++i)
+            if (!name_compare(reinterpret_cast<const char *>(doc.patch_list(i)), name)) return int(i);
+        return -1;
+    }
+    void learn_destination_button(unsigned button, uint32_t now) {
+        const unsigned lists = documents_->document().patch_lists(), count = lists + 2;
+        cursor_ %= count;
+        if (button < 2) cursor_ = (cursor_ + count + (button ? 1 : -1)) % count;
+        else if (button == 5) { capture_.cancel_scene_learn(); mode_ = root; cursor_ = 5; }
+        else if (button == 2 && cursor_ < 2) {
+            char name[64];
+            for (unsigned i = 1;; ++i) {
+                std::snprintf(name, sizeof(name), cursor_ ? "Patch list %u" : "Song %u", i);
+                if (cursor_ ? browser_list(name) < 0 : !songs_.song(name)) break;
+            }
+            begin_name(name, false);
+        } else if (button == 2) save_browser_patch(cursor_ - 2, nullptr, now);
+    }
+    void save_browser_patch(unsigned list, const char *name, uint32_t now) {
+        waiting_browser_ = capture_.save_learned_browser_patch(list, name, now);
+        if (!waiting_browser_) { capture_.cancel_scene_learn(); fail(); }
+        mode_ = root; cursor_ = 5;
+    }
     void begin_name(const char *name, bool set) {
         std::snprintf(name_, 64, "%s", name); naming_set_ = set;
         library_generation_ = songs_.generation();
@@ -338,7 +384,7 @@ private:
         while (at && (uint8_t(name_[--at]) & 0xc0) == 0x80) {}
         return at;
     }
-    void name_button(unsigned button) {
+    void name_button(unsigned button, uint32_t now = 0) {
         unsigned length = unsigned(std::strlen(name_));
         if (button == 5 && !managing_library_) { mode_ = return_mode_; return; }
         if (button == 3 && character_) character_ = character_ > length ? character_ - 1 : previous_character(character_);
@@ -363,6 +409,16 @@ private:
         if (button == 2 || button == 5) {
             dropped_keys_ = false;
             while (length && name_[length - 1] == ' ') name_[--length] = 0;
+            if (return_mode_ == learn_destination) {
+                if (!length || (cursor_ ? browser_list(name_) >= 0 : songs_.song(name_) != nullptr)) {
+                    ui::utf8::copy(feedback_, sizeof(feedback_), length ? "Name already exists" : "Enter a name");
+                } else if (cursor_) save_browser_patch(documents_->document().patch_lists(), name_, now);
+                else if (capture_.create_learned_song(name_)) {
+                    std::strcpy(song_name_, name_); std::strcpy(picker_, name_);
+                    mode_ = patches; cursor_ = 0;
+                } else { capture_.cancel_scene_learn(); mode_ = root; cursor_ = 5; fail(); }
+                return;
+            }
             if (managing_library_) {
                 if (std::strcmp(naming_set_ ? managed_set_ : song_name_, name_))
                     review_library_edit(naming_set_ ? LibraryEdit::rename_setlist : LibraryEdit::rename_song, naming);
@@ -387,7 +443,7 @@ private:
         };
         if (!managing_library_) style(0, songs_.song(songs_.current_name()));
         if (mode_ == song_actions || mode_ == patches || mode_ == patch_actions || (mode_ == naming && !naming_set_)) style(1, songs_.song(song_name_));
-        if (songs_.busy()) {
+        if (songs_.busy() || waiting_browser_) {
             ui::copy_caption(panes[1].lines[0], ui::i18n::text(ui::i18n::Message::saving_wait));
             ui::present(hardware_, panes, 1);
             return;
@@ -397,8 +453,22 @@ private:
             text(1, 0, learn_patch_text);
             text(1, 1, scene_ready_ ? capture_.learned_scene() : "Select a sound on the synth");
             text(1, 2, feedback_);
-            if (scene_ready_) prompt.add(Role::confirm, ui::i18n::text(ui::i18n::Message::add_action));
+            if (scene_ready_) prompt.add(Role::confirm, learn_return_ == root ? "Save to..." : ui::i18n::text(ui::i18n::Message::add_action));
             prompt.add(Role::back, ui::i18n::text(ui::i18n::Message::back));
+            text(2, 3, prompt.text());
+            ui::present(hardware_, panes, 1);
+            return;
+        }
+        if (mode_ == learn_destination) {
+            const auto &doc = documents_->document();
+            const unsigned choice = cursor_ % (doc.patch_lists() + 2);
+            text(1, 0, choice < 2 ? "Save patch" : "Add to patch list");
+            text(1, 1, choice == 0 ? "New song" : choice == 1 ? "New patch list"
+                : reinterpret_cast<const char *>(doc.patch_list(choice - 2)));
+            text(1, 2, capture_.learned_scene());
+            prompt.pair(Role::previous, Role::next, ui::i18n::text(ui::i18n::Message::browse));
+            text(0, 3, prompt.text());
+            prompt.clear().add(Role::confirm, ui::i18n::text(ui::i18n::Message::ok)).add(Role::back, ui::i18n::text(ui::i18n::Message::back));
             text(2, 3, prompt.text());
             ui::present(hardware_, panes, 1);
             return;
@@ -437,7 +507,7 @@ private:
             text(2, 0, ui::i18n::text(ui::i18n::Message::next_patch));
             text(2, 1, ui::i18n::text(ui::i18n::Message::empty_position));
         }
-        const char *roots[] = {ui::i18n::text(ui::i18n::Message::perform_setlist), ui::i18n::text(ui::i18n::Message::setlists), ui::i18n::text(ui::i18n::Message::songs), ui::i18n::text(ui::i18n::Message::save_as_song), ui::i18n::text(ui::i18n::Message::save_reference), ui::i18n::text(ui::i18n::Message::browser)};
+        const char *roots[] = {ui::i18n::text(ui::i18n::Message::perform_setlist), ui::i18n::text(ui::i18n::Message::setlists), ui::i18n::text(ui::i18n::Message::songs), ui::i18n::text(ui::i18n::Message::save_as_song), ui::i18n::text(ui::i18n::Message::save_reference), learn_patch_text, ui::i18n::text(ui::i18n::Message::browser)};
         const char *edits[] = {ui::i18n::text(ui::i18n::Message::add_next), ui::i18n::text(ui::i18n::Message::add_to_end), ui::i18n::text(ui::i18n::Message::remove_from_setlist), ui::i18n::text(ui::i18n::Message::move), ui::i18n::text(ui::i18n::Message::rename_setlist), ui::i18n::text(ui::i18n::Message::undo_edit), ui::i18n::text(ui::i18n::Message::restart_setlist), ui::i18n::text(ui::i18n::Message::startup_set), ui::i18n::text(ui::i18n::Message::done)};
         text(1, 0, mode_ == root ? ui::i18n::text(ui::i18n::Message::songs_and_setlists) : mode_ == naming ? ui::i18n::text(ui::i18n::Message::rename) : set ? set->name : ui::i18n::text(ui::i18n::Message::songs));
         if (mode_ == root) text(1, 1, roots[cursor_]);

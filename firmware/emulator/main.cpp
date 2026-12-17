@@ -408,6 +408,8 @@ public:
     bool begin_scene_learn(const char *song,unsigned step) override { return song_sources->begin_scene_learn(song,step); }
     const char *learned_scene() const override { return song_sources->learned_scene(); }
     bool insert_learned_scene(const char *song,unsigned step) override { return song_sources->insert_learned_scene(song,step); }
+    bool create_learned_song(const char *song) override { return song_sources->create_learned_song(song); }
+    bool save_learned_browser_patch(unsigned list, const char *name, uint32_t now) override { return song_sources->save_learned_browser_patch(list,name,now); }
     void cancel_scene_learn() override { if (song_sources) song_sources->cancel_scene_learn(); }
     void recalled() override { song_sources->recalled(); }
     bool write_packet(unsigned route,const midi::Packet &packet) override {

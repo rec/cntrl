@@ -2,6 +2,26 @@
 
 Once you know the order of your [scenes](control-bindings.md), you can play a whole show without looking for the next sound. A **song** puts scenes in order. A **setlist** puts songs in order.
 
+## Learn a patch on the pedal
+
+Start with a setup that has the synth's MIDI channel and
+[bank mappings](how-to-model-a-synth.md#write-the-instrument-file). Connect the
+synth's MIDI Out to the pedal's MIDI In and the pedal's MIDI Out to the synth's
+MIDI In. Enable transmission of Bank Select and Program Change on the synth.
+
+1. Open **Songs and setlists** and choose **Learn Patch**. Select a sound on
+   the synth. The pedal shows the bank and program it heard.
+2. Press **C** for **Save to...**. Choose **New song**, **New patch list**, or
+   the name of an existing Browser patch list. Confirm the name for a new
+   song or list. Press **F** to cancel before saving.
+3. A new song opens at its first scene. To learn another scene after the
+   current one, press **D** in **Edit steps**. Use **Setlists → New setlist**
+   to put the songs in playing order.
+
+Browser saves append the learned patch to the selected list and save a
+revision of the active setup. Appending to an automatically populated list
+keeps its current entries and makes the list explicit when exported.
+
 ## Read the example
 
 Open `examples/browser/scenes.toml` in the project directory. It uses the same verse and chorus as the scene lesson. This file is a song library, which the pedal stores separately from your setup. Look near the end.

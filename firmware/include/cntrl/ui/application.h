@@ -187,7 +187,7 @@ public:
 #endif
     void text_key(uint8_t key, uint32_t now) {
         if (setups.open()) setups.text_key(key, now);
-        else song_ui.key(key);
+        else song_ui.key(key, now);
     }
     bool settings_shortcut_available(const ApplicationServices &services) const {
         return settings_frontmost() || (!editing_tool && !documents_.busy() && !documents_.dirty()
@@ -418,7 +418,7 @@ public:
         case Operation::songs_back: {
             if (!song_ui.open()) return false;
             const unsigned button = operation == Operation::songs_previous ? 0 : operation == Operation::songs_next ? 1 : operation == Operation::songs_confirm ? 2 : operation == Operation::songs_previous_section ? 3 : operation == Operation::songs_next_section ? 4 : 5;
-            song_ui.button(button, true);
+            song_ui.button(button, true, services.application_time());
             if (settings_library_) { finish_settings_library(); return true; }
             if (!song_ui.open() && !song_ui.browser_requested) documents_.redraw();
             if (!song_ui.open()) controls_locked = true;

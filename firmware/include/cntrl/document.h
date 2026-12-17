@@ -19,6 +19,7 @@ constexpr unsigned scrolling_offset = trs_modes_offset + 4;
 constexpr unsigned metadata_header_size = scrolling_offset + 16;
 constexpr unsigned clock_section_size = 2 * (PageSettings::count - PageSettings::clock_outputs);
 constexpr unsigned document_version = 48;
+constexpr uint16_t learned_patch_page = UINT16_MAX;
 constexpr unsigned gesture_event_count = 12;
 constexpr unsigned gesture_debounce_offset = gesture_event_count * 2;
 constexpr unsigned gesture_record_size = gesture_debounce_offset + 8;
@@ -359,7 +360,8 @@ public:
     }
     void page(Pane &view, unsigned index, unsigned slot, bool already_sent, const Counters *values = nullptr) const {
         unsigned page = u16(patch(index) + 76 + slot * 2);
-        page_record(view, page, index, already_sent, "", values);
+        if (page == learned_patch_page) learned_patch_view(view, index, slot, already_sent);
+        else page_record(view, page, index, already_sent, "", values);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(document_counter_text)
@@ -439,7 +441,39 @@ public:
     unsigned mappings() const { return u16(data_ + metadata() + 4); }
     const uint8_t *mapping(unsigned i) const { return data_ + metadata() + metadata_header_size + instruments_ * 64 + i * 8; }
     const uint8_t *bank(unsigned i) const { return mapping(mappings()) + i * 4; }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(document_patch_names)
+#endif
+    unsigned patch_names(unsigned index) const {
+        unsigned offset = unsigned(bank(patches()) - data_) + page_section_size() + 4;
+        for (unsigned i = 0; i < index * 3; ++i) {
+            const unsigned size = u16(data_ + offset);
+            offset += 2 + (size == 65535 ? 0 : size);
+        }
+        return offset;
+    }
 private:
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(document_learned_patch_view)
+#endif
+    void learned_patch_view(Pane &view, unsigned index, unsigned slot, bool already_sent) const {
+        const auto *p = patch(index);
+        auto &line = view.lines[slot == 0 ? 1 : 0];
+        line.graphics = graphics(slot);
+        line.graphics.font = 253;
+        line.graphics.asset = 0;
+        line.graphics.size = line.graphics.line_height = 16;
+        line.graphics.top = 0;
+        line.centered = line.fit = true;
+        line.stippled = already_sent;
+        std::snprintf(line.text, sizeof(line.text), "%s", reinterpret_cast<const char *>(p + 12));
+        if (slot == 0) {
+            auto &heading = view.lines[0];
+            heading = line;
+            heading.stippled = false;
+            std::snprintf(heading.text, sizeof(heading.text), "%s", reinterpret_cast<const char *>(patch_list(u16(p + 2))));
+        }
+    }
     const uint8_t *endpoint_section() const {
         return movie_section() + 8 + 4 * (movies(false) + movies(true));
     }

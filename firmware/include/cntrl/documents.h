@@ -2,6 +2,7 @@
 #include "ui/messages.h"
 #include <cntrl/usb_config.h>
 #include "controller.h"
+#include "program_edit.h"
 #include "setup_names.h"
 #include "revisions.h"
 #include <cstdlib>
@@ -189,6 +190,25 @@ public:
         std::memcpy(bytes, draft.data(), draft.length());
         bytes[draft.instrument(index) - draft.data() + 64] = uint8_t(channel - 1);
         return accept_setup_draft();
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(documents_edit_add_browser_program)
+#endif
+    bool edit_add_browser_program(unsigned list, const char *name, const char *label, LearnedProgram program) {
+        if (busy() || dirty_ || hardware_.configuration_locked() || !document_.valid()
+            || document_.has_opaque_metadata() || !selected_[0]) return false;
+        const auto catalogue = document_.patch_list_programs();
+        if (document_.patches() >= catalogue.patch_limit()) return false;
+        if (list == document_.patch_lists()) {
+            if (list >= catalogue.patch_list_limit() || !name || !*name) return false;
+            for (unsigned i = 0; i < list; ++i)
+                if (!name_compare(reinterpret_cast<const char *>(document_.patch_list(i)), name)) return false;
+        }
+        if (!append_learned_program(scratch_, document_, program, list, name, label)
+            || scratch_.size > memory_budget || !accept_setup_draft()) return false;
+        std::strcpy(edit_name_, selected_);
+        dirty_ = true;
+        return true;
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(documents_save_trs_mode)
@@ -642,14 +662,10 @@ private:
             || old.scroll_ms() != current.scroll_ms()
             || std::memcmp(old.data() + old.metadata() + scrolling_offset, current.data() + current.metadata() + scrolling_offset, 5);
         for (unsigned i = 0; i < 4; ++i) settings = settings || old.auxiliary_combined(i) != current.auxiliary_combined(i);
-        auto names_end = [](const Document &d) {
-            unsigned cursor = unsigned(d.bank(d.patches()) - d.data()) + d.page_section_size() + 4;
-            for (unsigned i = 0; i < d.patches() * 3; ++i) { unsigned n = u16(d.data() + cursor); cursor += 2 + (n == 65535 ? 0 : n); }
-            return cursor;
-        };
         unsigned a = u32(old.data() + old.display_metadata() + 12), b = u32(current.data() + current.display_metadata() + 12);
         formatting = a != b || std::memcmp(old.data() + old.core_offset() + old.core_length() - a, current.data() + current.core_offset() + current.core_length() - b, a);
-        unsigned old_names = names_end(old) - old.metadata(), current_names = names_end(current) - current.metadata();
+        unsigned old_names = old.patch_names(old.patches()) - old.metadata();
+        unsigned current_names = current.patch_names(current.patches()) - current.metadata();
         formatting = formatting || old_names != current_names
             || std::memcmp(old.data() + old.metadata(), current.data() + current.metadata(), old_names);
         return true;
