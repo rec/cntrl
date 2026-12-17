@@ -1,4 +1,27 @@
-# Play two songs with a Roland FANTOM-07
+# Use a Roland FANTOM-07 with CNTRL
+
+## Browse Scenes and Tones by name
+
+Download Roland's [FANTOM-06/07/08 Sound List](https://static.roland.com/assets/media/pdf/FANTOM-06_07_08_SoundList_multi01_W.pdf)
+and install `pdftotext` from Poppler or Xpdf. From the CNTRL checkout, run:
+
+```sh
+cntrl import --target-dir cntrl/maker/roland/fantom-07 -- SoundList.pdf --output fantom --scene-lists Pulsating --tone-lists '38:Synth PolyKey'
+```
+
+The generated folder contains the full program catalogue in
+`instruments.toml` and all available list names in `scene-lists.toml` and
+`tone-lists.toml`. Preview your selections with `cntrl emulate fantom/setup.toml`.
+That setup includes just the programs in the lists you selected, so you
+can fit the sounds you need on the pedal. Run the import into a new folder
+to try different lists.
+
+The default Scene Control Channel is 16 in the generated setup. Tones use
+channel 1. Set `--scene-channel` and `--tone-channel` to match your FANTOM.
+Unlisted Scene slots appear by address in the catalogue. You can rename
+them for your own Scenes.
+
+## Recall Scenes in song order
 
 Use the footswitch to recall a FANTOM Scene for each part of a song. The
 [example library](songs.toml) has one setlist with two songs. Each visits
