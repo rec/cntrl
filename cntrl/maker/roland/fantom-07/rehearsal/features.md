@@ -75,7 +75,7 @@ selected pad mode or saved group. [MIDI Monitor controls](../../../../../doc/mid
 
 ## Read the pedal standing up
 
-Compare the sample's **ArimoBold**, white-on-black labels with the same setup
+Compare the sample's high-contrast **ArimoBold** labels with the same setup
 using **Arimo** and `maximum_size = 18`. Change `font_name` and
 `maximum_size` in the song's `binding_view` table, and change the setup's
 `style.font_name` to match. Preview both at the pedal's size, then check

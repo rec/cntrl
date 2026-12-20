@@ -1,0 +1,9 @@
+CNTRL rehearsal pack for the Roland FANTOM-07 and Morningstar MC6 Pro
+
+Open cntrl/maker/roland/fantom-07/rehearsal/README.md and follow
+“Try the downloaded pack”. You can replay the two songs on your computer
+before connecting the pedal.
+
+The wheel installs CNTRL. The distribution folder contains the matching
+MC6 Pro resources. The .tar.gz file contains the source used to build the
+virtual pedal for the replay.

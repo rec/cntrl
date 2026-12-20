@@ -41,6 +41,42 @@ cntrl setup copy cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml --target 
 cntrl setup set rehearsal
 ~~~
 
+## Try the downloaded pack
+
+If you received the rehearsal archive, open a terminal in its top-level
+folder and install the included wheel.
+
+~~~sh
+uv tool install --reinstall ./cntrl-0.1.0-py3-none-any.whl
+~~~
+
+For a preview without a pedal or FANTOM, extract the included source archive
+in the same folder. Run this replay. It sends the two example Program Changes
+to the virtual pedal and presses the song switches. Look in `preview` for the
+pedal display images and MIDI log. The replay uses the original DIN and
+channel 16 mappings. A C++ compiler, CMake and Ninja are needed to build the
+virtual pedal from source.
+
+~~~sh
+cntrl emulate cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml --source-root cntrl-0.1.0 --scenario cntrl/maker/roland/fantom-07/rehearsal/rehearsal-replay.toml --storage replay-session --output preview
+~~~
+
+Expect a group-selection SysEx for **Chorus**, four notes from **Phrase**,
+another group-selection SysEx for **Bridge**, then a reverb send on channel
+1. The final pedal display should show the **River Road** switches. The two
+Program Changes select scenes locally and do not appear in the outgoing log.
+
+For pedal installation, use the matching `distribution` folder. Add
+`--resources distribution` to the flash command in the
+[MC6 Pro installation guide](../../../morningstar/mc/firmware-distribution.md),
+including when following the first-install procedure. Once CNTRL is running,
+copy and select the rehearsal setup with the target from that folder.
+
+~~~sh
+cntrl setup copy cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml --target distribution/target.toml
+cntrl setup set rehearsal
+~~~
+
 In the emulator, you can select the scenes manually from the **Rehearsal**
 list in Browser. The Browser selection procedure also works on the pedal.
 Select the corresponding Scene on the FANTOM first when using this procedure

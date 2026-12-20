@@ -85,6 +85,14 @@ values. Use the actual port, channel and numbers from ibarch68's rig.
 The [CNTRL scene binding](../doc/control-bindings.md#select-a-scene-from-a-keyboard)
 uses the incoming Program Change and skips the scene's entry patches.
 
+The handoff archive keeps the rehearsal folder and its linked guides at
+their repository paths. Include the CNTRL wheel, the CNTRL source archive
+for building the virtual pedal, and the matching MC6 Pro `distribution`
+resources. The rehearsal replay injects both song selections, sends two
+switch-group messages, plays the four-note phrase, and applies the River
+Road reverb. Its `trace.toml` and final display images give the reader a
+comparison for the physical rehearsal.
+
 Before handing over the full pack, record the exact messages from his presets,
 verify the example group selections on a FANTOM-07, and check the routing,
 sound and display at playing distance. The arpeggiator exercise ends by

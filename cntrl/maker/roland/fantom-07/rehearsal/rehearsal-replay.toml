@@ -1,0 +1,15 @@
+until = '5 seconds'
+events = [
+    # Select First Light, switch to Chorus, and play the phrase.
+    {at = 1.0, kind = 'midi', target = 'din', data = [0xcf, 0x00]},
+    {at = 1.3, kind = 'button', target = 'b', value = 1},
+    {at = 1.4, kind = 'button', target = 'b', value = 0},
+    {at = 1.8, kind = 'button', target = 'c', value = 1},
+    {at = 1.9, kind = 'button', target = 'c', value = 0},
+    # Select River Road from the keyboard, then use Bridge and Reverb.
+    {at = 3.5, kind = 'midi', target = 'din', data = [0xcf, 0x01]},
+    {at = 3.8, kind = 'button', target = 'b', value = 1},
+    {at = 3.9, kind = 'button', target = 'b', value = 0},
+    {at = 4.3, kind = 'button', target = 'd', value = 1},
+    {at = 4.4, kind = 'button', target = 'd', value = 0},
+]
