@@ -20,11 +20,12 @@ from ..browser import (
     device_globals,
     devices,
     languages,
+    midi_assets,
     project,
     setup_compiler,
 )
 from ..browser.models import Target
-from ..browser.setup_bundle import SetupBundle
+from ..browser.setup_bundle import SetupBundle, unpack
 from ..browser.setup_sync_store import atomic_output
 from ..file_lock import writer_lock
 from ..firmware.capabilities import header
@@ -242,8 +243,12 @@ def prepare(
                 and record is not None
                 and record.matches(key, setup, trace)
             )
-        if not hit:
-            compile_setup(sources, setup, loaded=(loaded, trace))
+        if hit:
+            with emulator_files():
+                setups = unpack(setup.read_bytes())
+        else:
+            bundle = compile_setup(sources, setup, loaded=(loaded, trace))
+            setups = bundle.setups
             with emulator_files():
                 record = PreviewRecord(
                     key=key,
@@ -253,6 +258,18 @@ def prepare(
                     outputs=output_digests(setup),
                 )
                 record_path.write_text(tomlkit.dumps(record.model_dump()))
+        with emulator_files():
+            for name, data in midi_assets.collect(setups, trace.files).items():
+                destination = storage / 'cntrl' / 'midi' / name
+                if destination.exists():
+                    if destination.read_bytes() != data:
+                        raise EmulatorError(
+                            f'emulator asset differs from saved session: {destination}'
+                        )
+                else:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    with atomic_output(destination) as temporary:
+                        temporary.write_bytes(data)
     return layout, target, setup, storage
 
 

@@ -97,6 +97,7 @@ public:
     void retain_counter_reservations() { retain_counters_ = true; }
     bool retain_owner() { return retained_owner_ || (retained_owner_ = outputs_.retain_owner(*this)); }
     bool started() const { return started_; }
+    bool bindings_only() const { return bindings_only_; }
     unsigned resource_count() const { return resource_count_; }
     const Resource *resources() const { return resources_.data(); }
     bool state_complete() const { return state_complete_; }
@@ -109,6 +110,15 @@ public:
         if (!resume(document, node, 0, 0, persistent)) return false;
         leaving_scene_ = leave_scene || selection;
         if (selection && !outputs_.select_midi_streams(document_, root_))
+            return fail(ui::i18n::Message::cannot_select_midi_streams);
+        return true;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_start_scene)
+#endif
+    bool start_scene(const Document &document, unsigned root) {
+        if (!resume(document, document.scene_binding_node(root), 0, 0, false, true)) return false;
+        if (!outputs_.select_midi_streams(document_, root))
             return fail(ui::i18n::Message::cannot_select_midi_streams);
         return true;
     }
@@ -132,10 +142,11 @@ public:
     // Reconstruct the traversal without replaying completed effects. The caller
     // consumes its durable continuation before this method dispatches anything.
     bool resume(const Document &document, unsigned node, unsigned completed, uint32_t fingerprint,
-                bool persistent = false) {
+                bool persistent = false, bool bindings_only = false) {
         if (busy()) return false;
         Document source = document;
         reset(); document_ = source; root_ = node; persistent_ = persistent;
+        bindings_only_ = bindings_only;
         if (!outputs_.prepare_invocation(*this)) return fail(ui::i18n::Message::patch_memory_unavailable);
         invocation_prepared_ = true;
         sources_.begin(); pinned_ = true;
@@ -172,6 +183,7 @@ public:
         return true;
     }
     bool delaying() const { return delaying_; }
+    bool playing_file() const { return file_waiting_; }
     void tick(uint32_t now = 0) {
         if (status_ != Status::pending) return;
         if (leaving_scene_) {
@@ -355,6 +367,7 @@ private:
     bool waiting_ = false, pinned_ = false, persistent_ = false, validating_ = false, reconstructing_ = false, started_ = false;
     bool invocation_prepared_ = false;
     bool leaving_scene_ = false;
+    bool bindings_only_ = false;
     bool state_complete_ = true;
     bool describing_ = false;
     bool retain_counters_ = false;
@@ -362,6 +375,7 @@ private:
 
     void reset() {
         leaving_scene_ = false;
+        bindings_only_ = false;
         cancel(); error_ = ui::i18n::Message(ui::i18n::message_count); root_ = completed_ = resource_count_ = binding_count_ = binding_cursor_ = 0; started_ = false; state_complete_ = true;
     }
     void finish(Status status) {
@@ -414,7 +428,7 @@ private:
                 if (!push(document, node)) return nullptr;
             } else if (n[0] == 10 || n[0] == 12) {
                 if (!f.child) return n;
-                if (f.child == 2) { --depth_; continue; }
+                if (f.child == 2 || bindings_only_) { --depth_; continue; }
                 ++f.child;
                 if (!push(document, u16(p))) return nullptr;
             } else if (n[0] == 5) {

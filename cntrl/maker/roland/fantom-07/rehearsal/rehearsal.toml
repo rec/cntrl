@@ -1,0 +1,122 @@
+program_scenes = [
+    {input = 'din', channel = 16, program = 1, scene = 'First Light'},
+    {input = 'din', channel = 16, program = 2, scene = 'River Road'},
+]
+fill_in_styles = false
+use_animations = false
+
+[style]
+font_name = 'ArimoBold'
+foreground_color = 'white'
+background_color = 'black'
+
+# The only traffic sent back to the FANTOM comes from CNTRL's actions and instruments.
+[midi]
+
+[pages.browser]
+type = 'browser'
+
+[pages.monitor]
+type = 'midi-monitor'
+
+[pages.time]
+type = 'time'
+
+[pages.arp]
+type = 'arpeggiator'
+
+[pages.panic]
+type = 'panic'
+
+[regions.main]
+pages = ['browser', 'monitor', 'time', 'arp', 'panic']
+
+[page_settings.arpeggiator]
+inputs = ['din']
+channels = [15]
+outputs = ['din']
+output_channel = 12
+rhythm = {step = '1/4 beat'}
+gate = '1/2'
+
+[patch_lists]
+Rehearsal = ['First Light', 'River Road']
+
+[patches.'First Light']
+scene = {A = 'Verse', B = 'Chorus', C = 'Phrase', D = 'Fade', E = 'Level'}
+
+[patches.'First Light'.binding_view]
+font_name = 'ArimoBold'
+maximum_size = 24
+detail_size = 20
+status = ' '
+
+[patches.'River Road']
+scene = {A = 'Verse', B = 'Bridge', C = 'Phrase', D = 'Reverb', E = 'Dry'}
+
+[patches.'River Road'.binding_view]
+font_name = 'ArimoBold'
+maximum_size = 24
+detail_size = 20
+status = ' '
+
+# DT1 group-select messages reported for the FANTOM-0. Device ID 0x10.
+# Verify on a rehearsal Scene or substitute the messages from your presets.
+[patches.Verse]
+type = 'sysex'
+output = 'din'
+data = [0x41, 0x10, 0, 0, 0, 0x5b, 0x12, 1, 0, 0, 0x13, 0, 0, 0, 0, 0x6c]
+
+[patches.Chorus]
+type = 'sysex'
+output = 'din'
+data = [0x41, 0x10, 0, 0, 0, 0x5b, 0x12, 1, 0, 0, 0x13, 0, 0, 0, 1, 0x6b]
+
+[patches.Bridge]
+type = 'sysex'
+output = 'din'
+data = [0x41, 0x10, 0, 0, 0, 0x5b, 0x12, 1, 0, 0, 0x13, 0, 0, 0, 2, 0x6a]
+
+[patches.Phrase]
+operation = 'play-midi-file'
+filename = 'rehearsal-phrase.mid'
+outputs = ['din']
+output_channel = 12
+
+[patches.Fade]
+patches = [
+    {controller = 11, output = 'din', channel = 1, value = 96},
+    {controller = 11, output = 'din', channel = 2, value = 96},
+    {controller = 11, output = 'din', channel = 12, value = 96},
+    {type = 'delay', duration = '250 ms'},
+    {controller = 11, output = 'din', channel = 1, value = 64},
+    {controller = 11, output = 'din', channel = 2, value = 64},
+    {controller = 11, output = 'din', channel = 12, value = 64},
+    {type = 'delay', duration = '250 ms'},
+    {controller = 11, output = 'din', channel = 1, value = 32},
+    {controller = 11, output = 'din', channel = 2, value = 32},
+    {controller = 11, output = 'din', channel = 12, value = 32},
+    {type = 'delay', duration = '250 ms'},
+    {controller = 11, output = 'din', channel = 1, value = 0},
+    {controller = 11, output = 'din', channel = 2, value = 0},
+    {controller = 11, output = 'din', channel = 12, value = 0},
+]
+
+[patches.Level]
+patches = [
+    {controller = 11, output = 'din', channel = 1, value = 127},
+    {controller = 11, output = 'din', channel = 2, value = 127},
+    {controller = 11, output = 'din', channel = 12, value = 127},
+]
+
+[patches.Reverb]
+output = 'din'
+channel = 1
+controller = 91
+value = 70
+
+[patches.Dry]
+output = 'din'
+channel = 1
+controller = 91
+value = 0

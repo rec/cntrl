@@ -75,3 +75,17 @@ recover or reset the demo. Use the same files for the emulator and the pedal.
    Morningstar and Roland firmware versions. The full demo is ready when both
    directions work on the two devices. The playback, arpeggiator, monitor and
    display guides can ship independently once their exercises pass.
+
+## Rehearsal pack
+
+The [FANTOM-07 rehearsal guides](../cntrl/maker/roland/fantom-07/rehearsal/README.md)
+include the setup and an original MIDI phrase. The setup defaults to DIN and
+channel 16 for song selection. Program Change numbers 1 and 2 are example
+values. Use the actual port, channel and numbers from ibarch68's rig.
+The [CNTRL scene binding](../doc/control-bindings.md#select-a-scene-from-a-keyboard)
+uses the incoming Program Change and skips the scene's entry patches.
+
+Before handing over the full pack, record the exact messages from his presets,
+verify the example group selections on a FANTOM-07, and check the routing,
+sound and display at playing distance. The arpeggiator exercise ends by
+releasing the chord and switching off Arpeggiator before changing songs.

@@ -86,9 +86,10 @@ public:
         cancel_scene_learn();
         return false;
     }
-    void scene_midi(unsigned input, unsigned cable, const midi::Packet &packet) {
-        if (input != learn_input_ || cable || learned_label_[0]) return;
-        capture_scene_message(packet);
+    bool scene_midi(unsigned input, unsigned cable, const midi::Packet &packet) {
+        if (input == learn_input_ && !cable && !learned_label_[0])
+            capture_scene_message(packet);
+        return packet.cin == 12 && application_.program_scene(input, packet);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(song_sources_learned_scene)

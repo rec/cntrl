@@ -1,5 +1,8 @@
 # Use a Roland FANTOM-07 with CNTRL
 
+If you select songs on the keyboard and play the parts from the pedal, start
+with the [two-song rehearsal setup](rehearsal/README.md).
+
 ## Browse Scenes and Tones by name
 
 Scene and Tone names and tags are in [instruments.toml](instruments.toml).

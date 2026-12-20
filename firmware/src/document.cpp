@@ -328,6 +328,14 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
     for (unsigned i = 0; i < page_count; ++i)
         if ((arrangement.page(i)[0] == PageLayout::arpeggiator && !arpeggiator)
             || (arrangement.page(i)[0] == PageLayout::memon && !memon)) return false;
+    unsigned program_scenes = 0;
+    if (names + 4 <= length && !std::memcmp(bytes + names, "CPSC", 4)) {
+        if (length - names < 6) return false;
+        const unsigned count = u16(bytes + names + 4);
+        if (!count || count > (length - names - 6) / 5) return false;
+        program_scenes = names;
+        names += 6 + count * 5;
+    }
     if (names + 4 > length || std::memcmp(bytes + names, "CNAM", 4)) return false;
     unsigned end = names + 4;
     for (unsigned i = 0; i < np * 3; ++i) {
@@ -339,6 +347,21 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
     }
     unsigned graph = end;
     if (!graph_valid(bytes, length, graph, ni, np, meta, nb, hardware, output_routes, input_routes, inputs, relay_records, relay_count, counter_count,looper != 0,effective_ports,flags)) return false;
+    if (program_scenes) {
+        const auto *section = bytes + program_scenes;
+        const unsigned node_count = u16(bytes + graph + 8);
+        unsigned previous = 0;
+        for (unsigned i = 0; i < u16(section + 4); ++i) {
+            const auto *record = section + 6 + i * 5;
+            const unsigned key = program_scene_key(record), root = u16(record + 3);
+            if (record[0] >= 16 || !(input_routes & (1u << record[0])) || record[1] >= 16
+                || record[2] >= 128 || (i && key <= previous) || root >= node_count) return false;
+            const auto *node = bytes + graph + u32(bytes + graph + 16 + root * 4);
+            if (node[0] == 12) node = bytes + graph + u32(bytes + graph + 16 + u16(node + 4) * 4);
+            if (node[0] != 10 || !(node[4 + 67] & 16)) return false;
+            previous = key;
+        }
+    }
     if (!std::memcmp(bytes + banked_offset, "CBPG", 4)) {
         const unsigned views = u16(bytes + banked_offset + 8);
         unsigned definitions = 0;

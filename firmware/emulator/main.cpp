@@ -433,7 +433,7 @@ public:
     bool midi_trigger(unsigned input, unsigned, const midi::Packet &packet, uint32_t) {
         return switches && switches->midi_trigger(input, packet);
     }
-    void scene_midi(unsigned input, unsigned cable, const midi::Packet &packet) { song_sources->scene_midi(input, cable, packet); }
+    bool scene_midi(unsigned input, unsigned cable, const midi::Packet &packet) { return song_sources->scene_midi(input, cable, packet); }
     void midi_switch_tick(uint32_t now) {
         switches->tick(now, uint32_t(app->held));
         if (switches->revision() == binding_revision) return;

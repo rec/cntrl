@@ -407,6 +407,12 @@ def _sections(data: bytes) -> tuple[int, int, int]:
     cursor = looper.section_end(data, cursor)
     cursor = arpeggiator.section_end(data, cursor)
     cursor = memon.section_end(data, cursor)
+    if data[cursor : cursor + 4] == b'CPSC':
+        if len(data) - cursor < 6:
+            raise binary_format.DocumentFormatError(
+                'truncated Program Change scene map'
+            )
+        cursor += 6 + 5 * struct.unpack_from('<H', data, cursor + 4)[0]
     if data[cursor : cursor + 4] != b'CNAM':
         raise binary_format.DocumentFormatError('missing name metadata')
     cursor += 4
@@ -513,7 +519,7 @@ def arm_memory(data: bytes) -> dict[str, int]:
         end = section.section_end(data, cursor)
         if end != cursor:
             settings = data[cursor:end]
-            values = section.CONFIG.unpack(settings)
+            values = section.CONFIG.unpack_from(settings)
             channels, selected_inputs = values[2:4] if name == 'looper' else values[5:7]
             contexts = channels.bit_count() * sum(
                 1 if e.transport == 'physical' else 16

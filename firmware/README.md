@@ -559,6 +559,7 @@ Records have fixed widths; no C++ memory layouts or host pointers are serialized
 | Logical bank, 4 bytes per patch | u32 logical bank, `0xffffffff` for no bank |
 | Page layout, after optional expression, clock, gesture and hook sections | `CPAG`, u8 page count, u8 display count, version=1, reserved=0; display IDs are name[32]. Each page has name[32], u8 type, u8 display count and one u8 surrender-order entry per display. At most four browsers and 36 pages. Page types follow `layout.PAGE_TYPES`; ID 9 is unassigned |
 | Movie lists, after page layout | `CMOV`, u16 startup count, u16 idle count, then startup and idle CRC32 asset keys as u32 values |
+| Program Change scene map | Optional `CPSC`, u16 count, then records sorted by MIDI input route, zero-based channel and program data byte. Each record stores those three bytes followed by a u16 scene root. |
 | Name metadata | `CNAM`, then original `name`, program `display_name`, show `display_name` for each patch, in order; each value is u16 UTF-8 byte count followed by bytes, or `0xffff` for absent |
 | Display header, 16 bytes | `CDSP`, u16 style count, page count, text count, page-data byte count; u32 source-metadata byte count |
 | Resolved style, 16 bytes | Same layout as a screen record, one per distinct resolved style |

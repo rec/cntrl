@@ -159,6 +159,17 @@ public:
         pending_song_step_ = previous ? -1 : 1;
         return true;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(application_program_scene)
+#endif
+    bool program_scene(unsigned input, const midi::Packet &packet) {
+        const auto &document = documents_.document();
+        if (!has_switches_ || !document.valid()) return false;
+        const int node = document.program_scene(input, packet.bytes[0] & 15, packet.bytes[1]);
+        if (node < 0) return false;
+        if (program_scene_available()) pending_program_scene_ = node;
+        return true;
+    }
     bool stopping_setup() const { return stopping_setup_; }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(application_stop_setup)
@@ -170,6 +181,7 @@ public:
         for (unsigned i = 1; i < layout.controllers(); ++i) at(i).stop();
         for (auto &bank : banked_) if (bank) bank->stop();
         songs_.stop_execution(); pending_song_step_ = 0; pending_operation = 0;
+        pending_program_scene_ = -1;
         song_ui.browser_requested = false;
         song_ui.leave();
         settings_library_ = resume_settings_performance_ = false;
@@ -315,6 +327,7 @@ public:
     void tick(uint32_t now) {
         if (stopping_setup_) return;
         finish_settings_library();
+        if (pending_program_scene_ >= 0) activate_program_scene();
         if (!hardware_.relays.tick(now)) hardware_.error(i18n::text(i18n::Message::relay_pulse_restore_failed));
         for (unsigned i = 0; i < (layout.controllers() ? layout.controllers() : 1); ++i) { processing_index = i; at(i).tick(now); }
         processing_index = PageLayout::max_controllers;
@@ -472,6 +485,24 @@ public:
         return false;
     }
 private:
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(application_activate_program_scene)
+#endif
+    void activate_program_scene() {
+        if (!program_scene_available()) pending_program_scene_ = -1;
+        else if (!patch_pending()) {
+            const auto node = unsigned(pending_program_scene_);
+            pending_program_scene_ = -1;
+            primary_.executor().start_scene(documents_.document(), node);
+        }
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(application_program_scene_available)
+#endif
+    bool program_scene_available() const {
+        return !stopping_setup_ && !documents_.busy() && !editing_tool
+            && !setups.open() && !song_ui.open() && !song_navigation_active();
+    }
     void finish_settings_library() {
         if (!settings_library_ || song_ui.open()) return;
         settings_library_ = false;
@@ -510,6 +541,7 @@ private:
     bool resume_song_ui_ = false;
     bool settings_library_ = false, resume_settings_performance_ = false, settings_shortcut_hint_ = false;
     int pending_song_step_ = 0;
+    int pending_program_scene_ = -1;
     bool stopping_setup_ = false;
 };
 } // namespace cntrl::ui

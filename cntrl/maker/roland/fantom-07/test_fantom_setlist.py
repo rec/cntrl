@@ -4,12 +4,195 @@ import struct
 from pathlib import Path
 from zlib import crc32
 
+import pytest
 import tomlkit
 
-from cntrl.browser import compiler, compiler_inputs, resolved, setup_bundle, songs
+from cntrl.browser import (
+    compiler,
+    compiler_errors,
+    compiler_inputs,
+    resolved,
+    setup_bundle,
+    songs,
+)
+from cntrl.browser.cli import compile_to_file
 from cntrl.emulator import backend, cli
 from cntrl.emulator.layout import EmulatorLayout
 from cntrl.maker.morningstar.mc.emulator import profiles
+
+
+def test_fantom_program_change_selects_and_rebinds_without_recall(
+    tmp_path: Path,
+) -> None:
+    target = cli.load_target(profiles.export(None, 'mc6_pro', tmp_path / 'profile'))
+    source = {
+        'pages': {'browser': {'type': 'browser'}, 'monitor': {'type': 'midi-monitor'}},
+        'regions': {'main': {'pages': ['browser', 'monitor']}},
+        'use_animations': False,
+        'midi': {'echo': {'from': 'din', 'to': 'din'}},
+        'program_scenes': [
+            {'input': 'din', 'channel': 16, 'program': 2, 'scene': 'River Road'},
+            {'input': 'din', 'channel': 16, 'program': 1, 'scene': 'First Light'},
+        ],
+        'patches': {
+            'First Light': {
+                'patches': [{'program': 90, 'output': 'din', 'channel': 16}],
+                'scene': {'A': 'soft'},
+            },
+            'River Road': {
+                'patches': [{'program': 91, 'output': 'din', 'channel': 16}],
+                'scene': {'A': 'loud'},
+            },
+            'soft': {'controller': 7, 'value': 30, 'output': 'din', 'channel': 1},
+            'loud': {'controller': 7, 'value': 80, 'output': 'din', 'channel': 1},
+        },
+        'patch_lists': {'Rehearsal': ['First Light', 'River Road']},
+    }
+    data = compiler.compile_show(source, {}, [], target)
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    assert exported['program_scenes'] == source['program_scenes']
+    assert compiler.compile_show(exported, {}, [], target) == data
+    duplicate = [source['program_scenes'][0]] * 2
+    with pytest.raises(
+        compiler_errors.CompilationError, match='duplicate Program Change'
+    ):
+        compiler.compile_show(source | {'program_scenes': duplicate}, {}, [], target)
+
+    setup = tmp_path / 'setup.bin'
+    setup.write_bytes(
+        setup_bundle.build({'show': data}, {'show': source}, target.memory).pack()
+    )
+    root = Path(__file__).resolve().parents[4]
+    executable = backend.build(target, tmp_path / 'native', root)
+    layout = EmulatorLayout.load(
+        root / 'cntrl/maker/morningstar/mc/emulator/mc6-pro.toml'
+    )
+
+    with backend.Session(
+        layout, target, executable, tmp_path / 'session', setup
+    ) as session:
+
+        def press(button: str) -> None:
+            session.button(button, True)
+            session.advance(session.time_us + 60_000)
+            session.button(button, False)
+            session.advance(session.time_us + 400_000)
+
+        def output_since(start: int) -> list[bytes]:
+            messages = session.messages[start:]
+            assert not [m for m in messages if m.kind == 'error']
+            return [m.data for m in messages if m.kind == 'midi']
+
+        session.advance(1_000_000)
+        for endpoint, message, forwarded, volume in (
+            ('din', b'\xcf\x00', [], 30),
+            ('din', b'\xcf\x01', [], 80),
+            ('din', b'\xcf\x01', [], 80),
+            ('din', b'\xce\x00', [b'\xce\x00'], 80),
+            ('din', b'\xcf\x20', [b'\xcf\x20'], 80),
+            ('usb-device', b'\xcf\x00', [], 80),
+        ):
+            start = len(session.messages)
+            session.midi(endpoint, message)
+            session.advance(session.time_us + 400_000)
+            assert output_since(start) == forwarded
+            start = len(session.messages)
+            press('a')
+            assert output_since(start) == [bytes((0xB0, 7, volume))]
+
+        press('f')
+        start = len(session.messages)
+        press('a')
+        assert output_since(start) == [b'\xcf\x59']
+
+        press('f')
+        press('f')
+        assert session.tooltip_context[0] == 'midi-monitor'
+        start = len(session.messages)
+        session.midi('din', b'\xcf\x01')
+        session.advance(session.time_us + 400_000)
+        assert output_since(start) == []
+
+
+def test_rehearsal_preview_plays_and_cancels_the_bundled_phrase(tmp_path: Path) -> None:
+    rehearsal = Path(__file__).with_name('rehearsal')
+    command = cli.Emulate(
+        setup=rehearsal / 'rehearsal.toml',
+        storage=tmp_path / 'session',
+        source_root=Path(__file__).resolve().parents[4],
+    )
+    layout, target, executable, storage, setup = cli.session_inputs(
+        command, compile_to_file
+    )
+    compiled = setup_bundle.unpack(setup.read_bytes())['rehearsal']
+    assert resolved.arm_memory(compiled)['arpeggiator'] == 0
+    phrase = rehearsal / 'rehearsal-phrase.mid'
+    assert phrase.read_bytes() == bytes.fromhex(
+        phrase.with_suffix('.mid.txt').read_text()
+    )
+    assert (storage / 'cntrl/midi' / phrase.name).read_bytes() == phrase.read_bytes()
+    cli.prepare(command, compile_to_file)
+
+    with backend.Session(layout, target, executable, storage, setup) as session:
+
+        def tap(button: str) -> None:
+            session.button(button, True)
+            session.advance(session.time_us + 60_000)
+            session.button(button, False)
+            session.advance(session.time_us + 60_000)
+
+        def midi_since(start: int) -> list[bytes]:
+            messages = session.messages[start:]
+            assert not [m for m in messages if m.kind == 'error']
+            return [m.data for m in messages if m.kind == 'midi']
+
+        session.advance(1_000_000)
+        session.midi('din', b'\xcf\0')
+        session.advance(session.time_us + 100_000)
+        start = len(session.messages)
+        tap('b')
+        assert b''.join(midi_since(start)) == bytes.fromhex(
+            'f0 41 10 00 00 00 5b 12 01 00 00 13 00 00 00 01 6b f7'
+        )
+
+        start = len(session.messages)
+        tap('d')
+        session.advance(session.time_us + 1_000_000)
+        assert midi_since(start) == [
+            bytes((0xB0 + channel, 11, level))
+            for level in (96, 64, 32, 0)
+            for channel in (0, 1, 11)
+        ]
+        start = len(session.messages)
+        tap('e')
+        assert midi_since(start) == [bytes((0xB0 + c, 11, 127)) for c in (0, 1, 11)]
+
+        start = len(session.messages)
+        tap('c')
+        assert midi_since(start) == [b'\x9b\x3c\x58']
+        session.midi('din', b'\xcf\x01')
+        session.advance(session.time_us + 1_500_000)
+        assert midi_since(start) == [b'\x9b\x3c\x58', b'\x8b\x3c\x00']
+
+        start = len(session.messages)
+        tap('c')
+        session.advance(session.time_us + 1_500_000)
+        assert [m[1] for m in midi_since(start) if m[0] == 0x9B] == [60, 67, 64, 72]
+
+        start = len(session.messages)
+        tap('d')
+        assert midi_since(start) == [b'\xb0\x5b\x46']
+
+        for _ in range(5):
+            if session.tooltip_context[0] == 'arpeggiator':
+                break
+            tap('f')
+        assert session.tooltip_context[0] == 'arpeggiator'
+        tap('b')
+        start = len(session.messages)
+        session.midi('din', bytes.fromhex('9e 3c 60 9e 40 60 9e 43 60'))
+        session.advance(session.time_us + 750_000)
+        assert {m[1] for m in midi_since(start) if m[0] == 0x9B} == {60, 64, 67}
 
 
 def test_fantom_setlist_learns_and_recalls_a_new_scene(tmp_path: Path) -> None:

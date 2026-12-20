@@ -221,6 +221,22 @@ def compile_show(
         fixed_text(key, 64, target, f'patches.{key}', errors, unicode=True)
         if (index := compiler.parse(raw, f'patches.{key}', key)) is not None:
             named[key] = index
+    program_scenes: dict[tuple[int, int, int], int] = {}
+    midi_inputs = {e.name: e.route for e in target.midi_endpoints if e.input}
+    for i, binding in enumerate(show.program_scenes):
+        path = f'program_scenes.{i}'
+        if binding.input not in midi_inputs:
+            errors.append(f'{path}: unavailable MIDI input {binding.input!r}')
+            continue
+        root = named.get(binding.scene)
+        if root is None or not isinstance(compiler.values[root], models.Scene):
+            errors.append(f'{path}: {binding.scene!r} must name a CNTRL scene')
+            continue
+        address = (midi_inputs[binding.input], binding.channel - 1, binding.program - 1)
+        if address in program_scenes:
+            errors.append(f'{path}: duplicate Program Change on this input and channel')
+            continue
+        program_scenes[address] = root
     scopes = list(binding_scopes or [])
     song_bindings: dict[str, dict[str, object]] = {}
     if show.bindings:
@@ -819,6 +835,15 @@ def compile_show(
         + looper_settings
         + arpeggiator_settings
         + memon_settings
+        + (
+            struct.pack('<4sH', b'CPSC', len(program_scenes))
+            + b''.join(
+                struct.pack('<BBBH', *address, root)
+                for address, root in sorted(program_scenes.items())
+            )
+            if program_scenes
+            else b''
+        )
         + b'CNAM'
         + b''.join(names)
         + compiler.pack(roots, switch_records, switch_triggers)

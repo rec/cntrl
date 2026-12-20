@@ -357,7 +357,7 @@ def compile_display(
     source = {
         k: v
         for k, v in show.model_dump(exclude_none=True).items()
-        if k in SOURCE_FIELDS and (k != 'bindings' or v)
+        if k in SOURCE_FIELDS and (k not in ('bindings', 'program_scenes') or v)
     }
     local_names = {
         k: list(v['patches'])
@@ -743,6 +743,7 @@ FIELDS = {
 }
 SOURCE_FIELDS = (
     'bindings',
+    'program_scenes',
     'pickup',
     'pickup_pairing_ms',
     'midi',

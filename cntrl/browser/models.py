@@ -1536,8 +1536,18 @@ class StateTransitions(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
+class ProgramScene(BaseModel, frozen=True):
+    input: str
+    channel: Annotated[int, Field(strict=True, ge=1, le=16)]
+    program: Annotated[int, Field(strict=True, ge=1, le=128)]
+    scene: str
+
+    model_config = ConfigDict(extra='forbid')
+
+
 class Setup(BindingScope, frozen=True):
     bindings: dict[str, object] = Field(default_factory=dict)
+    program_scenes: list[ProgramScene] = Field(default_factory=list)
     regions: dict[str, PageRegion] = Field(default_factory=dict, max_length=255)
     layout: PageLayout | None = None
     pickup: Annotated[

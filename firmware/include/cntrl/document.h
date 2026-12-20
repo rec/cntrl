@@ -89,6 +89,26 @@ public:
     unsigned global_mask_offset() const { return global_mask_offset_; }
     uint32_t setting(unsigned field, uint32_t fallback) const { return GlobalSettings::resolve(globals_, explicit_fields_, field, fallback); }
     unsigned switches() const { return u16(data_ + graph_ + 10); }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(document_program_scene)
+#endif
+    int program_scene(unsigned input, unsigned channel, unsigned program) const {
+        const auto *section = program_scene_section();
+        if (std::memcmp(section, "CPSC", 4)) return -1;
+        const unsigned key = input << 11 | channel << 7 | program;
+        const unsigned count = u16(section + 4);
+        unsigned begin = 0, end = count;
+        while (begin < end) {
+            const unsigned middle = begin + (end - begin) / 2;
+            if (program_scene_key(section + 6 + middle * 5) < key) begin = middle + 1;
+            else end = middle;
+        }
+        const auto *record = section + 6 + begin * 5;
+        return begin < count && program_scene_key(record) == key ? u16(record + 3) : -1;
+    }
+    unsigned scene_binding_node(unsigned root) const {
+        return node(root)[0] == 12 ? u16(node(root) + 4) : root;
+    }
     const uint8_t *midi_streams() const { return streams_ ? data_ + streams_ : nullptr; }
     unsigned midi_streams_size() const { return streams_ ? u32(data_ + streams_ + 4) : 0; }
     const uint8_t *looper_settings() const { return looper_ ? data_ + looper_ : nullptr; }
@@ -283,10 +303,12 @@ public:
         if (!std::memcmp(end, "CLOP", 4)) end += end[4] == 2 ? 16 : 14;
         return end;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(document_page_section_size)
+#endif
     unsigned page_section_size() const {
-        const uint8_t *end = arpeggiator_section();
-        if (!std::memcmp(end,"CARP",4)) end += end[4] == 2 ? 52 : 50;
-        if (!std::memcmp(end, "CMEM", 4)) end += MemonSettings::record_size(end[4]);
+        const uint8_t *end = program_scene_section();
+        if (!std::memcmp(end, "CPSC", 4)) end += 6 + u16(end + 4) * 5;
         return unsigned(end - bank(patches()));
     }
     const uint8_t *movie_section() const {
@@ -564,6 +586,18 @@ private:
     uint16_t contact_style_ = 0;
     static constexpr unsigned contact_style_flag = 0x80;
     unsigned styles_ = 0, pages_ = 0, texts_ = 0, artwork_ = 0;
+    static unsigned program_scene_key(const uint8_t *record) {
+        return unsigned(record[0]) << 11 | unsigned(record[1]) << 7 | record[2];
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(document_program_scene_section)
+#endif
+    const uint8_t *program_scene_section() const {
+        const uint8_t *end = arpeggiator_section();
+        if (!std::memcmp(end, "CARP", 4)) end += end[4] == 2 ? 52 : 50;
+        if (!std::memcmp(end, "CMEM", 4)) end += MemonSettings::record_size(end[4]);
+        return end;
+    }
     unsigned graph_ = 0, streams_ = 0, pickup_ = 0, looper_ = 0, loop_reset_ = 0;
     const GlobalSettings::Values *globals_ = nullptr;
     uint64_t explicit_fields_ = UINT64_MAX;

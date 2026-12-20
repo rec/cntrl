@@ -832,7 +832,7 @@ public:
     bool midi_trigger(unsigned input, unsigned, const cntrl::midi::Packet &packet, uint32_t) {
         return switches.midi_trigger(input, packet);
     }
-    void scene_midi(unsigned input, unsigned cable, const cntrl::midi::Packet &packet) { song_sources.scene_midi(input, cable, packet); }
+    bool scene_midi(unsigned input, unsigned cable, const cntrl::midi::Packet &packet) { return song_sources.scene_midi(input, cable, packet); }
     bool inspect_scene(const cntrl::Document *document, unsigned node) override {
         return document ? switches.inspect(*document, node) : switches.inspect_active();
     }

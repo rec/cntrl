@@ -123,6 +123,11 @@ public:
 #endif
     midi::Bridge::Delivery bind_controls(const Document &document, unsigned node, PatchExecutor &invocation) {
         if (pending_invocation_ && pending_invocation_ != &invocation) return midi::Bridge::Delivery::pending;
+        if (!pending_invocation_ && invocation.bindings_only() && scene_active() && !closing_
+            && document_.length() == document.length() && node < document_.nodes()
+            && document_.node(node) + 4 == bindings_.data
+            && !std::memcmp(document_.data(), document.data(), document.length()))
+            return midi::Bridge::Delivery::complete;
         if (!pending_invocation_ || pending_node_ != node || pending_source_ != document.data()) {
             prepared_controls_.reset();
             if (!pending_.resize(document.length())) return midi::Bridge::Delivery::cancelled;
@@ -197,6 +202,8 @@ public:
             if (&s.executor == &invocation) continue;
             s.requested = false;
             if (!s.owned) s.active = false;
+            if (first && invocation.bindings_only() && s.executor.playing_file())
+                s.executor.cancel();
             if (first) cancel_gestures(s);
             if (s.unknown) return midi::Bridge::Delivery::cancelled;
             if (s.executor.busy() || s.active || s.presses || s.queued) done = false;
