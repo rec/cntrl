@@ -42,6 +42,10 @@ def arpeggiator_fraction(value: str) -> Fraction:
         ) from None
 
 
+def integer_as_text(value: object) -> object:
+    return str(value) if type(value) is int else value
+
+
 def parse_tags(value: object) -> object:
     if isinstance(value, str):
         return [t.strip() for t in re.split('[,:]', value) if t.strip()]
@@ -1160,11 +1164,16 @@ class ArpeggiatorAlternating(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
+ArpeggiatorRatio = Annotated[
+    str, BeforeValidator(integer_as_text, json_schema_input_type=str | int)
+]
+
+
 class ArpeggiatorWalk(BaseModel, frozen=True):
     kind: Literal['walk'] = 'walk'
     cycle: bool = False
-    prob_up: str = '1/2'
-    prob_down: str = '1/2'
+    prob_up: ArpeggiatorRatio = '1/2'
+    prob_down: ArpeggiatorRatio = '1/2'
 
     @model_validator(mode='after')
     def valid_selection(self) -> 'ArpeggiatorWalk':
@@ -1189,6 +1198,11 @@ class ArpeggiatorMod(BaseModel, frozen=True):
 class ArpeggiatorRhythm(BaseModel, frozen=True):
     kind: Literal['grid'] = 'grid'
     step: str = '1/4 beat'
+
+    @field_validator('step', mode='before', json_schema_input_type=str | int)
+    @classmethod
+    def integer_step(cls, value: object) -> object:
+        return f'{value} beat' if type(value) is int else value
 
     @field_validator('step')
     @classmethod
@@ -1217,7 +1231,7 @@ class ArpeggiatorSettings(LooperSettings, frozen=True):
         Field(discriminator='kind'),
     ] = Field(default_factory=ArpeggiatorSelection)
     rhythm: ArpeggiatorRhythm = Field(default_factory=ArpeggiatorRhythm)
-    gate: str = '4/5'
+    gate: ArpeggiatorRatio = '4/5'
     seed: Annotated[int, Field(strict=True, ge=1, le=4294967295)] = 42
 
     @field_validator('gate')

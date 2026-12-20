@@ -137,6 +137,12 @@ def test_native_lifecycle(
     file_regression.check(result.stdout)
 
 
+def test_integer_beat_period_compiles_like_string() -> None:
+    integer = compile_lfo(configuration(period={'beats': 4}))
+    assert integer == compile_lfo(configuration(period={'beats': '4'}))
+    assert integer != compile_lfo(configuration(period=4))
+
+
 @pytest.mark.parametrize(
     'updates',
     [
@@ -156,6 +162,10 @@ def test_native_lifecycle(
         {'off': {'action': 'value'}},
         {'period': 0},
         {'period': {'beats': '0'}},
+        {'period': {'beats': 0}},
+        {'period': {'beats': 4097}},
+        {'period': {'beats': True}},
+        {'period': {'beats': 4.0}},
         {'run': 'once', 'phase_mode': 'free'},
         {'phase': 1},
         {'update_interval': '0.1 ms'},

@@ -186,13 +186,50 @@ def test_nondefault_settings_survive_compilation_and_editable_export(
     native_tests.run_native([str(document_receiver), str(image), str(profile)])
 
 
+def test_whole_number_settings_compile_and_export_like_strings(
+    target: models.Target,
+) -> None:
+    source = {'pages': {'arp': {'type': 'arpeggiator'}}}
+    integers = {
+        'gate': 1,
+        'rhythm': {'step': 4},
+        'selection': {'kind': 'walk', 'prob_up': 0, 'prob_down': 1},
+    }
+    strings = {
+        'gate': '1',
+        'rhythm': {'step': '4 beat'},
+        'selection': {'kind': 'walk', 'prob_up': '0', 'prob_down': '1'},
+    }
+    data = compiler.compile_show(
+        {**source, 'page_settings': {'arpeggiator': integers}}, {}, [], target
+    )
+    assert data == compiler.compile_show(
+        {**source, 'page_settings': {'arpeggiator': strings}}, {}, [], target
+    )
+    exported = tomlkit.parse(resolved.export(data)).unwrap()
+    settings = exported['page_settings']['arpeggiator']
+    assert settings['gate'] == '1'
+    assert settings['rhythm']['step'] == '4 beat'
+    assert settings['selection']['prob_up'] == '0'
+    assert settings['selection']['prob_down'] == '1'
+
+
 @pytest.mark.parametrize(
     'value',
     [
         {'gate': '0'},
         {'gate': '2'},
+        {'gate': 2},
+        {'gate': True},
+        {'gate': 1.0},
         {'rhythm': {'step': '0 beat'}},
+        {'rhythm': {'step': 0}},
+        {'rhythm': {'step': True}},
+        {'rhythm': {'step': 4.0}},
         {'selection': {'kind': 'walk', 'prob_up': '3/4', 'prob_down': '1/2'}},
+        {'selection': {'kind': 'walk', 'prob_up': 1, 'prob_down': '1/2'}},
+        {'selection': {'kind': 'walk', 'prob_up': True, 'prob_down': 0}},
+        {'selection': {'kind': 'walk', 'prob_up': 0, 'prob_down': 1.0}},
         {'selection': {'kind': 'mod', 'modulus': 1}},
         {'selection': {'kind': 'choice', 'cycle': True}},
     ],

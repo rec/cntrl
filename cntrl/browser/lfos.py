@@ -85,6 +85,11 @@ class Target(BaseModel, frozen=True):
 class BeatPeriod(BaseModel, frozen=True):
     beats: str
 
+    @field_validator('beats', mode='before', json_schema_input_type=str | int)
+    @classmethod
+    def integer_beats(cls, value: object) -> object:
+        return str(value) if type(value) is int else value
+
     @field_validator('beats')
     @classmethod
     def positive_fraction(cls, value: str) -> str:

@@ -20,4 +20,6 @@ generate = {lfo = {
 
 Decrease the range for a gentler effect. Increase the period to slow it down. Check your instrument’s pitch-bend range if it sounds too wide.
 
+To follow the [MIDI clock](midi-clock.md), use `period = {beats = 4}` for one cycle every four beats or `period = {beats = '1/2'}` for two cycles per beat.
+
 Selecting another patch stops the modulation and returns pitch bend to center.
