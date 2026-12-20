@@ -107,10 +107,13 @@ public:
     ArpSource arp_source() const { return arp_busy() ? arp_source_ : ArpSource::none; }
     bool arp_preparing() const { return arp_busy() && arp_->importing(); }
     const char *arp_error() const { return arp_error_; }
-    void stop_arpeggio() {
-        if (arp_source_ == ArpSource::none) return;
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(files_stop_arpeggio)
+#endif
+    void stop_arpeggio(bool include_live = false) {
+        if (!arp_ || (!include_live && arp_source_ == ArpSource::none)) return;
         if (arp_->importing() && arp_source_ == ArpSource::file) player.cancel();
-        if (arp_->importing() || arp_->imported_playing()) arp_->stop();
+        if (include_live || arp_->importing() || arp_->imported_playing()) arp_->stop();
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(files_start_arpeggio)

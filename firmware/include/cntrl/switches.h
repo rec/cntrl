@@ -146,6 +146,8 @@ public:
             }
             prepared_controls_->initialize(pending_document_, held_, ControlBindings{pending_document_.node(node) + 4});
             if (!prepared_controls_->open_) { prepared_controls_.reset(); pending_.clear(); return midi::Bridge::Delivery::cancelled; }
+            if (invocation.bindings_only())
+                if (auto *files = outputs_.midi_scene_files()) files->stop_arpeggio(true);
             if (!pending_invocation_) sources_.begin();
             pending_invocation_ = &invocation; pending_node_ = node; pending_source_ = document.data();
         }

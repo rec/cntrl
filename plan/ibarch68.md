@@ -95,5 +95,6 @@ comparison for the physical rehearsal.
 
 Before handing over the full pack, record the exact messages from his presets,
 verify the example group selections on a FANTOM-07, and check the routing,
-sound and display at playing distance. The arpeggiator exercise ends by
-releasing the chord and switching off Arpeggiator before changing songs.
+sound and display at playing distance. Check that changing to the other
+mapped song while holding a chord stops the arpeggiator and releases its
+generated notes.

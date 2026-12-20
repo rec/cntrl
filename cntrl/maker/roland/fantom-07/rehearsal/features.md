@@ -51,8 +51,9 @@ This keeps generated notes and the notes you play on separate paths.
 
 Open **Time** and tap **C** twice at the tempo you want. Open **Arpeggiator**,
 press **B** to enable it and hold C, E and G together. Expect separated
-notes from zone 12. Release the chord and press **B** again to stop before
-loading the next FANTOM Scene. If the notes double up, check the zone
+notes from zone 12. Release the chord and press **B** again to stop.
+Loading the other mapped song also stops the arpeggio and releases its
+generated notes. If the notes double up, check the zone
 keyboard switches and look for a MIDI Thru path returning the original notes.
 
 In the setup's arpeggiator table, try `step = '1/8 beat'` for a faster

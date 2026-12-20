@@ -194,6 +194,20 @@ def test_rehearsal_preview_plays_and_cancels_the_bundled_phrase(tmp_path: Path) 
         session.advance(session.time_us + 750_000)
         assert {m[1] for m in midi_since(start) if m[0] == 0x9B} == {60, 64, 67}
 
+        sounding = None
+        for _ in range(25):
+            start = len(session.messages)
+            session.advance(session.time_us + 10_000)
+            packets = midi_since(start)
+            if packets and packets[-1][0] == 0x9B:
+                sounding = packets[-1][1]
+                break
+        assert sounding is not None
+        start = len(session.messages)
+        session.midi('din', b'\xcf\x00')
+        session.advance(session.time_us + 750_000)
+        assert midi_since(start) == [bytes((0x8B, sounding, 0))]
+
 
 def test_fantom_setlist_learns_and_recalls_a_new_scene(tmp_path: Path) -> None:
     target = cli.load_target(profiles.export(None, 'mc6_pro', tmp_path / 'profile'))
