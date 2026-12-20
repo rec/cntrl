@@ -76,24 +76,28 @@ struct RingDisplay final : Display {
         pending = false; refresh();
     }
 };
-static void line_icon_changes_repaint_the_badge() {
+static void line_icon_changes_repaint_both_badges_without_text() {
     using cntrl::ui::LineIcon;
     Fonts fonts; Display display;
     uint16_t work[24 * 18] = {};
     cntrl::ui::Renderer renderer(display, fonts, work, 24 * 18);
     cntrl::Pane pane; pane.graphics.pad = 0;
     auto &line = pane.lines[0];
-    std::strcpy(line.text, "USB");
     line.graphics = pane.graphics;
-    line.x = 12; line.y = 6;
+    line.x = 22; line.y = 6;
     for (auto icon : {LineIcon::icon_usb_host_input, LineIcon::icon_usb_device_input, LineIcon::none}) {
-        line.icon = icon;
+        line.leading_icon = icon;
+        line.icon = icon == LineIcon::none ? LineIcon::none : LineIcon::icon_timing_clock;
         renderer.show(0, pane);
         for (unsigned i = 0; i < 200 && !renderer.ready(); ++i) { renderer.draw(); display.complete(); }
         assert(renderer.ready());
-        const auto &bitmap = cntrl::ui::line_icons[unsigned(icon)];
-        for (unsigned y = 0; y < 8; ++y) for (unsigned x = 0; x < 8; ++x)
-            assert(display.pixels[(3 + y) * 24 + 2 + x] == (bitmap[y] & (0x80u >> x) ? 0 : 0xffff));
+        auto check = [&](LineIcon expected, unsigned left) {
+            const auto &bitmap = cntrl::ui::line_icons[unsigned(expected)];
+            for (unsigned y = 0; y < 8; ++y) for (unsigned x = 0; x < 8; ++x)
+                assert(display.pixels[(3 + y) * 24 + left + x] == (bitmap[y] & (0x80u >> x) ? 0 : 0xffff));
+        };
+        check(line.leading_icon, 2);
+        check(line.icon, 12);
     }
 }
 static void ring_transition_preserves_hidden_columns_and_retries() {
@@ -1009,7 +1013,7 @@ int main() {
     cable_test_preserves_its_labels_font_and_indicators();
     panic_keeps_its_caption_visible_and_shows_the_current_phase_when_pressed();
     cntrl::memory_budget = 192 * 1024;
-    line_icon_changes_repaint_the_badge();
+    line_icon_changes_repaint_both_badges_without_text();
     setups_page_shows_its_physical_confirm_label();
     moving_shapes_repaint_only_their_damage_and_restore_overlaps();
     pong_motion_only_changes_intersecting_displays();

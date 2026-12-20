@@ -740,7 +740,7 @@ private:
         line(pane,4,arpeggiator ? errors[unsigned(arpeggiator->error())] : "",74,12,settings_[R::status_font],true);
         line(pane,5,arpeggiator && arpeggiator->mono() ? prompt(i18n::Message::record_finish_play_stop_prompt, controls_.previous, controls_.next) : prompt(i18n::Message::on_off_prompt, controls_.next),90,12,settings_[R::status_font],true);
     }
-    static LineIcon monitor_input_icon(const midi::OutputConnection *endpoint) {
+    static LineIcon monitor_port_icon(const midi::OutputConnection *endpoint) {
         if (!endpoint || !endpoint->input) return LineIcon::none;
         switch (endpoint->transport) {
         case midi::OutputTransport::usb_host: return LineIcon::icon_usb_host_input;
@@ -794,47 +794,42 @@ private:
         header.graphics.foreground = 0xffff; header.graphics.background = 0;
         header.graphics.line_height = uint16_t(title + 2 * pad);
         header.graphics.top = header.y; header.y = 0;
-        const unsigned row_height = 10, body_top = title + 2 * pad + row_height;
-        const unsigned bottom = viewport_.height > pad + row_height ? viewport_.height - pad - row_height : 0;
-        const unsigned rows = std::min(4u, bottom > body_top ? (bottom - body_top) / (3 * row_height) : 0u);
+        constexpr unsigned status_height = 10, row_height = status_size, help_line = max_lines - 1;
+        const unsigned body_top = title + 2 * pad + status_height;
+        const unsigned bottom = viewport_.height > pad + status_height ? viewport_.height - pad - status_height : 0;
+        const unsigned rows = std::min(help_line - 2, bottom > body_top ? (bottom - body_top) / row_height : 0u);
         char text[64];
         if (!monitor || !monitor->active()) i18n::format(text, sizeof(text), i18n::Message::unavailable_memory);
         else i18n::format(text, sizeof(text), i18n::Message::monitor_history, monitor->frozen() ? i18n::text(i18n::Message::frozen) : i18n::text(i18n::Message::live), monitor->advanced() ? i18n::text(i18n::Message::advanced_suffix) : "", (unsigned long long)monitor->overwritten(), monitor->dropped());
-        line(pane, 1, text, body_top - row_height, row_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
-        const midi::Monitor::Entry *entries[4] = {}; unsigned used = 0;
+        line(pane, 1, text, body_top - status_height, status_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
+        const midi::Monitor::Entry *entries[help_line - 2] = {}; unsigned used = 0;
         if (monitor && monitor->active()) for (uint64_t position = monitor->cursor(); position > monitor->oldest() && used < rows;) {
             const auto *e = monitor->entry(--position);
             if (e && (direction == Direction::both || e->direction == direction || e->direction == Direction::both)) entries[used++] = e;
         }
-        if (!used) line(pane, 2, direction == Direction::both ? i18n::text(i18n::Message::no_traffic) : direction == Direction::incoming ? i18n::text(i18n::Message::no_input) : i18n::text(i18n::Message::no_output), body_top, row_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
+        if (!used) line(pane, 2, direction == Direction::both ? i18n::text(i18n::Message::no_traffic) : direction == Direction::incoming ? i18n::text(i18n::Message::no_input) : i18n::text(i18n::Message::no_output), body_top, status_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
         for (unsigned i = 0; i < used; ++i) {
             const auto &e = *entries[used - i - 1];
             const auto *endpoint = outputs_.route(e.route);
-            const char *alias = endpoint ? endpoint->name : i18n::text(i18n::Message::unknown);
-            const char *direction_label = e.direction == Direction::incoming ? "I" : e.direction == Direction::outgoing ? "O" : "-";
-            char seconds[21]; *std::to_chars(seconds, seconds + 20, e.time / 1000000).ptr = 0;
-            std::snprintf(text, sizeof(text), "%s.%03u %s%s %.12s%s/%u", seconds, unsigned(e.time / 1000 % 1000), direction_label,
-                e.flags & midi::Monitor::diagnostic ? "/test" : "", alias, std::strlen(alias) > 12 ? "~" : "", unsigned(e.cable));
-            const unsigned first = 2 + i * 3, y = body_top + i * 3 * row_height;
-            const auto source_icon = e.direction == Direction::incoming ? monitor_input_icon(endpoint) : LineIcon::none;
-            const unsigned icon_inset = line_icon_size + line_icon_gap;
-            line(pane, first, text, y, row_height, settings_[R::status_font], false, nullptr,
-                 source_icon == LineIcon::none ? 0 : icon_inset, 0, 8);
-            pane.lines[first].icon = source_icon;
-            midi::Monitor::describe(e, text, sizeof(text));
-            line(pane, first + 1, text, y + row_height, row_height, settings_[R::status_font], false, nullptr, icon_inset, 0, 8);
-            pane.lines[first + 1].icon = monitor_message_icon(e);
-            text[0] = 0;
-            unsigned start = e.flags & midi::Monitor::running ? 1 : 0;
-            for (unsigned j = start; j < e.size; ++j) {
-                const auto used_bytes = std::strlen(text);
-                std::snprintf(text + used_bytes, sizeof(text) - used_bytes, "%s%02X", used_bytes ? " " : "", unsigned(e.bytes[j]));
-            }
-            if (e.flags & midi::Monitor::running) std::strcat(text, i18n::text(i18n::Message::running_suffix));
-            line(pane, first + 2, text, y + 2 * row_height, row_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
+            auto &row = pane.lines[2 + i];
+            row.leading_icon = monitor_port_icon(endpoint);
+            row.icon = monitor_message_icon(e);
+            midi::Monitor::values(e, row.text, sizeof(row.text));
+            const char *port = row.leading_icon == LineIcon::none ? (endpoint ? endpoint->label : "?") : "";
+            char cable[5] = {};
+            if (e.cable) std::snprintf(cable, sizeof(cable), "/%u", unsigned(e.cable));
+            const auto length = std::strlen(row.text);
+            std::snprintf(row.text + length, sizeof(row.text) - length, "%s%s%s%s%s",
+                direction == Direction::both && e.direction == Direction::outgoing ? " >" : "",
+                *port ? " " : "", port, cable, e.flags & midi::Monitor::diagnostic ? " /test" : "");
+            row.graphics = pane.graphics;
+            row.graphics.font = status_face; row.graphics.size = status_size; row.graphics.line_height = row_height;
+            row.x = uint16_t(pad + 2 * (line_icon_size + line_icon_gap));
+            const auto bounds = fonts_.bounds(status_face, status_size, 0, row.text);
+            row.y = int16_t(int(body_top + i * row_height) + (int(row_height) - bounds.height) / 2 - bounds.top);
         }
         const char *help = monitor && monitor->frozen() ? prompt(i18n::Message::history_live_prompt, controls_.previous, controls_.next, controls_.confirm) : prompt(i18n::Message::freeze_prompt, controls_.confirm);
-        line(pane, 14, help, bottom, row_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
+        line(pane, help_line, help, bottom, status_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
     }
     bool clock_changed_ = false;
     unsigned beat_source_ = 0;

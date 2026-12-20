@@ -16,9 +16,9 @@ struct Sink : cntrl::midi::Sink {
     bool write_packet(unsigned, const cntrl::midi::Packet &) override { ++writes; return accepting; }
     void packet_sent(unsigned route, const cntrl::midi::Packet &packet) override { monitor.packet(Direction::outgoing, route, 0, packet, 20); }
 };
-std::string summary(const Monitor &monitor, uint64_t position) {
+std::string values(const Monitor &monitor, uint64_t position) {
     const auto *entry = monitor.entry(position); assert(entry);
-    char text[64]; Monitor::describe(*entry, text, sizeof(text)); return text;
+    char text[64]; Monitor::values(*entry, text, sizeof(text)); return text;
 }
 void receive(Monitor &monitor, std::initializer_list<uint8_t> bytes, unsigned route = 0, unsigned cable = 0, uint32_t now = 10) {
     for (uint8_t byte : bytes) monitor.byte(Direction::incoming, route, cable, byte, now);
@@ -37,25 +37,15 @@ void test_every_message_category_and_literal_releases() {
         const auto *entry = monitor.entry(i); assert(entry && entry->size == messages[i].size());
         assert(!std::memcmp(entry->bytes, messages[i].data(), entry->size));
     }
-    assert(summary(monitor, 0) == "Ch16 Off 60 v64");
-    assert(summary(monitor, 1) == "Ch16 On 60 v0");
-    assert(summary(monitor, 4) == "Ch16 Program 128");
-    assert(summary(monitor, 6) == "Ch16 Bend 0");
-    assert(summary(monitor, 7) == "Song position 257");
-    assert(summary(monitor, 10) == "Clock");
-    assert(summary(monitor, 14) == "Active sensing");
-}
-
-void test_existing_traffic_is_described_in_the_selected_language() {
-    Monitor monitor; assert(monitor.open(0)); receive(monitor, {0xd2, 99});
-    assert(summary(monitor, 0) == "Ch3 Pressure 99");
-    cntrl::ui::i18n::lookup = [](cntrl::ui::i18n::Message message, bool) -> const char * {
-        return message == cntrl::ui::i18n::Message::monitor_pressure ? "Can{channel:u} Pression {pressure:u}" : nullptr;
-    };
-    assert(summary(monitor, 0) == "Can3 Pression 99");
-    assert(monitor.tail() == 1 && monitor.entry(0)->bytes[0] == 0xd2 && monitor.entry(0)->bytes[1] == 99);
-    cntrl::ui::i18n::lookup = nullptr;
-    assert(summary(monitor, 0) == "Ch3 Pressure 99");
+    assert(values(monitor, 0) == "60  64  Ch16");
+    assert(values(monitor, 1) == "60  0   Ch16");
+    assert(values(monitor, 4) == "128     Ch16");
+    assert(values(monitor, 5) == "99      Ch16");
+    assert(values(monitor, 6) == "0       Ch16");
+    assert(values(monitor, 7) == "257");
+    assert(values(monitor, 8) == "4");
+    assert(values(monitor, 10).empty());
+    assert(values(monitor, 14).empty());
 }
 
 void test_running_status_cables_and_malformed_input_are_independent() {
@@ -64,32 +54,34 @@ void test_running_status_cables_and_malformed_input_are_independent() {
     receive(monitor, {0xb1,7,80}, 6, 2);
     receive(monitor, {100,61,0}, 6, 1);
     assert(monitor.tail() == 3);
-    assert(summary(monitor, 0) == "Ch2 CC 7 = 80");
-    assert(summary(monitor, 1) == "Ch1 On 60 v100");
-    assert(summary(monitor, 2) == "Ch1 On 61 v0");
+    assert(values(monitor, 0) == "7   80  Ch2");
+    assert(values(monitor, 1) == "60  100 Ch1");
+    assert(values(monitor, 2) == "61  0   Ch1");
     assert(monitor.entry(2)->flags & Monitor::running);
     receive(monitor, {1,0xf4,0xf9,0xfd}, 3);
     for (unsigned i = 3; i < 7; ++i) assert(monitor.entry(i)->flags & Monitor::raw);
     receive(monitor, {0x90,62,0xc0,4});
-    assert(summary(monitor, 7) == "raw / incomplete");
-    assert(summary(monitor, 8) == "Ch1 Program 5");
+    assert(monitor.entry(7)->flags & Monitor::raw);
+    assert(values(monitor, 7) == "90 3E");
+    assert(values(monitor, 8) == "5       Ch1");
 }
 
 void test_sysex_chunks_realtime_and_partial_input() {
     Monitor monitor; assert(monitor.open(0));
     receive(monitor, {0xf0,1,0xf8,2,3,4,5,6,0xf7});
     assert(monitor.tail() == 4);
-    assert(summary(monitor, 0) == "Clock");
-    assert(summary(monitor, 1) == "SysEx start 3B");
-    assert(summary(monitor, 2) == "SysEx cont 3B");
-    assert(summary(monitor, 3) == "SysEx cont/end 2B");
+    assert(values(monitor, 0).empty());
+    assert(values(monitor, 1) == "F0 01 02");
+    assert(values(monitor, 2) == "03 04 05");
+    assert(values(monitor, 3) == "06 F7");
     assert((monitor.entry(1)->bytes[0] == 0xf0 && monitor.entry(1)->bytes[1] == 1 && monitor.entry(1)->bytes[2] == 2));
     receive(monitor, {0xf0,9,0x90,60,1});
-    assert(summary(monitor, 4) == "SysEx raw / incomplete");
-    assert(summary(monitor, 5) == "Ch1 On 60 v1");
+    assert(monitor.entry(4)->flags & Monitor::raw);
+    assert(values(monitor, 4) == "F0 09");
+    assert(values(monitor, 5) == "60  1   Ch1");
     receive(monitor, {0x90,70});
     for (unsigned i = 0; i < 64; ++i) monitor.poll(300000);
-    assert(summary(monitor, 6) == "raw / incomplete");
+    assert(values(monitor, 6) == "90 46");
     assert(monitor.entry(6)->size == 2);
 }
 
@@ -100,7 +92,7 @@ void test_successful_writes_only_and_closed_capture() {
     assert(monitor.tail() == 0);
     sink.accepting = true; assert(sink.submit(2, {11, {0xb0,7,80}}));
     assert(monitor.tail() == 1 && monitor.entry(0)->direction == Direction::outgoing);
-    assert(summary(monitor, 0) == "Ch1 CC 7 = 80");
+    assert(values(monitor, 0) == "7   80  Ch1");
     monitor.close(); assert(sink.submit(2, {15, {0xf8,0,0}}));
     assert(monitor.tail() == 1 && !monitor.active());
     assert(monitor.open(30)); assert(monitor.tail() == 0);
@@ -134,12 +126,12 @@ void test_connections_reset_partial_and_running_status() {
     monitor.connection(8, true, 1, 1, 1);
     receive(monitor, {0x90,60}, 8, 3, 2);
     monitor.connection(8, false, 1, 2, 3);
-    assert(summary(monitor, 0) == "raw / incomplete");
-    assert(summary(monitor, 1) == "Disconnected");
+    assert(monitor.entry(0)->flags & Monitor::raw);
+    assert(monitor.entry(1)->flags & Monitor::disconnected);
     monitor.connection(8, true, 2, 3, 4);
     receive(monitor, {100}, 8, 3, 5);
-    assert(summary(monitor, 2) == "Connected / changed");
-    assert(summary(monitor, 3) == "raw / incomplete");
+    assert(monitor.entry(2)->flags & Monitor::connected);
+    assert(monitor.entry(3)->flags & Monitor::raw);
     assert(monitor.entry(3)->bytes[0] == 100);
 }
 
@@ -187,15 +179,31 @@ void test_display_layouts_history_and_bounded_refresh() {
             const auto bounds = fonts.bounds(title.graphics.font, title.graphics.size, 0, title.text);
             const int first = title.y + title.graphics.top + bounds.top;
             assert(pane.heading_band && first >= 3 && first + bounds.height <= title.graphics.line_height - 3);
-            std::string text;
-            for (const auto &line : pane.lines) { text += line.text; text += '\n'; }
-            assert((text.find("Program 128") != std::string::npos) == (combined || display == 0));
-            assert((text.find("CC 7 = 80") != std::string::npos) == (combined || display + 1 == count));
-            assert((text.find("1.234") != std::string::npos) == (combined || display + 1 == count));
+            using cntrl::ui::LineIcon;
+            if (combined || display == 0) {
+                assert(pane.lines[2].icon == LineIcon::icon_program_change);
+                assert(std::string(pane.lines[2].text) == "128     Ch1 Keys");
+            }
+            if (combined || display + 1 == count) {
+                const auto &cc = pane.lines[combined ? 3 : 2];
+                assert(cc.icon == LineIcon::icon_control_change);
+                assert(std::string(cc.text) == (combined ? "7   80  Ch1 > Keys /test" : "7   80  Ch1 Keys /test"));
+            }
             assert(!pages.due(199) && pages.due(200));
         }
     }
     assert(monitor.tail() == 2); // Extra views never capture duplicate observations.
+
+    assert(monitor.open(0));
+    for (uint8_t note = 60; note < 67; ++note) receive(monitor, {0x90, note, 100});
+    const auto live = pages.view(200, {}, {}, cntrl::Panic::Status::ready, 0, 1);
+    assert(std::string(live.lines[2].text) == "61  100 Ch1 Keys");
+    assert(std::string(live.lines[7].text) == "66  100 Ch1 Keys");
+    assert(!live.lines[8].text[0]);
+    monitor.freeze(); monitor.browse(true);
+    const auto frozen = pages.view(300, {}, {}, cntrl::Panic::Status::ready, 0, 1);
+    assert(std::string(frozen.lines[2].text) == "60  100 Ch1 Keys");
+    assert(std::string(frozen.lines[7].text) == "65  100 Ch1 Keys");
 }
 
 void test_input_icons_follow_ports_and_keep_message_icons() {
@@ -220,11 +228,12 @@ void test_input_icons_follow_ports_and_keep_message_icons() {
         receive(monitor, {0xb0, 7, 80}, route);
         monitor.packet(Direction::outgoing, route, 0, {11, {0xb0, 7, 80}}, 20);
         const auto pane = pages.view(100, {}, {}, cntrl::Panic::Status::ready, 0, 1);
-        assert(pane.lines[2].icon == icons[route]);
+        assert(pane.lines[2].leading_icon == icons[route]);
+        assert(pane.lines[2].icon == LineIcon::icon_control_change);
+        assert(pane.lines[3].leading_icon == icons[route]);
         assert(pane.lines[3].icon == LineIcon::icon_control_change);
-        assert(pane.lines[5].icon == LineIcon::none);
-        assert(pane.lines[6].icon == LineIcon::icon_control_change);
-        assert(pane.lines[2].x - pane.lines[5].x == int(cntrl::ui::line_icon_size + cntrl::ui::line_icon_gap));
+        assert(pane.lines[2].x == pane.lines[3].x);
+        assert(pane.lines[3].y - pane.lines[2].y == int(cntrl::ui::status_size));
     }
 }
 
@@ -242,7 +251,6 @@ int main() {
     cntrl::memory_budget = 128 * 1024;
     disconnect_during_decoder_scan();
     test_every_message_category_and_literal_releases();
-    test_existing_traffic_is_described_in_the_selected_language();
     test_running_status_cables_and_malformed_input_are_independent();
     test_sysex_chunks_realtime_and_partial_input();
     test_successful_writes_only_and_closed_capture();

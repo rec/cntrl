@@ -43,6 +43,7 @@ struct TextLine {
     bool auto_contrast = false;
     ui::LineIcon icon{};
     uint16_t artwork_index = 0;
+    ui::LineIcon leading_icon{};
     uint32_t artwork_generation = 0;
 #ifdef CNTRL_EMULATOR
     uint16_t translation_id = 0; // Catalogue index plus one, or zero for other text.

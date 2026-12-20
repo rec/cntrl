@@ -2,9 +2,9 @@
 
 If the keyboard is silent, find out where the note stops. **MIDI Monitor** shows messages passing through the pedal.
 
-Connect a keyboard and sound module as in [Route MIDI](midi-processing.md). Press **F** to reach **MIDI Monitor** on the default [pedal layout](pages.md). Play and release one note. Look for an incoming row marked **I** on the keyboard port and an outgoing row marked **O** on the destination. Check the channel, message and time. An outgoing row does not confirm that the instrument received the message.
+Connect a keyboard and sound module as in [Route MIDI](midi-processing.md). Press **F** to reach **MIDI Monitor** on the default [pedal layout](pages.md). Play and release one note. Each message takes one row with a port icon, a message-type icon, and its values. Note rows show note number and velocity, then the channel. CC rows show controller number and value, then the channel.
 
-The circular icon beside an incoming row identifies the port. DIN shows the five pins, and TRS shows two concentric circles. **H** marks a device connected to the pedal’s USB Host port, and **D** marks a host connected to the pedal’s USB Device port.
+The circular icon identifies the port. DIN shows five pins, TRS shows two concentric circles, **H** is USB Host, and **D** is USB Device. In the combined view, `>` marks an outgoing message.
 
 Press **C** to freeze the display. Use **A** and **B** to browse recent messages. Press **C** again to resume. Music continues while the display is frozen.
 

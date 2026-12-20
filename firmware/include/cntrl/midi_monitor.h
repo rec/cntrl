@@ -2,7 +2,6 @@
 #include "midi_bridge.h"
 #include "memory.h"
 #include "checked_list.h"
-#include "ui/messages.h"
 #include <algorithm>
 #include <cstdio>
 #include <new>
@@ -123,32 +122,28 @@ public:
         decoders_.trim(8);
     }
 #ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(monitor_describe)
+    CNTRL_FLASH_ROUTINE(monitor_values)
 #endif
-    static void describe(const Entry &e, char *text, unsigned size) {
-        using ui::i18n::Message;
-        if (e.flags & connected) { ui::utf8::copy(text, size, ui::i18n::text(Message::monitor_connected)); return; }
-        if (e.flags & disconnected) { ui::utf8::copy(text, size, ui::i18n::text(Message::monitor_disconnected)); return; }
-        if (e.flags & raw) { ui::i18n::format(text, size, Message::monitor_incomplete, e.flags & sysex ? "SysEx " : ""); return; }
-        if (e.flags & sysex) {
-            ui::i18n::format(text, size, Message::monitor_sysex, ui::i18n::text(e.flags & start ? Message::monitor_sysex_start : Message::monitor_sysex_continue), e.flags & end ? ui::i18n::text(Message::monitor_sysex_end) : "", e.size); return;
+    static void values(const Entry &e, char *text, unsigned size) {
+        if (!size) return;
+        text[0] = 0;
+        if (e.flags & (connected | disconnected)) return;
+        if (e.flags & (raw | sysex)) {
+            for (unsigned i = 0, used = 0; i < e.size && used < size; ++i)
+                used += unsigned(std::snprintf(text + used, size - used, i ? " %02X" : "%02X", unsigned(e.bytes[i])));
+            return;
         }
-        const unsigned channel = (e.bytes[0] & 15) + 1;
+        const unsigned type = e.bytes[0] >> 4, channel = (e.bytes[0] & 15) + 1;
         const unsigned a = e.bytes[1], b = e.bytes[2];
-        switch (e.bytes[0] >> 4) {
-        case 8: ui::i18n::format(text, size, Message::monitor_note_off, channel, a, b); return;
-        case 9: ui::i18n::format(text, size, Message::monitor_note_on, channel, a, b); return;
-        case 10: ui::i18n::format(text, size, Message::monitor_poly_pressure, channel, a, b); return;
-        case 11: ui::i18n::format(text, size, Message::monitor_control, channel, a, b); return;
-        case 12: ui::i18n::format(text, size, Message::monitor_program, channel, a + 1); return;
-        case 13: ui::i18n::format(text, size, Message::monitor_pressure, channel, a); return;
-        case 14: ui::i18n::format(text, size, Message::monitor_bend, channel, int(a | (b << 7)) - 8192); return;
+        switch (type) {
+        case 8: case 9: case 10: case 11:
+            std::snprintf(text, size, "%-3u %-3u Ch%u", a, b, channel); return;
+        case 12: case 13:
+            std::snprintf(text, size, "%-7u Ch%u", a + unsigned(type == 12), channel); return;
+        case 14:
+            std::snprintf(text, size, "%-7d Ch%u", int(a | (b << 7)) - 8192, channel); return;
         }
-        const auto name = e.bytes[0] == 0xf2 ? Message::monitor_song_position : e.bytes[0] == 0xf3 ? Message::monitor_song_select
-            : e.bytes[0] == 0xf6 ? Message::monitor_tune_request : e.bytes[0] == 0xf8 ? Message::monitor_clock : e.bytes[0] == 0xfa ? Message::monitor_start
-            : e.bytes[0] == 0xfb ? Message::monitor_continue : e.bytes[0] == 0xfc ? Message::monitor_stop : e.bytes[0] == 0xfe ? Message::monitor_active_sensing : Message::monitor_reset;
-        if (e.size > 1) ui::i18n::format(text, size, Message::monitor_system_value, ui::i18n::text(name), e.size == 3 ? a | (b << 7) : a);
-        else ui::utf8::copy(text, size, ui::i18n::text(name));
+        if (e.size > 1) std::snprintf(text, size, "%u", e.size == 3 ? a | (b << 7) : a);
     }
 private:
     struct Decoder { Parser parser; uint32_t last = 0; uint8_t bytes[3] = {}, used = 0, status = 0; bool diagnostic_traffic = false; };
