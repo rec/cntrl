@@ -143,6 +143,42 @@ def test_integer_beat_period_compiles_like_string() -> None:
     assert integer != compile_lfo(configuration(period=4))
 
 
+@pytest.mark.parametrize('shape', ['random', 'smooth-random'])
+@pytest.mark.parametrize(
+    'period,step_period', [('1 s', '250 ms'), ({'beats': 4}, {'beats': 1})]
+)
+def test_random_steps_keep_the_parent_period(
+    shape: str, period: object, step_period: object, runner: Path, tmp_path: Path
+) -> None:
+    path = tmp_path / 'lfo.bin'
+
+    def trace(**updates: object) -> list[str]:
+        path.write_bytes(
+            compile_lfo(
+                configuration(
+                    shape=shape,
+                    seed=7,
+                    off={'action': 'value', 'value': 127},
+                    **updates,
+                )
+            )
+        )
+        result = native_tests.run_native(
+            [str(runner), str(path), 'subdivisions'], capture_output=True, text=True
+        )
+        return result.stdout.splitlines()
+
+    subdivided = trace(period=period)
+    assert subdivided == trace(period=period, steps_per_cycle=4)
+    assert subdivided == trace(period=step_period, steps_per_cycle=1)
+    assert subdivided != trace(period=period, steps_per_cycle=1)
+    once = trace(period=period, steps_per_cycle=4, run='once')
+    assert [s for s in once if int(s.split()[0]) < 1000000] == [
+        s for s in subdivided if int(s.split()[0]) < 1000000
+    ]
+    assert once[-2:] == ['1000000 0 b0 07 7f', '1000000 1 b0 07 7f']
+
+
 @pytest.mark.parametrize(
     'updates',
     [
@@ -169,6 +205,11 @@ def test_integer_beat_period_compiles_like_string() -> None:
         {'run': 'once', 'phase_mode': 'free'},
         {'phase': 1},
         {'update_interval': '0.1 ms'},
+        {'steps_per_cycle': 4},
+        {'shape': 'random', 'steps_per_cycle': 0},
+        {'shape': 'random', 'steps_per_cycle': 256},
+        {'shape': 'random', 'steps_per_cycle': True},
+        {'shape': 'smooth-random', 'steps_per_cycle': 4.0},
     ],
 )
 def test_invalid_lfo_is_rejected(updates: dict[str, object]) -> None:
@@ -231,8 +272,9 @@ def test_full_setup_and_parameter_patches_round_trip(
     target = models.Target.model_validate(
         compiler_inputs.read_document(Path('firmware/test/target.json'))
     )
+    sweep = configuration(shape='smooth-random', steps_per_cycle=4)
     show = {
-        'midi': {'sweep': {'generate': {'lfo': configuration()}, 'to': 'trs'}},
+        'midi': {'sweep': {'generate': {'lfo': sweep}, 'to': 'trs'}},
         'patches': {'sound': {'output': 'din', 'channel': 1, **message}},
         'patch_lists': {'Show': ['sound']},
     }

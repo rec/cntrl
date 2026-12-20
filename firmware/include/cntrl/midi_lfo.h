@@ -7,7 +7,7 @@
 namespace cntrl::midi {
 struct LfoConfig {
     Parameter target;
-    uint8_t shape = 0, off = 0;
+    uint8_t shape = 0, off = 0, steps_per_cycle = 1;
     bool once = false, free = false, beats = false;
     int32_t low = 0, high = 127, final_value = 0;
     uint64_t period = 1000000;
@@ -16,7 +16,8 @@ struct LfoConfig {
     CNTRL_FLASH_ROUTINE(lfo_config_decode)
 #endif
     bool decode(const uint8_t *data, unsigned size) {
-        if (size != 45) return false;
+        // Older setups and single-step LFOs omit the final byte.
+        if (size != 45 && size != 46) return false;
         unsigned cursor = 0;
         auto integer = [&](unsigned count) {
             uint64_t value = 0;
@@ -29,10 +30,12 @@ struct LfoConfig {
         low = int32_t(integer(4)); high = int32_t(integer(4)); period = integer(8);
         denominator = uint32_t(integer(4)); phase = uint32_t(integer(4)); interval = uint32_t(integer(4)); seed = uint32_t(integer(4));
         off = uint8_t(integer(1)); final_value = int32_t(integer(4));
+        steps_per_cycle = size == 46 ? uint8_t(integer(1)) : 1;
         target.value = low;
         if (!target.valid() || high < target.minimum() || high > target.maximum() || shape > 7 || a > 1 || b > 1 || c > 1
             || (once && free) || off > 2 || (off != 1 && final_value) || (off == 1 && (final_value < target.minimum() || final_value > target.maximum()))
-            || (shape != 5 && shape != 7 && seed) || interval < 1000 || interval > 60000000 || !period || !denominator) return false;
+            || steps_per_cycle == 0 || (shape != 5 && shape != 7 && (seed || steps_per_cycle != 1))
+            || interval < 1000 || interval > 60000000 || !period || !denominator) return false;
         return beats ? denominator <= 65535 && period <= uint64_t(4096) * denominator
             : denominator == 1 && period >= 1000 && period <= 3600000000ull;
     }
@@ -62,7 +65,7 @@ public:
         }
         // Split before multiplication. The remainder product is bounded by
         // validated period/denominator limits; unsigned whole-cycle wrap is
-        // intentional and gives a 2^32-cycle seeded random sequence.
+        // intentional. Random shapes use the low 32 bits of the step index.
         uint64_t numerator = (elapsed % config.period) * multiplier + remainder_;
         phase_ += (elapsed / config.period) * multiplier + numerator / config.period;
         remainder_ = numerator % config.period;
@@ -75,7 +78,7 @@ public:
     bool complete() const { return config.once && phase_ >= (uint64_t(1) << 32); }
     int sample(bool terminal = false) const {
         uint64_t position = terminal ? uint64_t(config.phase) + (uint64_t(1) << 32) - 1 : phase_ + config.phase;
-        uint64_t normalized = shape(config.shape, position, config.seed);
+        uint64_t normalized = shape(config.shape, position * config.steps_per_cycle, config.seed);
         int64_t numerator = int64_t(config.high - config.low) * int64_t(normalized) + (int64_t(1) << 31);
         int64_t rounded = numerator / (int64_t(1) << 32);
         if (numerator < 0 && numerator % (int64_t(1) << 32)) --rounded;

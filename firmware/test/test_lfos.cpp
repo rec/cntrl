@@ -168,9 +168,12 @@ int main(int argc, char **argv) {
         std::printf("retained storage: %llu\n", (unsigned long long)streams.retained_bytes());
         return 0;
     }
-    assert(data.size() >= 133);
+    // The test route starts with its generator, immediately after the step header.
+    assert(data.size() >= 88);
+    unsigned length = unsigned(data[86]) | (unsigned(data[87]) << 8);
+    assert(data.size() >= 88 + length);
     LfoConfig configuration;
-    assert(configuration.decode(data.data() + 88, 45));
+    assert(configuration.decode(data.data() + 88, length));
     if (mode != "missing-restore") {
         Parameter previous = configuration.target; previous.value = 42;
         for (unsigned destination = 0; destination < 2; ++destination) {
@@ -186,6 +189,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (mode == "blocked") output.blocked = 1;
+    if (mode == "subdivisions") streams.beat_position({0, 0, true});
     poll(streams, output, 0);
     assert(streams.gate("sweep", true)); // Already enabled must not restart.
     if (mode == "clock") {
@@ -194,6 +198,11 @@ int main(int argc, char **argv) {
         poll(streams, output, 750000);
         streams.beat_position({uint64_t(3) << 30, 0, true}); poll(streams, output, 1000000);
         streams.beat_position({0, 1, true}); poll(streams, output, 1250000);
+    } else if (mode == "subdivisions") {
+        for (unsigned i = 1; i <= 10; ++i) {
+            streams.beat_position({uint64_t(i) << 31, 0, true});
+            poll(streams, output, i * 125000);
+        }
     } else if (mode == "gate") {
         poll(streams, output, 250000);
         assert(streams.gate("sweep", false)); poll(streams, output, 250000);

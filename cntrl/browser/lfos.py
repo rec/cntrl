@@ -150,6 +150,9 @@ class Lfo(BaseModel, frozen=True):
         units.unit_validator('second'),
     ] = 0.01
     seed: Annotated[int, Field(strict=True, ge=0, le=4294967295)] = 0
+    steps_per_cycle: Annotated[int, Field(strict=True, ge=1, le=255)] = Field(
+        default_factory=lambda fields: 4 if fields.get('shape') in RANDOM_SHAPES else 1
+    )
 
     @model_validator(mode='after')
     def values(self) -> 'Lfo':
@@ -160,8 +163,13 @@ class Lfo(BaseModel, frozen=True):
             raise ValueError(f'LFO off value must be within {low}..{high}')
         if self.run == 'once' and self.phase_mode == 'free':
             raise ValueError('one-shot LFOs require retrigger phase mode')
-        if self.shape not in ('random', 'smooth-random') and self.seed:
-            raise ValueError('seed is only meaningful for random LFO shapes')
+        if self.shape not in RANDOM_SHAPES:
+            if self.seed:
+                raise ValueError('seed is only meaningful for random LFO shapes')
+            if self.steps_per_cycle != 1:
+                raise ValueError(
+                    'steps_per_cycle is only meaningful for random LFO shapes'
+                )
         return self
 
     model_config = ConfigDict(extra='forbid')
@@ -173,7 +181,7 @@ def pack(value: Lfo) -> bytes:
         if isinstance(value.period, BeatPeriod)
         else Fraction(round(value.period * 1_000_000))
     )
-    return PARAMETERS.pack(
+    payload = PARAMETERS.pack(
         value.target.kind,
         value.target.channel - 1,
         value.target.address_number,
@@ -190,6 +198,9 @@ def pack(value: Lfo) -> bytes:
         ('hold', 'value', 'restore').index(value.off.action),
         value.off.value or 0,
     )
+    if value.steps_per_cycle != 1:
+        payload += bytes([value.steps_per_cycle])
+    return payload
 
 
 SPECIAL_CONTROLLERS = {
@@ -229,4 +240,5 @@ SHAPES = (
     'trapezoid',
     'smooth-random',
 )
+RANDOM_SHAPES = ('random', 'smooth-random')
 PARAMETERS = struct.Struct('<BBHBBBBiiQIIIIBi')
