@@ -12,6 +12,7 @@
 #include "keyboard.h"
 
 namespace cntrl {
+namespace ui { enum class LineIcon : uint8_t; }
 enum class LanguagePreparation { pending, ready, failed };
 constexpr unsigned max_instruments = UINT16_MAX;
 constexpr unsigned max_patch_lists = UINT16_MAX;
@@ -40,6 +41,7 @@ struct TextLine {
     bool artwork_background = false;
     bool flag_marked = false;
     bool auto_contrast = false;
+    ui::LineIcon icon{};
     uint16_t artwork_index = 0;
     uint32_t artwork_generation = 0;
 #ifdef CNTRL_EMULATOR

@@ -17,6 +17,7 @@
 #include "memon.h"
 #include "memon_artwork.h"
 #include "flags.h"
+#include "line_icons.h"
 #include "status_snapshot.h"
 #include "../build_revision.h"
 
@@ -739,6 +740,44 @@ private:
         line(pane,4,arpeggiator ? errors[unsigned(arpeggiator->error())] : "",74,12,settings_[R::status_font],true);
         line(pane,5,arpeggiator && arpeggiator->mono() ? prompt(i18n::Message::record_finish_play_stop_prompt, controls_.previous, controls_.next) : prompt(i18n::Message::on_off_prompt, controls_.next),90,12,settings_[R::status_font],true);
     }
+    static LineIcon monitor_input_icon(const midi::OutputConnection *endpoint) {
+        if (!endpoint || !endpoint->input) return LineIcon::none;
+        switch (endpoint->transport) {
+        case midi::OutputTransport::usb_host: return LineIcon::icon_usb_host_input;
+        case midi::OutputTransport::usb_device: return LineIcon::icon_usb_device_input;
+        case midi::OutputTransport::physical:
+            if (!std::strcmp(endpoint->name, "din")) return LineIcon::icon_din_input;
+            if (!std::strcmp(endpoint->name, "trs")) return LineIcon::icon_trs_input;
+            return LineIcon::none;
+        }
+        return LineIcon::none;
+    }
+    static LineIcon monitor_message_icon(const midi::Monitor::Entry &entry) {
+        using Icon = LineIcon;
+        using Monitor = midi::Monitor;
+        if (entry.flags & Monitor::connected) return Icon::icon_connected_changed;
+        if (entry.flags & Monitor::disconnected) return Icon::icon_disconnected;
+        if (entry.flags & Monitor::raw)
+            return entry.flags & Monitor::sysex ? Icon::icon_sysex_raw_incomplete : Icon::icon_raw_incomplete;
+        if (entry.flags & Monitor::sysex) return Icon::icon_sysex;
+        const unsigned status = entry.bytes[0];
+        constexpr Icon channel[] = {Icon::icon_note_off, Icon::icon_note_on, Icon::icon_polyphonic_key_pressure,
+            Icon::icon_control_change, Icon::icon_program_change, Icon::icon_channel_pressure, Icon::icon_pitch_bend};
+        if (status >= 0x80 && status < 0xf0) return channel[(status >> 4) - 8];
+        switch (status) {
+        case 0xf1: return Icon::icon_time_code;
+        case 0xf2: return Icon::icon_song_position;
+        case 0xf3: return Icon::icon_song_select;
+        case 0xf6: return Icon::icon_tune_request;
+        case 0xf8: return Icon::icon_timing_clock;
+        case 0xfa: return Icon::icon_start;
+        case 0xfb: return Icon::icon_continue;
+        case 0xfc: return Icon::icon_stop;
+        case 0xfe: return Icon::icon_active_sensing;
+        case 0xff: return Icon::icon_system_reset;
+        default: return Icon::icon_raw_incomplete;
+        }
+    }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(monitor_view)
 #endif
@@ -777,9 +816,14 @@ private:
             std::snprintf(text, sizeof(text), "%s.%03u %s%s %.12s%s/%u", seconds, unsigned(e.time / 1000 % 1000), direction_label,
                 e.flags & midi::Monitor::diagnostic ? "/test" : "", alias, std::strlen(alias) > 12 ? "~" : "", unsigned(e.cable));
             const unsigned first = 2 + i * 3, y = body_top + i * 3 * row_height;
-            line(pane, first, text, y, row_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
+            const auto source_icon = e.direction == Direction::incoming ? monitor_input_icon(endpoint) : LineIcon::none;
+            const unsigned icon_inset = line_icon_size + line_icon_gap;
+            line(pane, first, text, y, row_height, settings_[R::status_font], false, nullptr,
+                 source_icon == LineIcon::none ? 0 : icon_inset, 0, 8);
+            pane.lines[first].icon = source_icon;
             midi::Monitor::describe(e, text, sizeof(text));
-            line(pane, first + 1, text, y + row_height, row_height, settings_[R::status_font], false, nullptr, 0, 0, 8);
+            line(pane, first + 1, text, y + row_height, row_height, settings_[R::status_font], false, nullptr, icon_inset, 0, 8);
+            pane.lines[first + 1].icon = monitor_message_icon(e);
             text[0] = 0;
             unsigned start = e.flags & midi::Monitor::running ? 1 : 0;
             for (unsigned j = start; j < e.size; ++j) {

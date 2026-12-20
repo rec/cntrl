@@ -1,10 +1,11 @@
-"""Render the 8 × 8 MIDI Monitor icon drafts at native size and 3×.
+"""Render the 8 × 8 MIDI Monitor icons at native size and 3×.
 
 Run with: uv run --no-sync python -m scripts.preview_midi_monitor_icons
 """
 
 import tomllib
 from pathlib import Path
+from re import sub
 
 import tyro
 from PIL import Image, ImageDraw
@@ -16,6 +17,39 @@ from cntrl.fonts.outline import Outline
 
 class PreviewMidiMonitorIcons(BaseModel, frozen=True):
     output: Path = Path('build/midi-monitor-icons')
+    header: Path | None = None
+
+
+def icon_rows(label: str, bitmap: str) -> list[str]:
+    rows = bitmap.splitlines()
+    if len(rows) != 8 or any(len(r) != 8 or set(r) - {'.', '#'} for r in rows):
+        raise ValueError(f'{label!r} must contain eight rows of eight . or # pixels')
+    return rows
+
+
+def write_header(icons: dict[str, str], output: Path) -> None:
+    names = []
+    bitmaps = []
+    for label, bitmap in icons.items():
+        name = 'icon_' + sub(r'[^a-z0-9]+', '_', label.lower())
+        names.append(f'    {name},')
+        rows = [r.replace('.', '0').replace('#', '1') for r in icon_rows(label, bitmap)]
+        pixels = ', '.join(f'0x{int(r, 2):02x}' for r in rows)
+        bitmaps.append(f'    {{{pixels}}}, // {label}')
+    output.write_text(
+        '// Generated from firmware/media/midi-monitor-icons.toml by\n'
+        '// python -m scripts.preview_midi_monitor_icons --header '
+        'firmware/include/cntrl/ui/line_icons.h\n'
+        '#pragma once\n#include <cstdint>\n\nnamespace cntrl::ui {\n'
+        'enum class LineIcon : uint8_t {\n    none,\n'
+        + '\n'.join(names)
+        + '\n};\ninline constexpr unsigned line_icon_size = 8, line_icon_gap = 2;\n'
+        'inline constexpr uint8_t line_icons[][line_icon_size]\n'
+        '#ifdef __IMXRT1062__\n'
+        '    __attribute__((section(".progmem.line_icons")))\n'
+        '#endif\n'
+        '    = {\n    {},\n' + '\n'.join(bitmaps) + '\n};\n}\n'
+    )
 
 
 def draw_text(
@@ -58,11 +92,7 @@ def render(icons: dict[str, str], outline: Outline, size: int) -> Image.Image:
         'white',
     )
     for index, (label, bitmap) in enumerate(icons.items()):
-        rows = bitmap.splitlines()
-        if len(rows) != 8 or any(len(r) != 8 or set(r) - {'.', '#'} for r in rows):
-            raise ValueError(
-                f'{label!r} must contain eight rows of eight . or # pixels'
-            )
+        rows = icon_rows(label, bitmap)
         y = header + index * row_height
         top = y + (row_height - 8) // 2
         for dy, row in enumerate(rows):
@@ -78,6 +108,9 @@ def main() -> None:
     root = Path(__file__).resolve().parents[1]
     with (root / 'firmware/media/midi-monitor-icons.toml').open('rb') as file:
         icons = tomllib.load(file)
+    if options.header is not None:
+        write_header(icons, options.header)
+        return
     outline = Outline(bundled_sources()['Arimo'], hinting='auto')
     small, large = (render(icons, outline, s) for s in (8, 10))
     comparison = Image.new(

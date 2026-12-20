@@ -1,6 +1,7 @@
 #pragma once
 #include "raster.h"
 #include "messages.h"
+#include "line_icons.h"
 #include <cntrl/text_messages.h>
 #include <cntrl/checked_array.h>
 #include <optional>
@@ -389,7 +390,7 @@ private:
                 || a.x != b.x || a.y != b.y || a.centered != b.centered || a.wrap != b.wrap || a.fit != b.fit || a.stippled != b.stippled
                 || a.color_mask != b.color_mask || a.alternate_color != b.alternate_color || a.outline != b.outline
                 || a.artwork_index != b.artwork_index || a.artwork_generation != b.artwork_generation
-                || a.flag_marked != b.flag_marked || a.auto_contrast != b.auto_contrast;
+                || a.flag_marked != b.flag_marked || a.auto_contrast != b.auto_contrast || a.icon != b.icon;
 #ifdef CNTRL_EMULATOR
             if (!translation_regions_.empty())
                 changed = changed || a.translation_id != b.translation_id || a.translation_short != b.translation_short
@@ -491,9 +492,19 @@ private:
         raster_.toggle(painting_.toggle); rendering_ = true; incoming_screen_ = -1;
         for (unsigned i = 0; i < max_lines; ++i) {
             const auto &line = painting_.lines[i];
-            if ((!line.graphics.flag && !line.flag_marked) || !line.text[0]) continue;
+            if ((!line.graphics.flag && !line.flag_marked && line.icon == LineIcon::none) || !line.text[0]) continue;
             raster_.clip(text_clip(i));
             const auto bounds = fonts_.bounds(line.graphics.font, line.graphics.size, line.graphics.asset, line.text);
+            if (line.icon != LineIcon::none) {
+                const int left = int(line.x) - int(line_icon_size + line_icon_gap);
+                const int top = text_y(i) + bounds.top + (bounds.height - int(line_icon_size)) / 2;
+                const auto &bitmap = line_icons[unsigned(line.icon)];
+                for (unsigned row = 0; row < line_icon_size; ++row)
+                    for (unsigned col = 0; col < line_icon_size; ++col)
+                        if (bitmap[row] & (0x80u >> col))
+                            raster_.pixel(left + int(col), top + int(row), line.graphics.foreground);
+            }
+            if (!line.graphics.flag && !line.flag_marked) continue;
             const int x = int(line.x) - int(flags::width + flags::label_gap);
             const int row_height = line.graphics.line_height;
             const int center = text_y(i) + bounds.top - (row_height - bounds.height) / 2 + row_height / 2;

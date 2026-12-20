@@ -198,6 +198,36 @@ void test_display_layouts_history_and_bounded_refresh() {
     assert(monitor.tail() == 2); // Extra views never capture duplicate observations.
 }
 
+void test_input_icons_follow_ports_and_keep_message_icons() {
+    using cntrl::midi::OutputTransport;
+    using cntrl::ui::LineIcon;
+    constexpr cntrl::midi::OutputConnection endpoints[] = {
+        {"usb-host", "USB Host", 0, OutputTransport::usb_host, true},
+        {"usb-device", "USB Device", 1, OutputTransport::usb_device, true},
+        {"trs", "TRS", 2, OutputTransport::physical, true},
+        {"din", "DIN", 3, OutputTransport::physical, true},
+    };
+    constexpr LineIcon icons[] = {
+        LineIcon::icon_usb_host_input, LineIcon::icon_usb_device_input,
+        LineIcon::icon_trs_input, LineIcon::icon_din_input,
+    };
+    Monitor monitor; Fonts fonts;
+    cntrl::ui::Pages pages(fonts, {160, 128, 0, 0});
+    pages.outputs({endpoints, 4}); pages.monitor = &monitor;
+    auto view = pages.save_view(); view.page = cntrl::ui::Pages::Page::midi_monitor; pages.restore_view(view);
+    for (unsigned route = 0; route < 4; ++route) {
+        assert(monitor.open(0));
+        receive(monitor, {0xb0, 7, 80}, route);
+        monitor.packet(Direction::outgoing, route, 0, {11, {0xb0, 7, 80}}, 20);
+        const auto pane = pages.view(100, {}, {}, cntrl::Panic::Status::ready, 0, 1);
+        assert(pane.lines[2].icon == icons[route]);
+        assert(pane.lines[3].icon == LineIcon::icon_control_change);
+        assert(pane.lines[5].icon == LineIcon::none);
+        assert(pane.lines[6].icon == LineIcon::icon_control_change);
+        assert(pane.lines[2].x - pane.lines[5].x == int(cntrl::ui::line_icon_size + cntrl::ui::line_icon_gap));
+    }
+}
+
 void disconnect_during_decoder_scan() {
     Monitor monitor; assert(monitor.open(0));
     monitor.connection(1, true, 1, 1, 0);
@@ -220,5 +250,6 @@ int main() {
     test_connections_reset_partial_and_running_status();
     test_dense_clock_and_long_sysex_keep_memory_bounded();
     test_display_layouts_history_and_bounded_refresh();
+    test_input_icons_follow_ports_and_keep_message_icons();
     assert(cntrl::memory_used == 0);
 }
