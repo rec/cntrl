@@ -34,14 +34,26 @@ Examples = ['Keyboard Layers', 'MIDI Modulation']
 
 [patches.'Keyboard Layers']
 seed = 12
-style = {background_color = '0xE2F3EC'}
-scene = {A = 'Single Layer', B = 'Add Layer', C = 'Play Phrase', D = 'Reverb', E = 'Dry'}
+style = {foreground_color = '0x163D35', background_color = '0xD6F1E9'}
+scene = {
+    A = {on = 'Single Layer', style = {foreground_color = '0x154A40', background_color = '0xBDE7D8'}},
+    B = {on = 'Add Layer', style = {foreground_color = '0x154A40', background_color = '0xBDE7D8'}},
+    C = {on = 'Play Phrase', style = {foreground_color = '0x382868', background_color = '0xE5DDF8'}},
+    D = 'Reverb',
+    E = 'Dry',
+}
 binding_view = {status = 'FANTOM-07', status_style = {foreground_color = '0x276358'}}
 
 [patches.'MIDI Modulation']
 seed = 27
-style = {background_color = '0xFFF0D6'}
-scene = {A = 'Restore Level', B = 'Fade Out', C = 'Play Phrase', D = 'Reverb', E = 'Dry'}
+style = {foreground_color = '0x602810', background_color = '0xFFE9CE'}
+scene = {
+    A = {on = 'Restore Level', style = {foreground_color = '0x602810', background_color = '0xFFD8B2'}},
+    B = {on = 'Fade Out', style = {foreground_color = '0x602810', background_color = '0xFFD8B2'}},
+    C = {on = 'Play Phrase', style = {foreground_color = '0x382868', background_color = '0xE5DDF8'}},
+    D = 'Reverb',
+    E = 'Dry',
+}
 binding_view = {status = 'CC 1 LFO', status_style = {foreground_color = '0x85341C'}}
 
 [patches.'MIDI Modulation'.midi.sweep]
