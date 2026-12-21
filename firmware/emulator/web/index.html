@@ -40,6 +40,18 @@
     </footer>
     <noscript>This demo needs JavaScript and WebAssembly.</noscript>
   </main>
-  <script type="module" src="demo.mjs"></script>
+  <script>
+    const showFallback = message => {
+      const link = document.createElement('a');
+      link.href = 'https://rec.github.io/cntrl/try/';
+      link.textContent = 'Open the online demo';
+      document.querySelector('#status').replaceChildren(message, ' ', link);
+    };
+    if (location.protocol === 'file:') {
+      showFallback('The virtual pedal needs to be served over HTTP or HTTPS.');
+    } else {
+      import('./demo.mjs').catch(() => showFallback('The demo files could not load.'));
+    }
+  </script>
 </body>
 </html>

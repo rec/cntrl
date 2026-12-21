@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {runInNewContext} from 'node:vm';
 
 const directory = resolve(process.argv[2]);
 process.chdir(directory);
+const startup = readFileSync('index.html', 'utf8').match(/<script>([\s\S]*?)<\/script>/);
+assert.ok(startup);
+const fallback = [];
+runInNewContext(startup[1], {
+  location: {protocol: 'file:'},
+  document: {
+    createElement: () => ({}),
+    querySelector: () => ({replaceChildren: (...nodes) => fallback.push(...nodes)}),
+  },
+});
+assert.match(fallback[0], /HTTP or HTTPS/);
+assert.equal(fallback[2].href, 'https://rec.github.io/cntrl/try/');
+
 const {default: config} = await import(pathToFileURL(resolve(directory, 'config.mjs')));
 const {midiMessages, startEmulator, updateDisplay} = await import(
   pathToFileURL(resolve(directory, 'runtime.mjs'))
