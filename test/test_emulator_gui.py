@@ -237,6 +237,7 @@ def test_desktop_starter_plays_midi_and_gives_way_to_an_open_project(
         assert preview is not None and not preview.isWindow()
         assert bundle is not None and bundle.is_file()
         assert window.folder is None and not window.preferences.recent
+        assert window.centralWidget().findChild(QtWidgets.QSplitter) is None
         assert list(launch.iterdir()) == []
         assert all(
             b.text() != preview.text('host')
@@ -261,7 +262,29 @@ def test_desktop_starter_plays_midi_and_gives_way_to_an_open_project(
 
         folder = tmp_path / 'project'
         created = project.create(folder, 'My pedal', 'mc6-pro')
-        window.open_project(folder)
+        file_menu = window.menuBar().actions()[0].menu()
+        assert file_menu is not None and file_menu.title() == '&File'
+        new, open_project = file_menu.actions()[:2]
+        assert new.text() == '&New…'
+        assert open_project.text() == '&Open…'
+        for action, key in [
+            (new, QtGui.QKeySequence.StandardKey.New),
+            (open_project, QtGui.QKeySequence.StandardKey.Open),
+        ]:
+            assert action.shortcuts() == QtGui.QKeySequence.keyBindings(key)
+
+        chosen: list[str] = []
+
+        def choose_folder(parent: QtWidgets.QWidget, caption: str) -> str:
+            chosen.append(caption)
+            return str(folder) if caption == 'Open Project' else ''
+
+        monkeypatch.setattr(
+            QtWidgets.QFileDialog, 'getExistingDirectory', choose_folder
+        )
+        new.trigger()
+        open_project.trigger()
+        assert chosen == ['Choose Project Folder', 'Open Project']
         wait_for(lambda: window.preview is not None and window.preview is not preview)
         assert window.preview is not None
         assert any(
@@ -432,18 +455,17 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     relocated = DesktopWindow(preferences, source)
     relocated.show()
     relocated.resume()
-    find_folder = next(
-        button
-        for button in relocated.findChildren(QtWidgets.QPushButton)
-        if button.text() == 'Find Folder…'
-    )
+    file_menu = relocated.menuBar().actions()[0].menu()
+    assert file_menu is not None
+    find_folder = next(a for a in file_menu.actions() if a.text() == 'Find Folder…')
+    assert find_folder.isVisible()
     monkeypatch.setattr(
         QtWidgets.QFileDialog, 'getExistingDirectory', lambda *_: str(moved)
     )
-    find_folder.setFocus()
-    QtTest.QTest.keyClick(find_folder, QtCore.Qt.Key.Key_Space)
+    find_folder.trigger()
     wait_for(lambda: relocated.preview is not None)
     assert relocated.folder == moved.resolve()
+    assert not find_folder.isVisible()
     assert 'Rehearsal' in relocated.windowTitle()
     relocated.resize(640, 750)
     assert relocated.panes is not None

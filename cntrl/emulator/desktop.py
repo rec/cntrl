@@ -117,10 +117,16 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.restoreGeometry(
                 QtCore.QByteArray.fromHex(self.preferences.geometry.encode())
             )
-        menu = self.menuBar().addMenu('Project')
-        menu.addAction('New Project…', self.new_project)
-        menu.addAction('Open Project…', self.choose_project)
+        menu = self.menuBar().addMenu('&File')
+        menu.addAction('&New…', self.new_project).setShortcuts(
+            QtGui.QKeySequence.StandardKey.New
+        )
+        menu.addAction('&Open…', self.choose_project).setShortcuts(
+            QtGui.QKeySequence.StandardKey.Open
+        )
         self.recent_projects = menu.addMenu('Open Recent')
+        self.find_project_action = menu.addAction('Find Folder…', self.find_project)
+        self.find_project_action.setVisible(False)
         menu.addAction('Open Project Folder', self.open_folder)
         menu.addAction('Reload Files', self.reload_project)
         menu.addAction('History…', self.show_history)
@@ -150,15 +156,12 @@ class DesktopWindow(QtWidgets.QMainWindow):
         if directory is not None:
             if (directory / project.PROJECT_FILE).is_file():
                 self.open_project(directory)
-            else:
-                self.start_page(f'Open a project or create one in {directory}.')
         elif self.preferences.folder:
             folder = Path(self.preferences.folder)
             if not (folder / project.PROJECT_FILE).is_file():
                 self.start_page(
                     f'Find {self.preferences.project_name or folder.name}, '
-                    f'previously opened at {folder}.',
-                    missing=True,
+                    f'previously opened at {folder}, using File → Find Folder.',
                 )
             else:
                 self.open_project(folder)
@@ -167,48 +170,20 @@ class DesktopWindow(QtWidgets.QMainWindow):
         if directory is None and self.preferences.pedal_copy is not None:
             QtCore.QTimer.singleShot(0, self.check_pedal_copy)
 
-    def start_page(self, message: str = '', *, missing: bool = False) -> None:
+    def start_page(self, missing_project: str = '') -> None:
+        self.panes = None
         central = QtWidgets.QWidget()
-        rows = QtWidgets.QHBoxLayout(central)
-        panes = QtWidgets.QSplitter(self.pane_orientation())
-        panes.setChildrenCollapsible(False)
-        self.panes = panes
-        rows.addWidget(panes)
+        column = QtWidgets.QVBoxLayout(central)
+        if missing_project:
+            description = QtWidgets.QLabel(missing_project)
+            description.setWordWrap(True)
+            column.addWidget(description)
         preview = QtWidgets.QWidget()
         self.preview_area = QtWidgets.QVBoxLayout(preview)
-        panes.addWidget(preview)
-        projects = QtWidgets.QWidget()
-        column = QtWidgets.QVBoxLayout(projects)
-        panes.addWidget(projects)
-        panes.setStretchFactor(0, 3)
-        panes.setStretchFactor(1, 1)
-        column.addStretch()
-        description = QtWidgets.QLabel(
-            message or 'A project keeps your pedal setups together.'
-        )
-        description.setWordWrap(True)
-        description.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        column.addWidget(description)
-        buttons = [
-            ('New Project…', self.new_project),
-            ('Open Project…', self.choose_project),
-        ]
-        if missing:
-            buttons.insert(0, ('Find Folder…', self.find_project))
-        for label, callback in buttons:
-            button = QtWidgets.QPushButton(label)
-            button.clicked.connect(callback)
-            column.addWidget(button, alignment=QtCore.Qt.AlignmentFlag.AlignHCenter)
-        for entry in self.preferences.recent:
-            path = Path(entry)
-            button = QtWidgets.QPushButton(self.project_name(path))
-            button.setToolTip(str(path))
-            button.clicked.connect(
-                lambda checked=False, folder=path: self.open_project(folder)
-            )
-            column.addWidget(button, alignment=QtCore.Qt.AlignmentFlag.AlignHCenter)
-        column.addStretch()
+        self.preview_area.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(preview)
         self.setCentralWidget(central)
+        self.find_project_action.setVisible(bool(missing_project))
         self.update_recent_menu()
 
     def new_project(self) -> None:
@@ -349,6 +324,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.preview.close()
             return
         self.folder = folder
+        self.find_project_action.setVisible(False)
         self.setup_key = value.current
         self.setWindowTitle(
             f'{value.name} · {value.setups[value.current].name} — CNTRL'

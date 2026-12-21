@@ -2,7 +2,7 @@
 
 Open **CNTRL** to try a virtual MC6 Pro with two example sounds. Press **B** to highlight Flute, then **A** to send its Program Change. The starter keeps MIDI inside the app. Look for the message in **MIDI and errors**.
 
-Choose **New Project** to pick your controller and save a setup, or **Open Project** to work on an existing one. When you quit with a project open, CNTRL remembers the selected setup and the last page you visited. **Close Project** returns to the starter preview.
+Choose **File → New…** to pick your controller and save a setup, or **File → Open…** to work on an existing project. When you quit with a project open, CNTRL remembers the selected setup and the last page you visited. **File → Close Project** returns to the starter preview.
 
 If you installed CNTRL with the emulator extra, you can open a project window by typing `cntrl`. From a project folder, these commands read and change the same setup the app uses.
 
