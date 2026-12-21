@@ -90,7 +90,9 @@ def bind_target(layout: EmulatorLayout, target: Target) -> models.Controller:
     return controller
 
 
-def build(target: Target, directory: Path, source_root: Path) -> Path:
+def build(
+    target: Target, directory: Path, source_root: Path, *, cache: Path | None = None
+) -> Path:
     if (
         target.animation is not None
         and not target.animation_display_streams
@@ -129,6 +131,7 @@ def build(target: Target, directory: Path, source_root: Path) -> Path:
             options=['-Wall', '-Wextra', '-Werror', '-pedantic'],
             definitions=['CNTRL_EMULATOR=1'],
             revision=commit_id(source_root) or 'unknown',
+            cache=cache,
         )
     revision = subprocess.run(
         [str(executable), '--build-gitref'], check=False, capture_output=True

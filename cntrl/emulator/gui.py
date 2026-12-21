@@ -600,12 +600,14 @@ class EmulatorWindow(QtWidgets.QMainWindow):
         doom_host: Path | None = None,
         parent: QtWidgets.QWidget | None = None,
         before_cleanup: Callable[[], None] | None = None,
+        allow_host_midi: bool = True,
     ) -> None:
         super().__init__(parent)
         if parent is not None:
             self.setWindowFlags(QtCore.Qt.WindowType.Widget)
         self.session = session
         self.before_cleanup = before_cleanup
+        self.allow_host_midi = allow_host_midi
         self.doom_host = doom_host
         self.doom_process: doom.DoomHost | None = None
         self.restart_requested = False
@@ -1211,11 +1213,12 @@ class EmulatorWindow(QtWidgets.QMainWindow):
                     )
                 )
                 row.addWidget(blocked)
-            host = self.caption(QtWidgets.QPushButton(), 'host')
-            host.clicked.connect(
-                lambda checked=False, endpoint=e.name: self.connect_host(endpoint)
-            )
-            row.addWidget(host)
+            if self.allow_host_midi:
+                host = self.caption(QtWidgets.QPushButton(), 'host')
+                host.clicked.connect(
+                    lambda checked=False, endpoint=e.name: self.connect_host(endpoint)
+                )
+                row.addWidget(host)
             rows.addLayout(row)
         rows.addWidget(self.caption(QtWidgets.QLabel(), 'ports'))
         for p in self.session.controller.ports:
@@ -1310,7 +1313,7 @@ class EmulatorWindow(QtWidgets.QMainWindow):
             self.log.appendPlainText(str(error))
 
     def connect_host(self, endpoint: str, *, output_only: bool = False) -> None:
-        if self.stopped or self.closing:
+        if not self.allow_host_midi or self.stopped or self.closing:
             return
         if endpoint in self.host:
             self.release_inputs()

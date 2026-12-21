@@ -426,7 +426,11 @@ def emulate_locked(command: Emulate, compile_setup: CompileSetup) -> None:
 
 
 def session_inputs(
-    command: Emulate, compile_setup: CompileSetup, *, saved_mirror: bool = False
+    command: Emulate,
+    compile_setup: CompileSetup,
+    *,
+    saved_mirror: bool = False,
+    native_cache: Path | None = None,
 ) -> tuple[EmulatorLayout, Target, Path, Path, Path]:
     layout, target, setup, storage = prepare(
         command, compile_setup, saved_mirror=saved_mirror
@@ -439,7 +443,9 @@ def session_inputs(
     )
     bundled = bundled_profile(controller, mirror=mirroring)
     if bundled is None:
-        executable = build(target, storage / '.emulator-build', command.source_root)
+        executable = build(
+            target, storage / '.emulator-build', command.source_root, cache=native_cache
+        )
     else:
         if (bundled / 'target_capabilities.h').read_text() != header(target):
             raise EmulatorError(

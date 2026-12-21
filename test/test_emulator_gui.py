@@ -217,6 +217,71 @@ def test_unhandled_callback_reports_once_and_exits(
     assert sys.excepthook is report
 
 
+def test_desktop_starter_plays_midi_and_gives_way_to_an_open_project(
+    application: QtWidgets.QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launch = tmp_path / 'empty folder'
+    launch.mkdir()
+    monkeypatch.chdir(launch)
+    window = DesktopWindow(
+        tmp_path / 'preferences.toml', Path(__file__).resolve().parents[1]
+    )
+    window.show()
+    try:
+        window.resume(launch)
+        wait_for(lambda: window.preview is not None)
+        preview = window.preview
+        bundle = window.preview_bundle
+        assert preview is not None and not preview.isWindow()
+        assert bundle is not None and bundle.is_file()
+        assert window.folder is None and not window.preferences.recent
+        assert list(launch.iterdir()) == []
+        assert all(
+            b.text() != preview.text('host')
+            for b in preview.findChildren(QtWidgets.QPushButton)
+        )
+        preview.running.setChecked(False)
+        wait_for(lambda: preview.request is None)
+
+        def tap(key: QtCore.Qt.Key) -> None:
+            session = preview.session
+            QtTest.QTest.keyPress(preview.canvas, key)
+            preview.submit(lambda: session.advance(session.time_us + 60_000))
+            wait_for(lambda: preview.request is None)
+            QtTest.QTest.keyRelease(preview.canvas, key)
+            preview.submit(lambda: session.advance(session.time_us + 500_000))
+            wait_for(lambda: preview.request is None)
+
+        tap(QtCore.Qt.Key.Key_B)
+        tap(QtCore.Qt.Key.Key_A)
+        assert 'din: c0 01' in preview.log.toPlainText()
+        assert not preview.host
+
+        folder = tmp_path / 'project'
+        created = project.create(folder, 'My pedal', 'mc6-pro')
+        window.open_project(folder)
+        wait_for(lambda: window.preview is not None and window.preview is not preview)
+        assert window.preview is not None
+        assert any(
+            b.text() == window.preview.text('host')
+            for b in window.preview.findChildren(QtWidgets.QPushButton)
+        )
+        assert window.folder == folder.resolve()
+        assert window.setup_key == created.current
+        assert not bundle.exists()
+        assert list(launch.iterdir()) == []
+
+        window.close_project()
+        wait_for(lambda: window.folder is None and window.preview is not None)
+        assert window.preferences.folder == ''
+        assert window.preferences.recent == [str(folder.resolve())]
+    finally:
+        window.close()
+        wait_for(lambda: not window.isVisible())
+
+
 def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     application: QtWidgets.QApplication,
     tmp_path: Path,

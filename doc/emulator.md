@@ -1,6 +1,8 @@
 # Try your setup with an instrument
 
-Open **CNTRL** and choose **New Project** to try a virtual pedal with two example sounds. Choose your pedal model, then use **B** to highlight a sound and **A** to send its program change. The project keeps your setups together. When you quit and reopen the app, it returns to the selected setup and the last page you visited on the virtual pedal.
+Open **CNTRL** to try a virtual MC6 Pro with two example sounds. Press **B** to highlight Flute, then **A** to send its Program Change. The starter keeps MIDI inside the app. Look for the message in **MIDI and errors**.
+
+Choose **New Project** to pick your controller and save a setup, or **Open Project** to work on an existing one. When you quit with a project open, CNTRL remembers the selected setup and the last page you visited. **Close Project** returns to the starter preview.
 
 If you installed CNTRL with the emulator extra, you can open a project window by typing `cntrl`. From a project folder, these commands read and change the same setup the app uses.
 

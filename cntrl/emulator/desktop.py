@@ -5,6 +5,7 @@ import sys
 from collections.abc import Callable
 from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 import tomlkit
@@ -145,8 +146,13 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage('Checking the firmware installation.')
             self.installation_timer.start(1000)
 
-    def resume(self) -> None:
-        if self.preferences.folder:
+    def resume(self, directory: Path | None = None) -> None:
+        if directory is not None:
+            if (directory / project.PROJECT_FILE).is_file():
+                self.open_project(directory)
+            else:
+                self.start_page(f'Open a project or create one in {directory}.')
+        elif self.preferences.folder:
             folder = Path(self.preferences.folder)
             if not (folder / project.PROJECT_FILE).is_file():
                 self.start_page(
@@ -156,29 +162,33 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 )
             else:
                 self.open_project(folder)
-        if self.preferences.pedal_copy is not None:
+        if self.folder is None:
+            QtCore.QTimer.singleShot(0, self.start_starter_preview)
+        if directory is None and self.preferences.pedal_copy is not None:
             QtCore.QTimer.singleShot(0, self.check_pedal_copy)
 
     def start_page(self, message: str = '', *, missing: bool = False) -> None:
-        self.panes = None
         central = QtWidgets.QWidget()
-        column = QtWidgets.QVBoxLayout(central)
+        rows = QtWidgets.QHBoxLayout(central)
+        panes = QtWidgets.QSplitter(self.pane_orientation())
+        panes.setChildrenCollapsible(False)
+        self.panes = panes
+        rows.addWidget(panes)
+        preview = QtWidgets.QWidget()
+        self.preview_area = QtWidgets.QVBoxLayout(preview)
+        panes.addWidget(preview)
+        projects = QtWidgets.QWidget()
+        column = QtWidgets.QVBoxLayout(projects)
+        panes.addWidget(projects)
+        panes.setStretchFactor(0, 3)
+        panes.setStretchFactor(1, 1)
         column.addStretch()
-        heading = QtWidgets.QLabel('CNTRL')
-        heading.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        column.addWidget(heading)
         description = QtWidgets.QLabel(
-            message
-            or (
-                'CNTRL adds new firmware to MIDI pedals. Create a project to choose '
-                'what your pedal displays and what its switches do. Try it on screen.'
-            )
+            message or 'A project keeps your pedal setups together.'
         )
         description.setWordWrap(True)
         description.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         column.addWidget(description)
-        actions = QtWidgets.QHBoxLayout()
-        actions.addStretch()
         buttons = [
             ('New Project…', self.new_project),
             ('Open Project…', self.choose_project),
@@ -188,12 +198,11 @@ class DesktopWindow(QtWidgets.QMainWindow):
         for label, callback in buttons:
             button = QtWidgets.QPushButton(label)
             button.clicked.connect(callback)
-            actions.addWidget(button)
-        actions.addStretch()
-        column.addLayout(actions)
+            column.addWidget(button, alignment=QtCore.Qt.AlignmentFlag.AlignHCenter)
         for entry in self.preferences.recent:
             path = Path(entry)
-            button = QtWidgets.QPushButton(self.project_label(path))
+            button = QtWidgets.QPushButton(self.project_name(path))
+            button.setToolTip(str(path))
             button.clicked.connect(
                 lambda checked=False, folder=path: self.open_project(folder)
             )
@@ -304,16 +313,15 @@ class DesktopWindow(QtWidgets.QMainWindow):
         for entry in self.preferences.recent:
             path = Path(entry)
             self.recent_projects.addAction(
-                self.project_label(path),
+                f'{self.project_name(path)} · {path}',
                 lambda checked=False, folder=path: self.open_project(folder),
             )
 
-    def project_label(self, folder: Path) -> str:
+    def project_name(self, folder: Path) -> str:
         try:
-            name = project.load(folder).name
+            return project.load(folder).name
         except ValueError:
-            name = folder.name
-        return f'{name} · {folder}'
+            return folder.name
 
     def open_project(self, folder: Path, *, relocated: bool = False) -> None:
         folder = folder.resolve()
@@ -847,44 +855,61 @@ class DesktopWindow(QtWidgets.QMainWindow):
         except (OSError, ValueError) as error:
             self.statusBar().showMessage(f'Saved. Local history is pending. {error}')
 
+    def start_starter_preview(self) -> None:
+        if self.folder is None:
+            self.start_preview()
+
     def start_preview(self) -> None:
-        if self.folder is None or self.preview is not None or self.quitting:
+        if self.preview is not None or self.quitting:
             return
         folder = self.folder
-        pedal = self.preferences.pedal_preview
-        storage = (
-            folder / '.cntrl' / 'preview' / self.setup_key
-            if pedal is None
-            else folder / pedal.directory
-        )
+        pedal = self.preferences.pedal_preview if folder is not None else None
         try:
-            command = Emulate(
-                setup=(
-                    folder / project.PROJECT_FILE
-                    if pedal is None
-                    else storage / 'pedal-setup.bin'
-                ),
-                controller=pedal.controller if pedal is not None else None,
-                storage=storage,
-                source_root=self.source_root,
-            )
             with ExitStack() as files:
+                if folder is None:
+                    storage = Path(
+                        files.enter_context(TemporaryDirectory(prefix='cntrl-starter-'))
+                    )
+                    source = storage / 'starter.toml'
+                    source.write_text(tomlkit.dumps(project.STARTER))
+                elif pedal is None:
+                    storage = folder / '.cntrl' / 'preview' / self.setup_key
+                    source = folder / project.PROJECT_FILE
+                else:
+                    storage = folder / pedal.directory
+                    source = storage / 'pedal-setup.bin'
+                command = Emulate(
+                    setup=source,
+                    controller=pedal.controller if pedal is not None else None,
+                    storage=storage,
+                    source_root=self.source_root,
+                )
                 files.enter_context(writer_lock(storage, operation='preview'))
                 layout, target, executable, storage, setup = session_inputs(
-                    command, compile_to_file, saved_mirror=pedal is not None
+                    command,
+                    compile_to_file,
+                    saved_mirror=pedal is not None,
+                    native_cache=self.preferences_path.parent / 'native-cache',
                 )
                 library = (
                     project_songs.prepare(folder, target, storage)
-                    if pedal is None
+                    if folder is not None and pedal is None
                     else None
                 )
-                state = files.enter_context(
-                    checkpoint.restore(storage, executable, setup, library)
+                state = (
+                    files.enter_context(
+                        checkpoint.restore(storage, executable, setup, library)
+                    )
+                    if folder is not None
+                    else None
                 )
-                session = Session(layout, target, executable, state.live, setup)
+                session = Session(
+                    layout, target, executable, state.live if state else storage, setup
+                )
                 try:
-                    resumed = state.replay(session)
-                    session.request_record = state.append
+                    resumed = state is not None and state.replay(session)
+                    if state is not None:
+                        session.request_record = state.append
                     if not resumed:
                         session.external_keyboard(True)
                 except (OSError, ValueError):
@@ -904,7 +929,10 @@ class DesktopWindow(QtWidgets.QMainWindow):
             return
         try:
             preview = EmulatorWindow(
-                session, parent=self.centralWidget(), before_cleanup=state.save
+                session,
+                parent=self.centralWidget(),
+                before_cleanup=state.save if state else None,
+                allow_host_midi=folder is not None,
             )
         except Exception:
             session.close()
@@ -938,6 +966,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
             )
             hint.setWordWrap(True)
             self.preview_area.insertWidget(0, hint)
+        if folder is None:
+            return
         if self.preferences.switch_draft is not None:
             self.edit_switch()
         if self.preferences.pedal_review is not None:
@@ -991,7 +1021,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.report(error)
 
     def preview_project(self) -> None:
-        if self.preferences.pedal_preview is not None:
+        if self.folder is not None and self.preferences.pedal_preview is not None:
             self.switch_preview(None)
 
     def switch_preview(self, preview: PedalPreview | None) -> None:
@@ -1041,6 +1071,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
             continuation()
 
     def close_project(self) -> None:
+        if self.folder is None:
+            return
         if self.switch_editor is not None:
             self.switch_editor.reject()
         if self.pedal_review is not None:
@@ -1067,6 +1099,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.save_preferences()
         self.setWindowTitle('CNTRL')
         self.start_page()
+        QtCore.QTimer.singleShot(0, self.start_starter_preview)
 
     def open_folder(self) -> None:
         if self.folder is not None:
@@ -1654,30 +1687,34 @@ class DesktopWindow(QtWidgets.QMainWindow):
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         if not self.quitting:
             self.quitting = True
-            self.preferences = self.preferences.model_copy(
-                update={
-                    'geometry': bytes(self.saveGeometry().toHex().data()).decode(),
-                    'draft': self.duration.text() if self.folder else '',
-                    'draft_setup': self.setup_key if self.folder else '',
-                    'editor_focused': self.folder is not None
-                    and self.duration.hasFocus(),
-                    'panes': bytes(self.panes.saveState().toHex().data()).decode()
-                    if self.panes is not None
-                    else '',
-                    'switch_draft': self.switch_editor.draft()
-                    if self.switch_editor is not None
-                    else None,
-                    'authoring_draft': self.capture_draft()
-                    if self.capture_draft is not None
-                    else self.preferences.authoring_draft,
-                    'review_choices': [c.value for c in self.pedal_review.choices()]
-                    if self.pedal_review is not None
-                    else self.preferences.review_choices,
-                    'review_scroll': self.pedal_review.table.verticalScrollBar().value()
-                    if self.pedal_review is not None
-                    else self.preferences.review_scroll,
-                }
-            )
+            updates: dict[str, object] = {
+                'geometry': bytes(self.saveGeometry().toHex().data()).decode()
+            }
+            if self.folder is not None:
+                review = self.pedal_review
+                updates.update(
+                    {
+                        'draft': self.duration.text(),
+                        'draft_setup': self.setup_key,
+                        'editor_focused': self.duration.hasFocus(),
+                        'panes': bytes(self.panes.saveState().toHex().data()).decode()
+                        if self.panes is not None
+                        else '',
+                        'switch_draft': self.switch_editor.draft()
+                        if self.switch_editor is not None
+                        else None,
+                        'authoring_draft': self.capture_draft()
+                        if self.capture_draft is not None
+                        else self.preferences.authoring_draft,
+                        'review_choices': [c.value for c in review.choices()]
+                        if review is not None
+                        else self.preferences.review_choices,
+                        'review_scroll': review.table.verticalScrollBar().value()
+                        if review is not None
+                        else self.preferences.review_scroll,
+                    }
+                )
+            self.preferences = self.preferences.model_copy(update=updates)
             self.save_preferences()
             if self.authoring_dialog is not None:
                 self.authoring_dialog.reject()
@@ -1700,12 +1737,6 @@ def main(*, from_cli: bool = False) -> None:
         Path(__file__).resolve().parents[2],
     )
     window.show()
-    if from_cli:
-        folder = Path.cwd()
-        if (folder / project.PROJECT_FILE).is_file():
-            QtCore.QTimer.singleShot(0, lambda: window.open_project(folder))
-        else:
-            window.start_page(f'Open a project or create one in {folder}.')
-    else:
-        QtCore.QTimer.singleShot(0, window.resume)
+    directory = Path.cwd() if from_cli else None
+    QtCore.QTimer.singleShot(0, lambda: window.resume(directory))
     sys.exit(application.exec())

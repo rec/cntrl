@@ -18,6 +18,7 @@ def build_native(
     options: list[str],
     definitions: list[str] | None = None,
     revision: str = '',
+    cache: Path | None = None,
     check: bool = True,
 ) -> subprocess.CompletedProcess[bytes]:
     windows = sys.platform == 'win32'
@@ -45,12 +46,13 @@ def build_native(
     # Keep one Ninja tree per build configuration. Ninja tracks file dependencies.
     # Generated sources and headers stay with the fixture or emulator directory.
     environment = [os.environ.get(k) for k in BUILD_ENVIRONMENT]
+    cache = (cache if cache is not None else Path('build/native')).resolve()
     if any(p.is_relative_to(output.parent) for p in sources + includes):
         base = output.parent / '.native-build'
         name = output.stem
         configuration: object = tools
     else:
-        base = Path('build/native').resolve()
+        base = cache
         name = sources[0].stem
         configuration = arguments
     identity = sha256(repr((base, configuration, environment)).encode()).hexdigest()[
@@ -63,9 +65,8 @@ def build_native(
         (p for p in includes if (p.parent / 'src/document.cpp').is_file()), None
     )
     if core_include is not None:
-        core_base = Path('build/native').resolve()
         core_configuration = (
-            core_base,
+            cache,
             core_include.as_posix(),
             project.resolve().as_posix(),
             tools,
@@ -76,7 +77,7 @@ def build_native(
             which('ccache'),
         )
         core_identity = sha256(repr(core_configuration).encode()).hexdigest()[:16]
-        core = core_base / f'core-{core_identity}'
+        core = cache / f'core-{core_identity}'
         arguments['CORE_DIRECTORY'] = core.as_posix()
         with writer_lock(core, operation='native library build', timeout=180):
             # Ninja regenerates its build graph if the CMake inputs change.

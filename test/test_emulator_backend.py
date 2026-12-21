@@ -634,9 +634,11 @@ def test_preview_storage_rejects_a_second_setup_until_the_session_ends(
         with pytest.raises(ValueError, match='another emulator session is in progress'):
             cli.emulate(competing, compile_to_file)
 
-    def build(target: models.Target, directory: Path, source_root: Path) -> Path:
+    def build(
+        target: models.Target, directory: Path, source_root: Path, *, cache: Path | None
+    ) -> Path:
         reject_competing_setup()
-        return original_build(target, directory, source_root)
+        return original_build(target, directory, source_root, cache=cache)
 
     def run(replay: Scenario, session: backend.Session) -> None:
         reject_competing_setup()
