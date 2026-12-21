@@ -13,7 +13,7 @@ namespace cntrl::ui {
 // where frame storage lives; DMA transfer storage remains separate.
 class Renderer {
 public:
-#if UINTPTR_MAX == UINT32_MAX
+#if UINTPTR_MAX == UINT32_MAX && !defined(CNTRL_EMULATOR)
     static_assert(sizeof(Pane) == pane_arm_bytes, "Update display.estimate_frame_ram for changed transition snapshots");
 #endif
     Renderer(Display &display, const Fonts &fonts, uint16_t *work, unsigned work_capacity)

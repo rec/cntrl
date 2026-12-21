@@ -11,6 +11,7 @@ today.
 
 ## Getting started
 
+* [Try CNTRL in your browser](https://rec.github.io/cntrl/try/)
 * [Preview a setup in the desktop emulator](doc/emulator.md)
 * [Install MC6 Pro firmware](cntrl/maker/morningstar/mc/firmware-distribution.md)
 * [Back up or restore your setups](doc/backup.md)

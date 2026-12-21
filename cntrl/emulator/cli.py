@@ -433,19 +433,7 @@ def session_inputs(
     )
     mirroring = command.setup is None or saved_mirror
     if not mirroring:
-        for kind, suffix in [('fonts', '.cfont'), ('movies', '.cnsa')]:
-            for asset in (setup.parent / kind).glob(f'*{suffix}'):
-                destination = storage / 'cntrl' / kind / asset.name
-                with emulator_files():
-                    if destination.exists():
-                        if not _same_asset(destination, asset):
-                            raise EmulatorError(
-                                f'emulator asset differs from saved session: '
-                                f'{destination}'
-                            )
-                    else:
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        copyfile(asset, destination)
+        copy_preview_assets(setup, storage)
     controller = (
         layout.controller.replace('_', '-') if mirroring else command.preview_controller
     )
@@ -462,6 +450,21 @@ def session_inputs(
             raise EmulatorError('packaged native emulator is missing')
         executable = executables[0]
     return layout, target, executable, storage, setup
+
+
+def copy_preview_assets(setup: Path, storage: Path) -> None:
+    for kind, suffix in [('fonts', '.cfont'), ('movies', '.cnsa')]:
+        for asset in (setup.parent / kind).glob(f'*{suffix}'):
+            destination = storage / 'cntrl' / kind / asset.name
+            with emulator_files():
+                if destination.exists():
+                    if not _same_asset(destination, asset):
+                        raise EmulatorError(
+                            f'emulator asset differs from saved session: {destination}'
+                        )
+                else:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    copyfile(asset, destination)
 
 
 def _same_asset(destination: Path, source: Path) -> bool:

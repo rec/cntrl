@@ -946,7 +946,29 @@ void Session::command(const std::vector<uint8_t> &bytes) {
     else throw std::runtime_error("unsupported or malformed emulator command");
 }
 const char *build_git_ref();
+#ifdef __EMSCRIPTEN__
+struct BrowserSession {
+    FontFiles fonts;
+    PreviewFonts preview;
+    Session session;
+    BrowserSession(int argc, char **argv)
+        : fonts(argc - 4, argv + 4), preview(*fonts.fonts),
+          session(argv[1], argv[2], preview, argv[3][0] == '1') {}
+};
+std::unique_ptr<BrowserSession> browser_session;
+#endif
 } // namespace cntrl::emulator
+
+#ifdef __EMSCRIPTEN__
+extern "C" EMSCRIPTEN_KEEPALIVE void cntrl_request(const uint8_t *data, unsigned size) {
+    using namespace cntrl::emulator;
+    if (!browser_session || !size || size > 65536) return;
+    auto &session = browser_session->session;
+    try { session.command({data, data + size}); }
+    catch (const std::runtime_error &failure) { error(failure.what(), 10); }
+    session.input_state(); ack();
+}
+#endif
 
 int main(int argc,char **argv) {
     if (argc == 2 && !std::strcmp(argv[1], "--build-gitref")) {
@@ -961,6 +983,12 @@ int main(int argc,char **argv) {
         if (argc < 6 || (argc - 4) % 2 || (std::strcmp(argv[3],"0") && std::strcmp(argv[3],"1")))
             throw std::runtime_error("usage: emulator SESSION_DIR COMPILED_SETUP REPLACE_SETUP FONT_ID FONT_FILE [...]");
         cntrl::memory_budget = 32u * 1024 * 1024;
+#ifdef __EMSCRIPTEN__
+        auto &browser = cntrl::emulator::browser_session;
+        if (browser) throw std::runtime_error("emulator session already started");
+        browser = std::make_unique<cntrl::emulator::BrowserSession>(argc, argv);
+        browser->session.input_state(); cntrl::emulator::ack();
+#else
         cntrl::emulator::FontFiles fonts(argc - 4,argv + 4);
         cntrl::emulator::PreviewFonts preview(*fonts.fonts);
         cntrl::emulator::Session session(argv[1],argv[2],preview,argv[3][0] == '1'); session.input_state(); cntrl::emulator::ack();
@@ -971,6 +999,7 @@ int main(int argc,char **argv) {
             session.input_state();
             cntrl::emulator::ack();
         }
+#endif
         return 0;
     } catch (const std::runtime_error &error) { cntrl::emulator::error(error.what()); cntrl::emulator::ack(); return 1; }
 }
