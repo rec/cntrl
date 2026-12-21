@@ -7,6 +7,10 @@ export async function startEmulator(config, receive) {
   let startupError;
   const module = await createEmulator({
     noInitialRun: true,
+    locateFile(path, prefix) {
+      // Emscripten resolves the data package against the page by default.
+      return typeof window === 'undefined' ? prefix + path : new URL(path, import.meta.url).href;
+    },
     cntrlFrame(frame) {
       if (starting && frame[0] === 3) startupError = decoder.decode(frame.subarray(1));
       receive(frame);
