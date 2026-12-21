@@ -2,6 +2,7 @@ import config from './config.mjs';
 import {describeMidi, midiMessages, startEmulator, updateDisplay} from './runtime.mjs';
 
 const faceplate = document.querySelector('#faceplate');
+const pedal = faceplate.parentElement;
 const screens = document.querySelector('#screens');
 const switches = document.querySelector('#switches');
 const scenePicker = document.querySelector('#scenes');
@@ -46,31 +47,45 @@ const displays = config.displays.map(({label, width, height, placement}) => {
   return {bezel, canvas, context, image: context.createImageData(width, height), dirty: false};
 });
 
-function fitDisplays() {
-  const ratio = window.devicePixelRatio;
+const viewport = window.visualViewport;
+
+function displayPixelRatio() {
+  return window.devicePixelRatio * (viewport?.scale ?? 1);
+}
+
+function alignDisplays() {
+  const ratio = displayPixelRatio();
+  const offsetX = viewport?.offsetLeft ?? 0;
+  const offsetY = viewport?.offsetTop ?? 0;
   for (const {bezel, canvas} of displays) {
-    const {left, top, right, bottom} = bezel.getBoundingClientRect();
-    const leftEdge = Math.ceil(left * ratio);
-    const topEdge = Math.ceil(top * ratio);
-    const rightEdge = Math.floor(right * ratio);
-    const bottomEdge = Math.floor(bottom * ratio);
-    const fit = Math.min((rightEdge - leftEdge) / canvas.width, (bottomEdge - topEdge) / canvas.height);
-    if (fit <= 0) continue;
-    // Like the desktop emulator, enlarge by whole physical pixels to keep strokes even.
-    const scale = fit >= 1 ? Math.floor(fit) : fit;
-    const width = canvas.width * scale;
-    const height = canvas.height * scale;
-    const x = Math.floor((leftEdge + rightEdge - width) / 2);
-    const y = Math.floor((topEdge + bottomEdge - height) / 2);
-    canvas.style.left = `${x / ratio - left}px`;
-    canvas.style.top = `${y / ratio - top}px`;
-    canvas.style.width = `${width / ratio}px`;
-    canvas.style.height = `${height / ratio}px`;
-    canvas.style.imageRendering = fit >= 1 ? 'pixelated' : 'auto';
+    const {left, top, width, height} = bezel.getBoundingClientRect();
+    const x = Math.round((left - offsetX + width / 2) * ratio - canvas.width / 2);
+    const y = Math.round((top - offsetY + height / 2) * ratio - canvas.height / 2);
+    canvas.style.left = `${x / ratio + offsetX - left}px`;
+    canvas.style.top = `${y / ratio + offsetY - top}px`;
   }
 }
 
-window.addEventListener('resize', fitDisplays);
+function sizeDisplays() {
+  const ratio = displayPixelRatio();
+  // Leave one physical pixel for rounding the centered canvas position.
+  const minScale = Math.max(0, ...config.displays.map(({width, height, placement}) =>
+    Math.max((width + 1) / placement.width, (height + 1) / placement.height),
+  ));
+  faceplate.style.minWidth = `${Math.ceil(config.layout.width * minScale / ratio)}px`;
+  for (const {canvas} of displays) {
+    canvas.style.width = `${canvas.width / ratio}px`;
+    canvas.style.height = `${canvas.height / ratio}px`;
+  }
+  alignDisplays();
+}
+
+window.addEventListener('resize', sizeDisplays);
+window.addEventListener('scroll', alignDisplays);
+pedal.addEventListener('scroll', alignDisplays);
+viewport?.addEventListener('resize', sizeDisplays);
+viewport?.addEventListener('scroll', alignDisplays);
+sizeDisplays();
 
 function log(message, detail = '') {
   const row = document.createElement('li');
@@ -115,7 +130,7 @@ function receive(frame) {
 function showStatus(message) {
   status.textContent = message;
   status.hidden = false;
-  fitDisplays();
+  alignDisplays();
 }
 
 clear.addEventListener('click', () => {
@@ -217,7 +232,7 @@ try {
   for (const control of controls) control.button.disabled = false;
   for (const scene of scenes) scene.disabled = false;
   status.hidden = true;
-  fitDisplays();
+  alignDisplays();
   requestAnimationFrame(draw);
 } catch (error) {
   showStatus('The virtual pedal could not start.');
