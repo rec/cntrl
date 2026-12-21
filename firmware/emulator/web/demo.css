@@ -17,7 +17,7 @@ a { color: var(--accent); text-underline-offset: .2em; }
 .intro { margin-bottom: 1.75rem; }
 h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.65rem); line-height: 1.07; letter-spacing: -.05em; }
 p { margin: 0; color: var(--dim); }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem); gap: clamp(1rem, 3vw, 2rem); align-items: start; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1rem, 3vw, 2rem); }
 .pedal, .tools { min-width: 0; }
 .pedal { overflow-x: auto; }
 .tools { display: grid; gap: .9rem; }
@@ -49,6 +49,5 @@ h2 { font-size: 1.05rem; margin: 0; }
 
 @media (max-width: 52rem) {
   main { padding-top: 1.5rem; }
-  .workspace { grid-template-columns: minmax(0, 1fr); }
   .monitor { min-height: 8rem; }
 }
