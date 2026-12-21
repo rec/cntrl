@@ -6,24 +6,19 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="Try CNTRL on a virtual MIDI foot controller.">
   <title>Try CNTRL</title>
-  <link rel="stylesheet" href="assets/ff9c456/demo.css">
+  <link rel="stylesheet" href="assets/43b32b0/demo.css">
 </head>
 <body>
   <main>
     <header class="intro">
-      <a class="wordmark" href="../">CNTRL</a>
-      <h1 id="demo-title">Try CNTRL</h1>
-      <p>Choose a scene on the simulated instrument, then try the footswitches.</p>
+      <h1 id="demo-title">CNTRL</h1>
     </header>
     <div class="workspace">
       <section class="pedal" aria-label="Virtual MIDI foot controller">
+        <p id="status" role="status">Loading the virtual pedal…</p>
         <div class="faceplate" id="faceplate">
           <div id="screens"></div>
           <div id="switches" aria-label="Footswitches"></div>
-        </div>
-        <div class="pedal-footer">
-          <p id="status" role="status">Loading the virtual pedal…</p>
-          <button type="button" class="plain" id="restart">Restart</button>
         </div>
       </section>
       <aside class="tools" aria-label="MIDI controls and activity">
@@ -57,7 +52,7 @@
     if (location.protocol === 'file:') {
       showFallback('The virtual pedal needs to be served over HTTP or HTTPS.');
     } else {
-      import('./assets/ff9c456/demo.mjs').catch(() => showFallback('The demo files could not load.'));
+      import('./assets/43b32b0/demo.mjs').catch(() => showFallback('The demo files could not load.'));
     }
   </script>
 </body>
