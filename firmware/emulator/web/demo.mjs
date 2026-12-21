@@ -1,6 +1,7 @@
 import config from './config.mjs';
 import {describeMidi, midiMessages, startEmulator, updateDisplay} from './runtime.mjs';
 
+const faceplate = document.querySelector('#faceplate');
 const screens = document.querySelector('#screens');
 const switches = document.querySelector('#switches');
 const scenePicker = document.querySelector('#scenes');
@@ -12,14 +13,31 @@ const decoder = new TextDecoder();
 
 document.title = `${config.title} · CNTRL`;
 document.querySelector('#demo-title').textContent = config.title;
-screens.style.setProperty('--display-count', config.displays.length);
-switches.style.setProperty('--display-count', config.displays.length);
-const displays = config.displays.map(({label, width, height}) => {
+document.querySelector('#instrument-title').textContent = config.inputLabel;
+faceplate.style.aspectRatio = `${config.layout.width} / ${config.layout.height}`;
+if (config.layout.faceplate) {
+  const artwork = document.createElement('img');
+  artwork.alt = '';
+  artwork.className = 'faceplate-art';
+  artwork.src = new URL(config.layout.faceplate, import.meta.url).href;
+  artwork.addEventListener('load', () => faceplate.classList.add('has-art'));
+  faceplate.prepend(artwork);
+}
+
+function place(element, {x, y, width, height}) {
+  element.style.left = `${100 * x / config.layout.width}%`;
+  element.style.top = `${100 * y / config.layout.height}%`;
+  element.style.width = `${100 * width / config.layout.width}%`;
+  element.style.height = `${100 * height / config.layout.height}%`;
+}
+
+const displays = config.displays.map(({label, width, height, placement}) => {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', label);
+  place(canvas, placement);
   screens.append(canvas);
   const context = canvas.getContext('2d', {alpha: false});
   return {context, image: context.createImageData(width, height), dirty: false};
@@ -74,13 +92,15 @@ document.querySelector('#restart').addEventListener('click', () => location.relo
 
 let runtime;
 let time = 0;
-const controls = config.controls.map((label, index) => {
+const controls = config.controls.map(({label, placement}, index) => {
   const button = document.createElement('button');
   const held = new Set();
   button.type = 'button';
+  button.className = 'footswitch';
   button.disabled = true;
   button.textContent = label;
   button.setAttribute('aria-label', `Footswitch ${label}`);
+  place(button, placement);
   switches.append(button);
   function hold(source, down) {
     if (!runtime) return;
@@ -119,7 +139,7 @@ const scenes = config.scenes.map(({name}, index) => {
   scenePicker.append(button);
   return button;
 });
-scenePicker.hidden = scenes.length === 0;
+document.querySelector('#instrument').hidden = scenes.length === 0;
 
 function selectScene(index) {
   runtime.midi(config.scenes[index].midi);
@@ -162,7 +182,7 @@ try {
   if (scenes.length) selectScene(0);
   for (const control of controls) control.button.disabled = false;
   for (const scene of scenes) scene.disabled = false;
-  status.textContent = `Keyboard shortcuts ${config.controls.join(', ')}`;
+  status.textContent = `Keyboard shortcuts ${config.controls.map(control => control.label).join(', ')}`;
   requestAnimationFrame(draw);
 } catch (error) {
   status.textContent = 'The virtual pedal could not start.';

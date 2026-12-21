@@ -1,0 +1,103 @@
+seed = 42
+fill_in_styles = true
+background_color = '0xFFF9E8'
+program_scenes = [
+    {input = 'din', channel = 16, program = 1, scene = 'Keyboard Layers'},
+    {input = 'din', channel = 16, program = 2, scene = 'MIDI Modulation'},
+]
+
+[midi]
+
+[pages.browser]
+type = 'browser'
+
+[pages.monitor]
+type = 'midi-monitor'
+
+[pages.time]
+type = 'time'
+
+[pages.arpeggiator]
+type = 'arpeggiator'
+
+[regions.main]
+pages = ['browser', 'monitor', 'time', 'arpeggiator']
+
+[page_settings.arpeggiator]
+inputs = ['din']
+channels = [15]
+outputs = ['din']
+output_channel = 12
+
+[patch_lists]
+Examples = ['Keyboard Layers', 'MIDI Modulation']
+
+[patches.'Keyboard Layers']
+seed = 12
+style = {background_color = '0xE2F3EC'}
+scene = {A = 'Single Layer', B = 'Add Layer', C = 'Play Phrase', D = 'Reverb', E = 'Dry'}
+binding_view = {status = 'FANTOM-07', status_style = {foreground_color = '0x276358'}}
+
+[patches.'MIDI Modulation']
+seed = 27
+style = {background_color = '0xFFF0D6'}
+scene = {A = 'Restore Level', B = 'Fade Out', C = 'Play Phrase', D = 'Reverb', E = 'Dry'}
+binding_view = {status = 'CC 1 LFO', status_style = {foreground_color = '0x85341C'}}
+
+[patches.'MIDI Modulation'.midi.sweep]
+to = 'din'
+generate = {lfo = {
+    target = {type = 'control-change', channel = 1, controller = 1},
+    shape = 'smooth-random',
+    range = [8, 92],
+    period = '4 s',
+    update_interval = '250 ms',
+    seed = 12,
+    off = {action = 'value', value = 0},
+}}
+
+# Keyboard Switch Group selections from the rehearsal setup.
+[patches.'Single Layer']
+type = 'sysex'
+output = 'din'
+data = [0x41, 0x10, 0, 0, 0, 0x5b, 0x12, 1, 0, 0, 0x13, 0, 0, 0, 0, 0x6c]
+
+[patches.'Add Layer']
+type = 'sysex'
+output = 'din'
+data = [0x41, 0x10, 0, 0, 0, 0x5b, 0x12, 1, 0, 0, 0x13, 0, 0, 0, 1, 0x6b]
+
+[patches.'Play Phrase']
+operation = 'play-midi-file'
+filename = 'rehearsal-phrase.mid'
+outputs = ['din']
+output_channel = 12
+
+[patches.'Fade Out']
+patches = [
+    {controller = 11, output = 'din', channel = 1, value = 96},
+    {type = 'delay', duration = '250 ms'},
+    {controller = 11, output = 'din', channel = 1, value = 64},
+    {type = 'delay', duration = '250 ms'},
+    {controller = 11, output = 'din', channel = 1, value = 32},
+    {type = 'delay', duration = '250 ms'},
+    {controller = 11, output = 'din', channel = 1, value = 0},
+]
+
+[patches.'Restore Level']
+output = 'din'
+channel = 1
+controller = 11
+value = 127
+
+[patches.Reverb]
+output = 'din'
+channel = 1
+controller = 91
+value = 70
+
+[patches.Dry]
+output = 'din'
+channel = 1
+controller = 91
+value = 0

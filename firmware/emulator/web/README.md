@@ -11,15 +11,17 @@ commands from the repository root.
 
 ```sh
 uv run --frozen python -m cntrl.emulator.web_demo \
-  --setup cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml \
-  --title "FANTOM-07 rehearsal" \
+  --setup cntrl/maker/roland/fantom-07/rehearsal/browser-demo.toml \
+  --title "MC6 Pro with FANTOM-07" \
+  --input-label "Simulated FANTOM-07" \
   --output build/web-demo
 node cntrl/maker/roland/fantom-07/rehearsal/check-web.mjs build/web-demo
 ```
 
-Serve the output directory over HTTP or HTTPS. The page, module, Wasm binary
-and data file must stay together. The check runs the same Wasm and browser
-frame decoder, selects both scenes and verifies the outgoing MIDI.
+Serve the output directory over HTTP or HTTPS. Keep its revision-specific
+asset directory alongside the HTML. The browser uses the same faceplate and
+placements as the desktop emulator. The check runs the same Wasm and frame
+decoder, selects both scenes and verifies the outgoing MIDI.
 
 The public copy lives under `try/` on the existing GitHub Pages branch.
 Publish the contents of the build output in that directory alongside the

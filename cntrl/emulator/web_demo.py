@@ -22,17 +22,21 @@ class WebDemo(BaseModel, frozen=True):
     setup: Path
     output: Path
     title: str
+    input_label: str = 'Simulated MIDI input'
     emcc: str = 'em++'
     source_root: Path = Path(__file__).resolve().parents[2]
 
 
 def build(options: WebDemo) -> None:
     source = options.source_root.resolve()
-    output = options.output.resolve()
+    site = options.output.resolve()
+    revision = commit_id(source) or 'unknown'
+    asset_directory = f'assets/{revision}'
+    output = site / asset_directory
     output.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=output.parent) as temporary:
+    with TemporaryDirectory(dir=site.parent) as temporary:
         work = Path(temporary)
-        _, target, setup, storage = prepare(
+        layout, target, setup, storage = prepare(
             Emulate(setup=options.setup, storage=work / 'preview', source_root=source),
             compile_to_file,
         )
@@ -51,14 +55,34 @@ def build(options: WebDemo) -> None:
         scenes = [
             ProgramScene.model_validate(s) for s in document.get('program_scenes', [])
         ]
+        dimensions: dict[str, float | str] = {
+            'width': layout.width,
+            'height': layout.height,
+        }
+        if layout.faceplate is not None:
+            copyfile(layout.faceplate, output / layout.faceplate.name)
+            dimensions['faceplate'] = layout.faceplate.name
         config = {
             'title': options.title,
+            'inputLabel': options.input_label,
+            'layout': dimensions,
             'arguments': arguments,
             'displays': [
-                {'label': d.label, 'width': d.width, 'height': d.height}
+                {
+                    'label': d.label,
+                    'width': d.width,
+                    'height': d.height,
+                    'placement': layout.displays[d.id].model_dump(),
+                }
                 for d in target.displays
             ],
-            'controls': [target.button_labels.get(b, b) for b in target.buttons],
+            'controls': [
+                {
+                    'label': target.button_labels.get(b, b),
+                    'placement': layout.controls[b].model_dump(),
+                }
+                for b in target.buttons
+            ],
             'endpoints': {e.route: e.label for e in target.midi_endpoints},
             'scenes': [
                 {
@@ -74,8 +98,11 @@ def build(options: WebDemo) -> None:
             ],
         }
         web = source / 'firmware' / 'emulator' / 'web'
-        for name in ('index.html', 'demo.css', 'demo.mjs', 'runtime.mjs'):
+        for name in ('demo.css', 'demo.mjs', 'runtime.mjs'):
             copyfile(web / name, output / name)
+        (site / 'index.html').write_text(
+            (web / 'index.html').read_text().replace('__DEMO_ASSETS__', asset_directory)
+        )
         (output / 'config.mjs').write_text(
             'export default ' + json.dumps(config, indent=2) + '\n'
         )
@@ -89,7 +116,6 @@ def build(options: WebDemo) -> None:
                     notices / f'{font_notice.parent.name}-{font_notice.name}',
                 )
         (work / 'target_capabilities.h').write_text(header(target))
-        revision = commit_id(source) or 'unknown'
         revision_code = source / 'cntrl/firmware/native_build/build_revision.cpp.in'
         (work / 'build_revision.cpp').write_text(
             revision_code.read_text()
