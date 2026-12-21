@@ -3,36 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <meta name="description" content="Try CNTRL on a virtual MIDI foot controller.">
   <title>Try CNTRL</title>
-  <link rel="stylesheet" href="demo.css">
+  <link rel="stylesheet" href="assets/7fb2d05/demo.css">
 </head>
 <body>
   <main>
     <header class="intro">
       <a class="wordmark" href="../">CNTRL</a>
       <h1 id="demo-title">Try CNTRL</h1>
-      <p>Choose a scene, then press a footswitch to see the MIDI it sends.</p>
+      <p>Choose a scene on the simulated instrument, then try the footswitches.</p>
     </header>
     <div class="workspace">
       <section class="pedal" aria-label="Virtual MIDI foot controller">
-        <div class="scene-picker" id="scenes" aria-label="Choose a scene" hidden></div>
-        <div class="screens" id="screens"></div>
-        <div class="switches" id="switches" aria-label="Footswitches"></div>
+        <div class="faceplate" id="faceplate">
+          <div id="screens"></div>
+          <div id="switches" aria-label="Footswitches"></div>
+        </div>
         <div class="pedal-footer">
           <p id="status" role="status">Loading the virtual pedal…</p>
           <button type="button" class="plain" id="restart">Restart</button>
         </div>
       </section>
-      <section class="monitor" aria-labelledby="monitor-title">
-        <header>
-          <h2 id="monitor-title">MIDI output</h2>
-          <button type="button" class="plain" id="clear" disabled>Clear</button>
-        </header>
-        <p id="empty">Press a switch to send MIDI.</p>
-        <ol id="events" aria-label="Recent MIDI messages"></ol>
-        <p id="midi-tip">This preview shows MIDI messages. Sound comes from an instrument.</p>
-      </section>
+      <aside class="tools" aria-label="MIDI controls and activity">
+        <section class="instrument" id="instrument" aria-labelledby="instrument-title" hidden>
+          <h2 id="instrument-title">Simulated MIDI input</h2>
+          <div class="scene-picker" id="scenes" aria-label="Choose a scene"></div>
+        </section>
+        <section class="monitor" aria-labelledby="monitor-title">
+          <header>
+            <h2 id="monitor-title">MIDI output</h2>
+            <button type="button" class="plain" id="clear" disabled>Clear</button>
+          </header>
+          <p id="empty">Press a footswitch to see its messages.</p>
+          <ol id="events" aria-label="Recent MIDI messages"></ol>
+        </section>
+      </aside>
     </div>
     <footer class="links">
       <a href="../emulator/">Emulator guide</a>
@@ -50,7 +57,7 @@
     if (location.protocol === 'file:') {
       showFallback('The virtual pedal needs to be served over HTTP or HTTPS.');
     } else {
-      import('./demo.mjs').catch(() => showFallback('The demo files could not load.'));
+      import('./assets/7fb2d05/demo.mjs').catch(() => showFallback('The demo files could not load.'));
     }
   </script>
 </body>
