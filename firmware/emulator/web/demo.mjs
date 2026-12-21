@@ -11,7 +11,7 @@ const empty = document.querySelector('#empty');
 const clear = document.querySelector('#clear');
 const decoder = new TextDecoder();
 
-document.title = `${config.title} · CNTRL`;
+document.title = config.title;
 document.querySelector('#demo-title').textContent = config.title;
 document.querySelector('#instrument-title').textContent = config.inputLabel;
 faceplate.style.aspectRatio = `${config.layout.width} / ${config.layout.height}`;
@@ -32,16 +32,45 @@ function place(element, {x, y, width, height}) {
 }
 
 const displays = config.displays.map(({label, width, height, placement}) => {
+  const bezel = document.createElement('div');
+  bezel.className = 'lcd';
+  place(bezel, placement);
+  screens.append(bezel);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', label);
-  place(canvas, placement);
-  screens.append(canvas);
+  bezel.append(canvas);
   const context = canvas.getContext('2d', {alpha: false});
-  return {context, image: context.createImageData(width, height), dirty: false};
+  return {bezel, canvas, context, image: context.createImageData(width, height), dirty: false};
 });
+
+function fitDisplays() {
+  const ratio = window.devicePixelRatio;
+  for (const {bezel, canvas} of displays) {
+    const {left, top, right, bottom} = bezel.getBoundingClientRect();
+    const leftEdge = Math.ceil(left * ratio);
+    const topEdge = Math.ceil(top * ratio);
+    const rightEdge = Math.floor(right * ratio);
+    const bottomEdge = Math.floor(bottom * ratio);
+    const fit = Math.min((rightEdge - leftEdge) / canvas.width, (bottomEdge - topEdge) / canvas.height);
+    if (fit <= 0) continue;
+    // Like the desktop emulator, enlarge by whole physical pixels to keep strokes even.
+    const scale = fit >= 1 ? Math.floor(fit) : fit;
+    const width = canvas.width * scale;
+    const height = canvas.height * scale;
+    const x = Math.floor((leftEdge + rightEdge - width) / 2);
+    const y = Math.floor((topEdge + bottomEdge - height) / 2);
+    canvas.style.left = `${x / ratio - left}px`;
+    canvas.style.top = `${y / ratio - top}px`;
+    canvas.style.width = `${width / ratio}px`;
+    canvas.style.height = `${height / ratio}px`;
+    canvas.style.imageRendering = fit >= 1 ? 'pixelated' : 'auto';
+  }
+}
+
+window.addEventListener('resize', fitDisplays);
 
 function log(message, detail = '') {
   const row = document.createElement('li');
@@ -78,9 +107,15 @@ function receive(frame) {
       log(decoder.decode(frame.subarray(1)));
       break;
     case 8:
-      if (frame[1]) status.textContent = 'Virtual pedal exited. Restart to return to CNTRL.';
+      if (frame[1]) showStatus('Virtual pedal exited. Reload the page to return to CNTRL.');
       break;
   }
+}
+
+function showStatus(message) {
+  status.textContent = message;
+  status.hidden = false;
+  fitDisplays();
 }
 
 clear.addEventListener('click', () => {
@@ -88,7 +123,6 @@ clear.addEventListener('click', () => {
   empty.hidden = false;
   clear.disabled = true;
 });
-document.querySelector('#restart').addEventListener('click', () => location.reload());
 
 let runtime;
 let time = 0;
@@ -182,9 +216,10 @@ try {
   if (scenes.length) selectScene(0);
   for (const control of controls) control.button.disabled = false;
   for (const scene of scenes) scene.disabled = false;
-  status.textContent = `Keyboard shortcuts ${config.controls.map(control => control.label).join(', ')}`;
+  status.hidden = true;
+  fitDisplays();
   requestAnimationFrame(draw);
 } catch (error) {
-  status.textContent = 'The virtual pedal could not start.';
+  showStatus('The virtual pedal could not start.');
   log(error.message);
 }

@@ -12,7 +12,7 @@ commands from the repository root.
 ```sh
 uv run --frozen python -m cntrl.emulator.web_demo \
   --setup cntrl/maker/roland/fantom-07/rehearsal/browser-demo.toml \
-  --title "MC6 Pro with FANTOM-07" \
+  --title "CNTRL: FANTOM-07" \
   --input-label "Simulated FANTOM-07" \
   --output build/web-demo
 node cntrl/maker/roland/fantom-07/rehearsal/check-web.mjs build/web-demo
