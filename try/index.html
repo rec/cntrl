@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="Try CNTRL on a virtual MIDI foot controller.">
   <title>Try CNTRL</title>
-  <link rel="stylesheet" href="assets/1362739/demo.css">
+  <link rel="stylesheet" href="assets/848362c-906d55ba9a768075/demo.css">
 </head>
 <body>
   <main>
@@ -66,7 +66,9 @@
     if (location.protocol === 'file:') {
       showFallback('The virtual pedal needs to be served over HTTP or HTTPS.');
     } else {
-      import('./assets/1362739/demo.mjs').catch(() => showFallback('The demo files could not load.'));
+      import('./data/b9b8f945be09bb21/config.mjs')
+        .then(({default: config, startDemo}) => startDemo(config))
+        .catch(() => showFallback('The demo files could not load.'));
     }
   </script>
 </body>

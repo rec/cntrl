@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Try CNTRL on a virtual MIDI foot controller.">
+  <title>Try CNTRL</title>
+  <link rel="stylesheet" href="../../assets/848362c-906d55ba9a768075/demo.css">
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <h1 id="demo-title">CNTRL</h1>
+    </header>
+    <div class="workspace">
+      <section class="pedal" aria-label="Virtual MIDI foot controller">
+        <p id="status" role="status">Loading the virtual pedal…</p>
+        <div class="faceplate" id="faceplate">
+          <div id="screens"></div>
+          <div id="switches" aria-label="Footswitches"></div>
+        </div>
+      </section>
+      <aside class="tools" aria-label="MIDI controls and activity">
+        <section class="instrument" id="instrument" aria-labelledby="instrument-title" hidden>
+          <h2 id="instrument-title">Simulated MIDI input</h2>
+          <div class="scene-picker" id="scenes" aria-label="Choose a scene"></div>
+          <div class="local-midi scene-input">
+            <button type="button" class="plain" id="connect-midi-input" disabled>Connect MIDI Input</button>
+            <select id="local-midi-input" aria-label="Local MIDI input port" hidden>
+              <option value="">Simulated picker only</option>
+            </select>
+            <p role="status" id="local-midi-input-status"></p>
+          </div>
+        </section>
+        <section class="monitor" aria-labelledby="monitor-title">
+          <header>
+            <h2 id="monitor-title">MIDI output</h2>
+            <button type="button" class="plain" id="clear" disabled>Clear</button>
+          </header>
+          <div class="local-midi">
+            <button type="button" class="plain" id="connect-midi">Connect MIDI Output</button>
+            <select id="local-midi-port" aria-label="Local MIDI output port" hidden>
+              <option value="">Simulated output</option>
+            </select>
+            <p id="local-midi-status" role="status">Simulated output</p>
+          </div>
+          <p id="empty">Press a footswitch to see its messages.</p>
+          <ol id="events" aria-label="Recent MIDI messages"></ol>
+        </section>
+      </aside>
+    </div>
+    <footer class="links">
+      <a href="../../../emulator/">Emulator guide</a>
+      <a href="https://github.com/rec/cntrl">Source</a>
+    </footer>
+    <noscript>This demo needs JavaScript and WebAssembly.</noscript>
+  </main>
+  <script>
+    const showFallback = message => {
+      const link = document.createElement('a');
+      link.href = 'https://rec.github.io/cntrl/try/';
+      link.textContent = 'Open the online demo';
+      document.querySelector('#status').replaceChildren(message, ' ', link);
+    };
+    if (location.protocol === 'file:') {
+      showFallback('The virtual pedal needs to be served over HTTP or HTTPS.');
+    } else {
+      import('./data/eaff579adc63cbbd/config.mjs')
+        .then(({default: config, startDemo}) => startDemo(config))
+        .catch(() => showFallback('The demo files could not load.'));
+    }
+  </script>
+</body>
+</html>
