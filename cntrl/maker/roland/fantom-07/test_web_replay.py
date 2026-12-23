@@ -111,6 +111,17 @@ def test_web_gui_replays_the_desktop_scene_arp_inputs(
             emcc=emcc,
         )
     )
+    web_demo.build(
+        web_demo.WebDemo(
+            setup=REHEARSAL / 'rehearsal.toml',
+            output=output,
+            demo='rehearsal',
+            title='CNTRL rehearsal',
+            emcc=str(tmp_path / 'unused-compiler'),
+        )
+    )
+    assert len(list(output.rglob('emulator.wasm'))) == 1
+    assert len(list(output.rglob('emulator.data'))) == 1
     result = subprocess.run(
         [node, str(REHEARSAL / 'replay-web.mjs'), str(output)],
         input=json.dumps(requests),

@@ -7,7 +7,7 @@ import {runInNewContext} from 'node:vm';
 const directory = resolve(process.argv[2]);
 const page = readFileSync(resolve(directory, 'index.html'), 'utf8');
 const startup = page.match(/<script>([\s\S]*?)<\/script>/);
-const browserAssets = page.match(/import\('\.\/([^']+)\/demo\.mjs'\)/);
+const browserAssets = page.match(/import\('\.\/([^']+)\/config\.mjs'\)/);
 assert.ok(startup);
 assert.ok(browserAssets);
 const fallback = [];
@@ -22,15 +22,13 @@ assert.match(fallback[0], /HTTP or HTTPS/);
 assert.equal(fallback[2].href, 'https://rec.github.io/cntrl/try/');
 
 const assets = resolve(directory, browserAssets[1]);
-process.chdir(assets);
-const {default: config} = await import(pathToFileURL(resolve(assets, 'config.mjs')));
-const {localMidiOutput, localSceneInput, midiMessages, startEmulator, updateDisplay} = await import(
-  pathToFileURL(resolve(assets, 'runtime.mjs'))
+const {default: config, localMidiOutput, localSceneInput, midiMessages, runtime, startEmulator, updateDisplay} = await import(
+  pathToFileURL(resolve(assets, 'config.mjs'))
 );
 assert.equal(config.layout.faceplate, 'mc6-pro.svg');
 assert.equal(config.layout.width, 1200);
 assert.equal(config.layout.height, 640);
-assert.match(readFileSync(config.layout.faceplate, 'utf8'), /<title>MC6 Pro front panel<\/title>/);
+assert.match(readFileSync(new URL(config.layout.faceplate, runtime), 'utf8'), /<title>MC6 Pro front panel<\/title>/);
 assert.ok(config.controls.find(c => c.label === 'D').placement.y < config.displays[0].placement.y);
 assert.ok(config.controls.find(c => c.label === 'A').placement.y > config.displays[0].placement.y);
 const displays = config.displays.map(({width, height}) => ({

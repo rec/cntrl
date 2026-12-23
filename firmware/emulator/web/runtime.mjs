@@ -4,18 +4,32 @@ const decoder = new TextDecoder();
 
 export async function startEmulator(config, receive) {
   let starting = true;
+  const isLocal = import.meta.url.startsWith('file:') && typeof process !== 'undefined';
+  const localPath = isLocal ? (await import('node:url')).fileURLToPath : null;
+  const readFile = isLocal ? (await import('node:fs/promises')).readFile : async url => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Could not load ${url.pathname} (${response.status})`);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  const files = Promise.all(Object.entries(config.files).map(async ([name, path]) => [
+    path, await readFile(new URL(name, config.url)),
+  ]));
   let startupError;
-  const module = await createEmulator({
+  const [module, data] = await Promise.all([createEmulator({
     noInitialRun: true,
-    locateFile(path, prefix) {
-      // Emscripten resolves the data package against the page by default.
-      return typeof window === 'undefined' ? prefix + path : new URL(path, import.meta.url).href;
+    locateFile(path) {
+      const url = new URL(path, import.meta.url);
+      return localPath ? localPath(url) : url.href;
     },
     cntrlFrame(frame) {
       if (starting && frame[0] === 3) startupError = decoder.decode(frame.subarray(1));
       receive(frame);
     },
-  });
+  }), files]);
+  for (const [path, bytes] of data) {
+    module.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+    module.FS.writeFile(path, bytes);
+  }
   module.callMain(config.arguments);
   starting = false;
   if (startupError) throw new Error(startupError);
