@@ -25,6 +25,13 @@
         <section class="instrument" id="instrument" aria-labelledby="instrument-title" hidden>
           <h2 id="instrument-title">Simulated MIDI input</h2>
           <div class="scene-picker" id="scenes" aria-label="Choose a scene"></div>
+          <div class="local-midi scene-input">
+            <button type="button" class="plain" id="connect-midi-input" disabled>Connect MIDI Input</button>
+            <select id="local-midi-input" aria-label="Local MIDI input port" hidden>
+              <option value="">Simulated picker only</option>
+            </select>
+            <p role="status" id="local-midi-input-status"></p>
+          </div>
         </section>
         <section class="monitor" aria-labelledby="monitor-title">
           <header>

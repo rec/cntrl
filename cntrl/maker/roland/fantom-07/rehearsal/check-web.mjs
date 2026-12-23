@@ -24,7 +24,7 @@ assert.equal(fallback[2].href, 'https://rec.github.io/cntrl/try/');
 const assets = resolve(directory, browserAssets[1]);
 process.chdir(assets);
 const {default: config} = await import(pathToFileURL(resolve(assets, 'config.mjs')));
-const {localMidiOutput, midiMessages, startEmulator, updateDisplay} = await import(
+const {localMidiOutput, localSceneInput, midiMessages, startEmulator, updateDisplay} = await import(
   pathToFileURL(resolve(assets, 'runtime.mjs'))
 );
 assert.equal(config.layout.faceplate, 'mc6-pro.svg');
@@ -57,10 +57,14 @@ const browser = {
 };
 let connectOutput;
 const connect = {addEventListener(_, listener) { connectOutput = listener; }};
-const picker = new EventTarget();
-picker.options = [{value: ''}];
-picker.append = option => picker.options.push(option);
-picker.ownerDocument = {createElement: () => ({})};
+function portPicker() {
+  const picker = new EventTarget();
+  picker.options = [{value: ''}];
+  picker.append = option => picker.options.push(option);
+  picker.ownerDocument = {createElement: () => ({})};
+  return picker;
+}
+const picker = portPicker();
 const midiStatus = {};
 const local = localMidiOutput(browser, connect, picker, midiStatus);
 const receiveMidi = midiMessages((_, bytes) => {
@@ -72,6 +76,25 @@ const emulator = await startEmulator(config, frame => {
   if (frame[0] === 2) receiveMidi(frame[9], frame.subarray(10));
   if (frame[0] === 3 || frame[0] === 10) failures.push(new TextDecoder().decode(frame.subarray(1)));
 });
+const input = Object.assign(new EventTarget(), {id: 'fantom-in', name: 'FANTOM-07', state: 'connected'});
+const inputAccess = Object.assign(new EventTarget(), {inputs: new Map([[input.id, input]])});
+const inputBrowser = {async requestMIDIAccess(options) {
+  assert.equal(options, undefined);
+  return inputAccess;
+}};
+let connectInput;
+const inputButton = {addEventListener(_, listener) { connectInput = listener; }};
+const inputPicker = portPicker();
+const inputStatus = {};
+const sceneSelections = [];
+function selectScene(index) {
+  sceneSelections.push(index);
+  emulator.midi(config.scenes[index].midi);
+}
+localSceneInput(inputBrowser, inputButton, inputPicker, inputStatus, config.scenes, selectScene);
+function receiveScene(...bytes) {
+  input.dispatchEvent(Object.assign(new Event('midimessage'), {data: Uint8Array.from(bytes)}));
+}
 let time = 0;
 function advance(elapsed) {
   emulator.advance(time += elapsed);
@@ -87,7 +110,7 @@ function press(label) {
 
 advance(1000000);
 assert.deepEqual(config.scenes.map(s => s.name), ['Keyboard Layers', 'MIDI Modulation']);
-emulator.midi(config.scenes[0].midi);
+selectScene(0);
 advance(300000);
 assert.ok(displays.every(d => d.dirty && d.image.data.some(v => v === 255)));
 assert.ok(displays.some(d => d.image.data.some((v, i, rgb) =>
@@ -112,7 +135,19 @@ press('A');
 press('B');
 press('C');
 advance(1500000);
-emulator.midi(config.scenes[1].midi);
+await connectInput();
+assert.deepEqual(inputPicker.options.map(option => option.value), ['', input.id]);
+receiveScene(0xcf, 1);
+assert.deepEqual(sceneSelections, [0]);
+inputPicker.value = input.id;
+inputPicker.dispatchEvent(new Event('change'));
+receiveScene(0xbf, 0, 85);
+receiveScene(0xbf, 32, 0);
+receiveScene(0xce, 1);
+receiveScene(0xcf, 2);
+assert.deepEqual(sceneSelections, [0]);
+receiveScene(0xcf, 1);
+assert.deepEqual(sceneSelections, [0, 1]);
 advance(2000000);
 assert.ok(displays.some((d, i) => d.image.data.some((v, j) => v !== firstScene[i][j])));
 press('B');
@@ -129,6 +164,16 @@ assert.deepEqual(messages.filter(([status, controller]) => status === 0xb0 && co
 assert.ok(!messages.some(([status]) => status >> 4 === 12));
 assert.deepEqual(failures, []);
 assert.deepEqual(sent, messages);
+input.state = 'disconnected';
+inputAccess.dispatchEvent(new Event('statechange'));
+assert.match(inputStatus.textContent, /disconnected/);
+assert.equal(inputPicker.value, '');
+input.state = 'connected';
+inputAccess.dispatchEvent(new Event('statechange'));
+receiveScene(0xcf, 0);
+assert.deepEqual(sceneSelections, [0, 1]);
+selectScene(0);
+assert.deepEqual(sceneSelections, [0, 1, 0]);
 assert.ok(groups.every(bytes => bytes.at(-1) === 0xf7));
 local.send([0x92, 60, 90]);
 picker.value = '';

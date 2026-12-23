@@ -122,6 +122,14 @@ against the working preset. Pressing a pad can produce several messages.
 
 ## Try the rest
 
+In the web demo, choose **Connect MIDI Input**, grant MIDI access, and select
+the FANTOM-07 or the interface connected to its MIDI Out. On the FANTOM,
+enable **Transmit Program Change** and set the **Scene Control Channel** to
+16. The demo maps Program Changes 1 and 2 to **Keyboard Layers** and **MIDI
+Modulation**. It matches the channel and program number, so use two distinct
+program numbers even when your Scenes are in different banks. The simulated
+picker stays available and MIDI output can be connected separately.
+
 Open [the rehearsal exercises](features.md) to try the fade, reverb, MIDI
 phrase, arpeggiator, monitor and display settings. The setup runs in the
 emulator and on the pedal. Verify the FANTOM's audible response and the

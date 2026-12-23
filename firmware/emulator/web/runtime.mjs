@@ -130,15 +130,7 @@ export function localMidiOutput(browser, connect, picker, status) {
     const ports = Array.from(access.outputs.values()).filter(port => port.state === 'connected');
     const disconnected = output && !ports.includes(output);
     if (disconnected) stop('Local MIDI port disconnected. Simulated output.');
-    picker.options.length = 1;
-    for (const port of ports) {
-      const option = picker.ownerDocument.createElement('option');
-      option.value = port.id;
-      option.textContent = port.name || 'Unnamed MIDI port';
-      picker.append(option);
-    }
-    picker.value = output?.id ?? '';
-    picker.disabled = ports.length === 0;
+    updateMidiPortOptions(picker, ports, output);
     if (!output && !disconnected) {
       status.textContent = ports.length ? 'Choose a local MIDI port.' : 'No local MIDI output ports available. Simulated output.';
     }
@@ -193,4 +185,71 @@ export function localMidiOutput(browser, connect, picker, status) {
       }
     },
   };
+}
+
+export function localSceneInput(browser, connect, picker, status, scenes, selectScene) {
+  let access;
+  let input;
+
+  function receive({data}) {
+    if (data.length !== 2 || (data[0] & 0xf0) !== 0xc0) return;
+    const matches = scenes.filter(({midi}) => midi[2] === data[0] && midi[3] === data[1]);
+    if (matches.length === 1) selectScene(scenes.indexOf(matches[0]));
+  }
+
+  function stop(message = 'Simulated picker available.') {
+    input?.removeEventListener('midimessage', receive);
+    input = undefined;
+    picker.value = '';
+    status.textContent = message;
+  }
+
+  function refreshPorts() {
+    const ports = Array.from(access.inputs.values()).filter(port => port.state === 'connected');
+    const disconnected = input && !ports.includes(input);
+    if (disconnected) stop('Local MIDI input disconnected.');
+    updateMidiPortOptions(picker, ports, input);
+    if (!input && !disconnected) {
+      status.textContent = ports.length ? 'Choose a local MIDI input.' : 'No local MIDI inputs available.';
+    }
+  }
+
+  connect.disabled = !browser.requestMIDIAccess;
+  if (connect.disabled) status.textContent = 'Local MIDI input is unavailable in this browser.';
+  connect.addEventListener('click', async () => {
+    connect.disabled = true;
+    try {
+      access = await browser.requestMIDIAccess();
+      access.addEventListener('statechange', refreshPorts);
+      refreshPorts();
+      picker.hidden = false;
+      connect.hidden = true;
+    } catch {
+      status.textContent = 'Could not get MIDI input access.';
+    } finally {
+      connect.disabled = false;
+    }
+  });
+  picker.addEventListener('change', () => {
+    const port = access?.inputs.get(picker.value);
+    stop();
+    if (port?.state !== 'connected') return;
+    input = port;
+    picker.value = port.id;
+    port.addEventListener('midimessage', receive);
+    status.textContent = 'Listening for scene changes.';
+  });
+  return stop;
+}
+
+function updateMidiPortOptions(picker, ports, selected) {
+  picker.options.length = 1;
+  for (const port of ports) {
+    const option = picker.ownerDocument.createElement('option');
+    option.value = port.id;
+    option.textContent = port.name || 'Unnamed MIDI port';
+    picker.append(option);
+  }
+  picker.value = selected?.id ?? '';
+  picker.disabled = ports.length === 0;
 }

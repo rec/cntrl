@@ -40,8 +40,9 @@ button:disabled { opacity: .48; cursor: default; }
 .footswitch.held, .has-art .footswitch.held { background: #73c7a055; border-color: #73c7a0; box-shadow: inset 0 0 0 1px #73c7a0; }
 .monitor header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .85rem; }
 .local-midi { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .85rem; }
+.scene-input { margin: .75rem 0 0; }
 .local-midi select { max-width: 100%; font: inherit; color: inherit; }
-#local-midi-status { font-size: .85rem; }
+.local-midi p { font-size: .85rem; }
 #status { margin-bottom: .75rem; font-size: .875rem; }
 h2 { font-size: 1.05rem; margin: 0; }
 #empty { font-size: .9rem; }

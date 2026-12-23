@@ -1,5 +1,5 @@
 import config from './config.mjs';
-import {describeMidi, localMidiOutput, midiMessages, startEmulator, updateDisplay} from './runtime.mjs';
+import {describeMidi, localMidiOutput, localSceneInput, midiMessages, startEmulator, updateDisplay} from './runtime.mjs';
 
 const faceplate = document.querySelector('#faceplate');
 const pedal = faceplate.parentElement;
@@ -11,6 +11,7 @@ const events = document.querySelector('#events');
 const empty = document.querySelector('#empty');
 const clear = document.querySelector('#clear');
 const midiPicker = document.querySelector('#local-midi-port');
+const midiInputPicker = document.querySelector('#local-midi-input');
 const localOutput = localMidiOutput(
   navigator,
   document.querySelector('#connect-midi'),
@@ -207,7 +208,7 @@ function selectScene(index) {
 
 for (const name of ['keydown', 'keyup']) {
   window.addEventListener(name, event => {
-    if (event.target === midiPicker || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target === midiPicker || event.target === midiInputPicker || event.ctrlKey || event.altKey || event.metaKey) return;
     const control = controls.find(value => value.key === event.key.toLowerCase());
     if (!control) return;
     event.preventDefault();
@@ -238,7 +239,18 @@ function draw(now) {
 try {
   runtime = await startEmulator(config, receive);
   advance(1000000);
-  if (scenes.length) selectScene(0);
+  if (scenes.length) {
+    selectScene(0);
+    const stopInput = localSceneInput(
+      navigator,
+      document.querySelector('#connect-midi-input'),
+      midiInputPicker,
+      document.querySelector('#local-midi-input-status'),
+      config.scenes,
+      selectScene,
+    );
+    window.addEventListener('pagehide', () => stopInput());
+  }
   for (const control of controls) control.button.disabled = false;
   for (const scene of scenes) scene.disabled = false;
   status.hidden = true;
