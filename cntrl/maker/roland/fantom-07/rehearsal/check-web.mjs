@@ -24,7 +24,7 @@ assert.equal(fallback[2].href, 'https://rec.github.io/cntrl/try/');
 const assets = resolve(directory, browserAssets[1]);
 process.chdir(assets);
 const {default: config} = await import(pathToFileURL(resolve(assets, 'config.mjs')));
-const {midiMessages, startEmulator, updateDisplay} = await import(
+const {localMidiOutput, midiMessages, startEmulator, updateDisplay} = await import(
   pathToFileURL(resolve(assets, 'runtime.mjs'))
 );
 assert.equal(config.layout.faceplate, 'mc6-pro.svg');
@@ -38,7 +38,35 @@ const displays = config.displays.map(({width, height}) => ({
 }));
 const messages = [];
 const failures = [];
-const receiveMidi = midiMessages((_, bytes) => messages.push(Array.from(bytes)));
+const sent = [];
+const port = {
+  id: 'fantom', name: 'FANTOM-07', state: 'connected',
+  send(bytes) { sent.push(Array.from(bytes)); },
+};
+const otherPort = {id: 'other', name: 'Other port', state: 'connected', send: assert.fail};
+const access = new EventTarget();
+access.outputs = new Map([[port.id, port], [otherPort.id, otherPort]]);
+access.sysexEnabled = true;
+let requests = 0;
+const browser = {
+  async requestMIDIAccess(options) {
+    assert.deepEqual(options, {sysex: true});
+    if (++requests === 1) throw new DOMException('Denied', 'NotAllowedError');
+    return access;
+  },
+};
+let connectOutput;
+const connect = {addEventListener(_, listener) { connectOutput = listener; }};
+const picker = new EventTarget();
+picker.options = [{value: ''}];
+picker.append = option => picker.options.push(option);
+picker.ownerDocument = {createElement: () => ({})};
+const midiStatus = {};
+const local = localMidiOutput(browser, connect, picker, midiStatus);
+const receiveMidi = midiMessages((_, bytes) => {
+  messages.push(Array.from(bytes));
+  local.send(bytes);
+});
 const emulator = await startEmulator(config, frame => {
   if (frame[0] === 1) updateDisplay(frame, displays);
   if (frame[0] === 2) receiveMidi(frame[9], frame.subarray(10));
@@ -67,6 +95,20 @@ assert.ok(displays.some(d => d.image.data.some((v, i, rgb) =>
 )));
 const firstScene = displays.map(d => d.image.data.slice());
 press('A');
+assert.equal(requests, 0);
+assert.deepEqual(sent, []);
+messages.length = 0;
+
+await connectOutput();
+assert.match(midiStatus.textContent, /Could not get MIDI and SysEx access/);
+assert.equal(connect.disabled, false);
+await connectOutput();
+assert.deepEqual(picker.options.map(option => option.value), ['', port.id, otherPort.id]);
+assert.equal(picker.value, '');
+assert.deepEqual(sent, []);
+picker.value = port.id;
+picker.dispatchEvent(new Event('change'));
+press('A');
 press('B');
 press('C');
 advance(1500000);
@@ -86,4 +128,30 @@ assert.ok(new Set(messages.filter(([status, controller]) => status === 0xb0 && c
 assert.deepEqual(messages.filter(([status, controller]) => status === 0xb0 && controller === 11).map(bytes => bytes[2]), [96, 64, 32, 0]);
 assert.ok(!messages.some(([status]) => status >> 4 === 12));
 assert.deepEqual(failures, []);
+assert.deepEqual(sent, messages);
+assert.ok(groups.every(bytes => bytes.at(-1) === 0xf7));
+local.send([0x92, 60, 90]);
+picker.value = '';
+picker.dispatchEvent(new Event('change'));
+assert.deepEqual(sent.at(-1), [0x82, 60, 0]);
+local.send([0xb0, 1, 21]);
+assert.deepEqual(sent.at(-1), [0x82, 60, 0]);
+picker.value = port.id;
+picker.dispatchEvent(new Event('change'));
+port.state = 'disconnected';
+access.dispatchEvent(new Event('statechange'));
+assert.match(midiStatus.textContent, /disconnected/);
+assert.equal(picker.value, '');
+port.state = 'connected';
+access.dispatchEvent(new Event('statechange'));
+local.send([0xb0, 1, 22]);
+assert.deepEqual(sent.at(-1), [0x82, 60, 0]);
+
+const longSysEx = [0xf0, ...Array.from({length: 70}, (_, i) => i), 0xf7];
+const assembled = [];
+const collect = midiMessages((_, bytes) => assembled.push(bytes));
+for (let offset = 0; offset < longSysEx.length; offset += 3) {
+  collect(0, longSysEx.slice(offset, offset + 3));
+}
+assert.deepEqual(assembled, [longSysEx]);
 console.log('Browser emulator rendered both FANTOM-07 scenes and sent the expected MIDI.');

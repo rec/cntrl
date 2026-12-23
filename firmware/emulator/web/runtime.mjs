@@ -84,19 +84,112 @@ export function describeMidi(bytes) {
 export function midiMessages(receive) {
   const pending = new Map();
   return (endpoint, bytes) => {
-    if (bytes[0] === 0xf0) pending.set(endpoint, {bytes: [], size: 0});
-    const message = pending.get(endpoint);
-    if (!message || bytes[0] >= 0xf8) {
-      receive(endpoint, bytes, bytes.length);
+    const status = bytes[0];
+    if (status >= 0xf8) {
+      receive(endpoint, bytes);
       return;
     }
-    for (const byte of bytes) {
-      if (message.size < 64) message.bytes.push(byte);
-      message.size++;
+    if (status === 0xf0) pending.set(endpoint, []);
+    else if (status >= 0x80 && status !== 0xf7) {
+      pending.delete(endpoint);
+      receive(endpoint, bytes);
+      return;
     }
+    const message = pending.get(endpoint);
+    if (!message) return;
+    message.push(...bytes);
     if (bytes[bytes.length - 1] === 0xf7) {
       pending.delete(endpoint);
-      receive(endpoint, message.bytes, message.size);
+      receive(endpoint, message);
     }
+  };
+}
+
+export function localMidiOutput(browser, connect, picker, status) {
+  let access;
+  let output;
+  const notes = new Set();
+
+  function stop(message = 'Simulated output') {
+    const previous = output;
+    output = undefined;
+    if (previous?.state === 'connected') {
+      try {
+        for (const note of notes) previous.send([0x80 | (note >> 7), note & 0x7f, 0]);
+      } catch {
+        message = 'Could not release notes on the local port. Simulated output.';
+      }
+    }
+    notes.clear();
+    picker.value = '';
+    status.textContent = message;
+  }
+
+  function refreshPorts() {
+    const ports = Array.from(access.outputs.values()).filter(port => port.state === 'connected');
+    const disconnected = output && !ports.includes(output);
+    if (disconnected) stop('Local MIDI port disconnected. Simulated output.');
+    picker.options.length = 1;
+    for (const port of ports) {
+      const option = picker.ownerDocument.createElement('option');
+      option.value = port.id;
+      option.textContent = port.name || 'Unnamed MIDI port';
+      picker.append(option);
+    }
+    picker.value = output?.id ?? '';
+    picker.disabled = ports.length === 0;
+    if (!output && !disconnected) {
+      status.textContent = ports.length ? 'Choose a local MIDI port.' : 'No local MIDI output ports available. Simulated output.';
+    }
+  }
+
+  if (!browser.requestMIDIAccess) {
+    connect.disabled = true;
+    status.textContent = 'Local MIDI output is unavailable in this browser. Simulated output.';
+  }
+  connect.addEventListener('click', async () => {
+    connect.disabled = true;
+    try {
+      const midiAccess = await browser.requestMIDIAccess({sysex: true});
+      if (!midiAccess.sysexEnabled) {
+        status.textContent = 'SysEx permission is required for FANTOM layer switching. Simulated output.';
+        return;
+      }
+      access = midiAccess;
+      access.addEventListener('statechange', refreshPorts);
+      refreshPorts();
+      picker.hidden = false;
+      connect.hidden = true;
+    } catch {
+      status.textContent = 'Could not get MIDI and SysEx access. Simulated output.';
+    } finally {
+      connect.disabled = false;
+    }
+  });
+  picker.addEventListener('change', () => {
+    const selected = picker.value;
+    stop();
+    const port = access?.outputs.get(selected);
+    if (port?.state !== 'connected') return;
+    output = port;
+    picker.value = selected;
+    status.textContent = 'Sending to the selected local MIDI port.';
+  });
+
+  return {
+    stop,
+    send(bytes) {
+      if (!output) return;
+      try {
+        output.send(bytes);
+        const [statusByte, number, velocity] = bytes;
+        const kind = statusByte & 0xf0;
+        const note = ((statusByte & 0x0f) << 7) | number;
+        if (kind === 0x90 && velocity) notes.add(note);
+        else if (kind === 0x80 || kind === 0x90) notes.delete(note);
+      } catch {
+        stop('Could not send to the local MIDI port. Simulated output.');
+      }
+    },
   };
 }

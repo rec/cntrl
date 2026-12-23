@@ -1,5 +1,5 @@
 import config from './config.mjs';
-import {describeMidi, midiMessages, startEmulator, updateDisplay} from './runtime.mjs';
+import {describeMidi, localMidiOutput, midiMessages, startEmulator, updateDisplay} from './runtime.mjs';
 
 const faceplate = document.querySelector('#faceplate');
 const pedal = faceplate.parentElement;
@@ -10,6 +10,13 @@ const status = document.querySelector('#status');
 const events = document.querySelector('#events');
 const empty = document.querySelector('#empty');
 const clear = document.querySelector('#clear');
+const midiPicker = document.querySelector('#local-midi-port');
+const localOutput = localMidiOutput(
+  navigator,
+  document.querySelector('#connect-midi'),
+  midiPicker,
+  document.querySelector('#local-midi-status'),
+);
 const decoder = new TextDecoder();
 
 document.title = config.title;
@@ -103,9 +110,10 @@ function log(message, detail = '') {
   clear.disabled = false;
 }
 
-const receiveMidi = midiMessages((endpoint, bytes, size) => {
-  const hex = Array.from(bytes, v => v.toString(16).padStart(2, '0')).join(' ').toUpperCase();
-  const suffix = size > bytes.length ? ` … (${size} bytes)` : '';
+const receiveMidi = midiMessages((endpoint, bytes) => {
+  localOutput.send(bytes);
+  const hex = Array.from(bytes.slice(0, 64), v => v.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+  const suffix = bytes.length > 64 ? ` … (${bytes.length} bytes)` : '';
   log(describeMidi(bytes), `${config.endpoints[endpoint]} · ${hex}${suffix}`);
 });
 
@@ -126,6 +134,8 @@ function receive(frame) {
       break;
   }
 }
+
+window.addEventListener('pagehide', () => localOutput.stop());
 
 function showStatus(message) {
   status.textContent = message;
@@ -197,7 +207,7 @@ function selectScene(index) {
 
 for (const name of ['keydown', 'keyup']) {
   window.addEventListener(name, event => {
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.target === midiPicker || event.ctrlKey || event.altKey || event.metaKey) return;
     const control = controls.find(value => value.key === event.key.toLowerCase());
     if (!control) return;
     event.preventDefault();

@@ -25,6 +25,11 @@ per firmware pixel. On narrower windows, the faceplate scrolls horizontally.
 The check runs the same Wasm and frame decoder, selects both scenes and
 verifies the outgoing MIDI.
 
+The demo starts with simulated output. To send to a local device, choose
+**Connect MIDI Output**, grant MIDI and SysEx access, and select a port. The
+FANTOM-07 layer switches use SysEx. Choose **Simulated output** to stop sending
+to the port. The MIDI log stays active in either mode.
+
 The public copy lives under `try/` on the existing GitHub Pages branch.
 Publish the contents of the build output in that directory alongside the
 documentation.

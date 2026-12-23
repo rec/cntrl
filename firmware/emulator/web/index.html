@@ -31,6 +31,13 @@
             <h2 id="monitor-title">MIDI output</h2>
             <button type="button" class="plain" id="clear" disabled>Clear</button>
           </header>
+          <div class="local-midi">
+            <button type="button" class="plain" id="connect-midi">Connect MIDI Output</button>
+            <select id="local-midi-port" aria-label="Local MIDI output port" hidden>
+              <option value="">Simulated output</option>
+            </select>
+            <p id="local-midi-status" role="status">Simulated output</p>
+          </div>
           <p id="empty">Press a footswitch to see its messages.</p>
           <ol id="events" aria-label="Recent MIDI messages"></ol>
         </section>
