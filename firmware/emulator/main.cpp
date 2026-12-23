@@ -869,8 +869,11 @@ void Session::command(const std::vector<uint8_t> &bytes) {
     } else if (p[0] == 7 && length == 5) {
         std::srand(u32(p + 1));
         if (const auto *settings = documents.document().arpeggiator_settings()) {
-            std::array<uint8_t,50> configuration{}; std::copy(settings,settings + configuration.size(),configuration.begin());
-            put32(configuration.data() + 46,u32(p + 1)); board.midi_runtime.arpeggiator.configure(configuration.data()); settle();
+            std::array<uint8_t,52> configuration{};
+            std::copy_n(settings,settings[4] == 2 ? configuration.size() : 50,configuration.begin());
+            put32(configuration.data() + 46,u32(p + 1));
+            board.midi_runtime.arpeggiator.configure(configuration.data());
+            settle();
         }
     }
     else if (p[0] == 8 && length == 2 && p[1] <= 1) { board.browse_page(p[1]); settle(); }

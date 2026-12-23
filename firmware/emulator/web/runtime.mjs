@@ -31,6 +31,7 @@ export async function startEmulator(config, receive) {
   const tickTime = new DataView(tick.buffer);
   tick[0] = 1;
   return {
+    request,
     advance(time) {
       tickTime.setBigUint64(1, BigInt(time), true);
       request(tick);

@@ -25,6 +25,16 @@ per firmware pixel. On narrower windows, the faceplate scrolls horizontally.
 The check runs the same Wasm and frame decoder, selects both scenes and
 verifies the outgoing MIDI.
 
+With Emscripten and Node.js on your path, run the shared scene replay from
+the repository root.
+
+```sh
+uv run --frozen pytest cntrl/maker/roland/fantom-07/test_web_replay.py
+```
+
+The test compares page focus and timed MIDI output from the desktop emulator
+and the browser demo's WebAssembly runtime. It runs without a browser window.
+
 The demo starts with simulated output. To send to a local device, choose
 **Connect MIDI Output**, grant MIDI and SysEx access, and select a port. The
 FANTOM-07 layer switches use SysEx. Choose **Simulated output** to stop sending
