@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <meta name="description" content="Try CNTRL on a virtual MIDI foot controller.">
   <title>Try CNTRL</title>
-  <link rel="stylesheet" href="assets/a128418/demo.css">
+  <link rel="stylesheet" href="assets/f9133d7/demo.css">
 </head>
 <body>
   <main>
@@ -31,6 +31,13 @@
             <h2 id="monitor-title">MIDI output</h2>
             <button type="button" class="plain" id="clear" disabled>Clear</button>
           </header>
+          <div class="local-midi">
+            <button type="button" class="plain" id="connect-midi">Connect MIDI Output</button>
+            <select id="local-midi-port" aria-label="Local MIDI output port" hidden>
+              <option value="">Simulated output</option>
+            </select>
+            <p id="local-midi-status" role="status">Simulated output</p>
+          </div>
           <p id="empty">Press a footswitch to see its messages.</p>
           <ol id="events" aria-label="Recent MIDI messages"></ol>
         </section>
@@ -52,7 +59,7 @@
     if (location.protocol === 'file:') {
       showFallback('The virtual pedal needs to be served over HTTP or HTTPS.');
     } else {
-      import('./assets/a128418/demo.mjs').catch(() => showFallback('The demo files could not load.'));
+      import('./assets/f9133d7/demo.mjs').catch(() => showFallback('The demo files could not load.'));
     }
   </script>
 </body>
