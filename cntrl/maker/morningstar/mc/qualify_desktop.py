@@ -69,6 +69,7 @@ def run(options: Options) -> None:
     folder = workspace / 'project'
     name = f'check-{uuid4().hex[:8]}'
     project.create(folder, 'Desktop qualification', controller)
+    project.add_setup(folder, 'default')
     value = project.add_setup(folder, name, copy_current=True)
     assert name not in original
     application = QtWidgets.QApplication(

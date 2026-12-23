@@ -32,8 +32,8 @@ from ..browser import (
 from ..browser.cli import SetupCopy, SetupDownload, compile_to_file, run_setup
 from ..browser.models import ControlChange, PageRegion, Setup
 from ..browser.setup_sync_store import digest, read_review, write_record
+from ..browser.state import Section
 from ..file_lock import writer_lock
-from ..firmware.distribution import controller_directory
 from ..models import Button
 from . import checkpoint, installation, mirror
 from .backend import Session
@@ -129,9 +129,11 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.find_project_action.setVisible(False)
         menu.addAction('Open Project Folder', self.open_folder)
         menu.addAction('Reload Files', self.reload_project)
+        menu.addAction('Add Config File…', self.add_config)
+        menu.addAction('Edit State…', self.edit_state)
         menu.addAction('History…', self.show_history)
-        menu.addAction('Undo Last Edit…', self.undo_edit)
-        menu.addAction('Save Changes to a File…', self.save_changes_to_file)
+        menu.addAction('Undo Last Setup Edit…', self.undo_edit)
+        menu.addAction('Save Setup Edits to a File…', self.save_changes_to_file)
         menu.addAction('Close Project', self.close_project)
         menu.addSeparator()
         menu.addAction('Quit', self.close)
@@ -146,7 +148,11 @@ class DesktopWindow(QtWidgets.QMainWindow):
         library = self.menuBar().addMenu('Songs')
         library.addAction('Add Song…', self.add_song)
         library.addAction('Add Setlist…', self.add_setlist)
-        library.addAction('Copy Song Library to Pedal…', self.copy_song_library)
+        library.addAction(
+            'Review Songs from Pedal…',
+            lambda: self.get_pedal_changes(include_songs=True),
+        )
+        library.addAction('Copy Songs to Pedal…', self.copy_song_library)
         self.start_page()
         if self.preferences.installation_request is not None:
             self.statusBar().showMessage('Checking the firmware installation.')
@@ -224,7 +230,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         form.addRow('Name', name)
         form.addRow('Controller', controller)
         selected_sources: list[Path] = []
-        source_label = QtWidgets.QLabel('Two example sounds')
+        source_label = QtWidgets.QLabel('Empty')
         source_label.setWordWrap(True)
         form.addRow('Starting setup', source_label)
         if any(path.glob('*.toml')) or any((path / 'setup').glob('*.toml')):
@@ -243,7 +249,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         if not dialog.exec():
             return
         try:
-            value = project.create(
+            project.create(
                 path,
                 name.text().strip() or path.name,
                 str(controller.currentData()),
@@ -253,9 +259,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.report(error)
             return
         self.open_project(path)
-        self.record_history(
-            path, 'Create default setup', value.setups[value.current].sources
-        )
+        self.record_history(path, 'Create project', selected_sources)
 
     def choose_project(self) -> None:
         folder = QtWidgets.QFileDialog.getExistingDirectory(self, 'Open Project')
@@ -304,7 +308,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
         try:
             value = project.load(folder)
             try:
-                settings = project.current_settings(folder, value)
+                settings = (
+                    project.current_settings(folder, value) if value.current else None
+                )
             except project.FileChanges as error:
                 conflict = error
                 settings = project.current_settings(folder, value, check_files=False)
@@ -326,9 +332,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.folder = folder
         self.find_project_action.setVisible(False)
         self.setup_key = value.current
-        self.setWindowTitle(
-            f'{value.name} · {value.setups[value.current].name} — CNTRL'
-        )
+        self.setWindowTitle(f'{value.name} · {value.current or "No setup"} — CNTRL')
         central = QtWidgets.QWidget()
         rows = QtWidgets.QHBoxLayout(central)
         panes = QtWidgets.QSplitter(self.pane_orientation())
@@ -341,8 +345,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
         editor = QtWidgets.QWidget()
         form = QtWidgets.QFormLayout(editor)
         selections = QtWidgets.QComboBox()
-        for key, setup in value.setups.items():
-            selections.addItem(setup.name, key)
+        for key in value.setup:
+            selections.addItem(key, key)
         selections.setCurrentIndex(selections.findData(value.current))
         selections.currentIndexChanged.connect(
             lambda: self.change_setup(str(selections.currentData()))
@@ -358,6 +362,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 and self.preferences.draft_setup == value.current
             )
             else f'{settings.scrolling.horizontal_duration * 1000:g} ms'
+            if settings
+            else ''
         )
         self.duration = QtWidgets.QLineEdit(duration)
         self.duration.returnPressed.connect(self.save_duration)
@@ -395,6 +401,16 @@ class DesktopWindow(QtWidgets.QMainWindow):
         pull = QtWidgets.QPushButton('Get Changes from Pedal…')
         pull.clicked.connect(self.get_pedal_changes)
         form.addRow(pull)
+        if not value.current:
+            for widget in editor.findChildren(QtWidgets.QWidget):
+                if widget is not new_setup:
+                    widget.hide()
+            self.preview_area.addWidget(
+                QtWidgets.QLabel('Add a setup config or create a new setup.')
+            )
+        add = QtWidgets.QPushButton('Add Config File…')
+        add.clicked.connect(self.add_config)
+        form.addRow(add)
         panes.addWidget(editor)
         panes.setStretchFactor(0, 1)
         same_project = relocated or self.preferences.folder == str(folder)
@@ -439,7 +455,64 @@ class DesktopWindow(QtWidgets.QMainWindow):
         )
         self.update_recent_menu()
         self.save_preferences()
-        QtCore.QTimer.singleShot(0, self.start_preview)
+        if value.current or self.preferences.pedal_preview is not None:
+            QtCore.QTimer.singleShot(0, self.start_preview)
+
+    def choose_section(self, title: str) -> Section | None:
+        if self.folder is None:
+            self.statusBar().showMessage('Open a project first.')
+            return None
+        section, ok = QtWidgets.QInputDialog.getItem(
+            self, title, 'Section', [s.value for s in Section], 0, False
+        )
+        return Section(section) if ok else None
+
+    def add_config(self) -> None:
+        section = self.choose_section('Add Config File')
+        if section is None or self.folder is None:
+            return
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, 'Add Config File', str(self.folder), 'TOML files (*.toml)'
+        )
+        if not path:
+            return
+        name = ''
+        if section == Section.setup:
+            name, ok = QtWidgets.QInputDialog.getText(
+                self,
+                'Add Config File',
+                'Existing or new setup',
+                text=self.setup_key or Path(path).stem,
+            )
+            if not ok:
+                return
+        try:
+            project.update_state(self.folder, section, configs=[Path(path)], name=name)
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+            return
+        self.record_history(self.folder, f'Add {Path(path).name}')
+        self.open_project(self.folder)
+
+    def edit_state(self) -> None:
+        section = self.choose_section('Edit State')
+        if section is None or self.folder is None:
+            return
+        field, ok = QtWidgets.QInputDialog.getText(self, 'Edit State', 'Field')
+        if not ok:
+            return
+        expression, ok = QtWidgets.QInputDialog.getMultiLineText(
+            self, 'Edit State', 'TOML value'
+        )
+        if not ok:
+            return
+        try:
+            project.edit_field(self.folder, section, field, expression)
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+            return
+        self.record_history(self.folder, f'Edit {section} {field}')
+        self.open_project(self.folder)
 
     def pane_orientation(self) -> QtCore.Qt.Orientation:
         if self.width() < 850:
@@ -465,6 +538,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         duplicate = choice.addButton(
             'Copy Current Setup', QtWidgets.QMessageBox.ButtonRole.ActionRole
         )
+        duplicate.setEnabled(bool(self.setup_key))
         choice.addButton(QtWidgets.QMessageBox.StandardButton.Cancel)
         choice.exec()
         selected = choice.clickedButton()
@@ -479,7 +553,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             return
         self.open_project(self.folder)
         self.record_history(
-            self.folder, f'Create setup {name}', value.setups[value.current].sources
+            self.folder, f'Create setup {name}', value.selected().configs
         )
 
     def change_setup(self, key: str) -> None:
@@ -506,7 +580,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         except (OSError, ValueError) as error:
             self.report(error)
             return
-        self.statusBar().showMessage(f'Saved in {value.setups[value.current].name}')
+        self.statusBar().showMessage(f'Saved in {value.current}')
         self.preferences = self.preferences.model_copy(
             update={'draft': '', 'draft_setup': ''}
         )
@@ -577,7 +651,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     if choice.controller
                     else None
                 )
-                value = project.set_switch(
+                project.set_switch(
                     self.folder,
                     self.setup_key,
                     choice.switch,
@@ -598,9 +672,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 update={'switch_draft': None}
             )
             self.record_history(self.folder, f'Change switch {choice.switch}')
-            self.statusBar().showMessage(
-                f'Saved in {value.setups[self.setup_key].name}'
-            )
+            self.statusBar().showMessage(f'Saved in {self.setup_key}')
             self.open_project(self.folder)
         dialog.deleteLater()
 
@@ -716,8 +788,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         if self.folder is None or self.preview_bundle is None:
             return
         try:
-            value = project.load(self.folder)
-            name = value.setups[self.setup_key].name
+            name = self.setup_key
             binary = setup_bundle.unpack(self.preview_bundle.read_bytes())[name]
             compiled = Setup.model_validate(tomlkit.parse(resolved.export(binary)))
             dialog = PageEditor(compiled.regions, self)
@@ -755,18 +826,18 @@ class DesktopWindow(QtWidgets.QMainWindow):
             return
         try:
             value = project.load(self.folder)
-            setup = value.setups[value.current]
+            setup = value.selected()
             prior, subject = project_history.prior_setup(
                 self.folder, value.current, setup
             )
             if not self.confirm(
-                'Undo Last Edit', f'Return {setup.name} to “{subject}”?'
+                'Undo Last Setup Edit', f'Return {value.current} to “{subject}”?'
             ):
                 return
             project.save_changes(
                 self.folder,
                 value.current,
-                prior.changes,
+                prior.edits,
                 previous=setup,
                 removed=prior.removed,
                 target=self.preview.session.target
@@ -776,7 +847,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
             return
-        self.record_history(self.folder, f'Undo last edit to {setup.name}')
+        self.record_history(self.folder, f'Undo last edit to {value.current}')
         self.open_project(self.folder)
 
     def save_changes_to_file(self) -> None:
@@ -784,15 +855,13 @@ class DesktopWindow(QtWidgets.QMainWindow):
             return
         try:
             value = project.load(self.folder)
-            setup = value.setups[value.current]
-            if not setup.changes and not setup.removed:
-                raise project.ProjectError(
-                    'This setup has no changes to move to a file.'
-                )
-            suggested = self.folder / 'setup' / f'{setup.name}-changes.toml'
+            setup = value.selected()
+            if not setup.edits and not setup.removed:
+                raise project.ProjectError('This setup has no edits to move to a file.')
+            suggested = self.folder / 'setup' / f'{value.current}-changes.toml'
             path, _ = QtWidgets.QFileDialog.getSaveFileName(
                 self,
-                'Save Changes to a File',
+                'Save Setup Edits to a File',
                 str(suggested),
                 'TOML files (*.toml)',
                 options=QtWidgets.QFileDialog.Option.DontConfirmOverwrite,
@@ -817,7 +886,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.report(error)
             return
         self.record_history(
-            self.folder, f'Save {setup.name} changes to {file.name}', [file]
+            self.folder, f'Save {value.current} changes to {file.name}', [file]
         )
         self.open_project(self.folder)
 
@@ -849,7 +918,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     source = storage / 'starter.toml'
                     source.write_text(tomlkit.dumps(project.STARTER))
                 elif pedal is None:
-                    storage = folder / '.cntrl' / 'preview' / self.setup_key
+                    storage = project_songs.preview_storage(folder, 'preview')
                     source = folder / project.PROJECT_FILE
                 else:
                     storage = folder / pedal.directory
@@ -1086,6 +1155,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             return
         try:
             value = project.load(self.folder)
+            if not value.current:
+                self.open_project(self.folder)
+                return
             if self.preview is not None:
                 project.validate_preview(
                     self.folder, value, self.preview.session.target
@@ -1110,20 +1182,17 @@ class DesktopWindow(QtWidgets.QMainWindow):
             return
         try:
             value = project.load(self.folder)
-            setup = value.setups[self.setup_key]
+            setup = value.selected()
             use_file: set[str] = set()
             for field, new in conflict.values.items():
                 dialog = QtWidgets.QMessageBox(self)
                 dialog.setWindowTitle('Review File Changes')
                 dialog.setText(field.replace('_', ' ').replace('.', ' / '))
                 duration = field == 'scrolling.horizontal_duration'
-                before = shown_value(setup.base_values[field], duration)
                 file_value = shown_value(new, duration)
-                saved = shown_value(project.change_value(setup, field), duration)
+                saved = shown_value(setup.value(field), duration)
                 dialog.setInformativeText(
-                    f'Previous file value: {before}\n'
-                    f'Current file value: {file_value}\n'
-                    f'Saved edit: {saved}'
+                    f'Current file value: {file_value}\nSaved edit: {saved}'
                 )
                 file_choice = dialog.addButton(
                     'Use File Value', QtWidgets.QMessageBox.ButtonRole.AcceptRole
@@ -1144,7 +1213,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
             return
-        self.record_history(self.folder, 'Review source file edits', setup.sources)
+        self.record_history(self.folder, 'Review source file edits', setup.configs)
         self.open_project(self.folder)
 
     def choose_pedal(self) -> devices.Device | None:
@@ -1184,7 +1253,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 raise
             if device is None:
                 return
-            name = value.setups[value.current].name
+            name = value.current
             if not self.confirm(
                 'Copy to Pedal',
                 f'Copy {name} to {device.label}? '
@@ -1339,9 +1408,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 except (OSError, ValueError, ParseError) as error:
                     QtWidgets.QMessageBox.warning(dialog, title, str(error))
                 else:
-                    self.record_history(
-                        self.folder, f'{title} {name}', [project_songs.LIBRARY_FILE]
-                    )
+                    self.record_history(self.folder, f'{title} {name}')
                     self.open_project(self.folder)
                     return
         except (OSError, ValueError, ParseError) as error:
@@ -1351,8 +1418,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
         if self.folder is None:
             return
         try:
-            document = self.folder / project_songs.LIBRARY_FILE
-            if not document.is_file():
+            library = project_songs.load(self.folder)
+            if not library.songs:
                 raise project.ProjectError('Add a song before copying the library.')
             if (device := self.choose_pedal()) is None:
                 return
@@ -1360,9 +1427,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             with transport.SerialConnection(device.port) as connection:
                 project_sync.check_controller(value, transport.SetupClient(connection))
             if not self.confirm(
-                'Copy Song Library',
-                f'Back up the song library on {device.label}, '
-                'then replace it with this project’s library?',
+                'Copy Songs',
+                f'Back up the songs on {device.label}, '
+                'then replace them with this project’s songs?',
             ):
                 return
             backup = self.folder / '.cntrl' / 'song-backups' / uuid4().hex
@@ -1370,13 +1437,12 @@ class DesktopWindow(QtWidgets.QMainWindow):
             songs.run(songs.Download(directory=backup, port=device.port))
             songs.run(
                 songs.Copy(
-                    document=document,
+                    document=self.folder / project.PROJECT_FILE,
                     port=device.port,
                     overwrite=True,
-                    target=controller_directory(value.controller) / 'target.toml',
                 )
             )
-            self.statusBar().showMessage(f'Song library copied to {device.label}.')
+            self.statusBar().showMessage(f'Songs copied to {device.label}.')
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
 
@@ -1486,7 +1552,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.save_preferences()
         self.statusBar().showMessage(message)
 
-    def get_pedal_changes(self) -> None:
+    def get_pedal_changes(self, *, include_songs: bool = False) -> None:
         if self.folder is None:
             return
         if self.pedal_review is not None:
@@ -1495,14 +1561,18 @@ class DesktopWindow(QtWidgets.QMainWindow):
         try:
             if (device := self.choose_pedal()) is None:
                 return
-            self.review_pedal(device)
+            self.review_pedal(device, include_songs=include_songs)
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
 
-    def review_pedal(self, device: devices.Device) -> None:
+    def review_pedal(
+        self, device: devices.Device, *, include_songs: bool = False
+    ) -> None:
         assert self.folder is not None
         try:
-            report = project_sync.preview(self.folder, device.port)
+            report = project_sync.preview(
+                self.folder, device.port, include_songs=include_songs
+            )
         except project_sync.DifferentSetup as error:
             self.open_pedal_setup(device, error.name)
             return
@@ -1511,7 +1581,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             return
         self.preferences = self.preferences.model_copy(
             update={
-                'pedal_review': report.relative_to(self.folder),
+                'pedal_review': report.relative_to(self.folder)
+                if report.is_relative_to(self.folder)
+                else report,
                 'review_choices': [],
                 'review_serial': device.serial,
                 'review_scroll': 0,
@@ -1523,15 +1595,14 @@ class DesktopWindow(QtWidgets.QMainWindow):
         assert self.folder is not None
         data_files.validate_name(name)
         value = project.load(self.folder)
-        matches = [key for key, setup in value.setups.items() if setup.name == name]
-        if matches:
+        if name in value.setup:
             if self.confirm(
                 'Switch Setup', f'Open {name} to review its pedal changes?'
             ):
                 self.preferences = self.preferences.model_copy(
                     update={'pedal_preview': None}
                 )
-                self.change_setup(matches[0])
+                self.change_setup(name)
             return
         if not self.confirm(
             'Recover Setup',

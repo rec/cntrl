@@ -28,6 +28,7 @@ from cntrl.browser import (
     midi_assets,
     models,
     project,
+    project_songs,
     project_sync,
     resolved,
     setup_sync,
@@ -36,7 +37,7 @@ from cntrl.browser import (
     transport,
 )
 from cntrl.browser.setup_compiler import compile_inputs
-from cntrl.firmware import native_tests
+from cntrl.firmware import distribution, native_tests
 
 if TYPE_CHECKING:
     from pytest_regressions.file_regression import FileRegressionFixture
@@ -568,7 +569,8 @@ def test_setup_copy_infers_target_from_the_selected_pedal(
 def test_project_copy_checks_the_controller_and_uploads_saved_changes(
     bundle_peer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    value = project.create(tmp_path, 'Rehearsal', 'mc6-pro')
+    project.create(tmp_path, 'Rehearsal', 'mc6-pro')
+    value = project.add_setup(tmp_path, 'default')
     project.set_scroll_duration(tmp_path, value.current, '250 ms')
     project.set_switch(tmp_path, value.current, 'B', 'Flute', 'Piano')
     (tmp_path / 'target.toml').write_text(
@@ -635,6 +637,24 @@ def test_project_copy_checks_the_controller_and_uploads_saved_changes(
         settings = project.current_settings(tmp_path, project.load(tmp_path))
         assert settings.scrolling.horizontal_duration == 0.3
         assert base_file.read_bytes() == original
+
+        from cntrl.browser import songs
+
+        monkeypatch.setattr(
+            distribution, 'controller_directory', lambda controller: tmp_path
+        )
+        target = models.Target.model_validate(
+            compiler_inputs.read_document(tmp_path / 'target.toml')
+        )
+        project_songs.add_song(tmp_path, 'Opening', ['Piano', 'Flute'], target)
+        songs.run(songs.Copy(document=tmp_path / project.PROJECT_FILE, port=Path(port)))
+        with transport.SerialConnection(Path(port)) as connection:
+            saved_songs = songs.decode(
+                songs.download(transport.SetupClient(connection))
+            )
+        assert [s.name for s in saved_songs.songs] == ['Opening']
+        report = project_sync.preview(tmp_path, Path(port), include_songs=True)
+        assert not setup_sync_store.read_review(report).changes
 
 
 def test_revision_commands_against_cpp_receiver(peer: Path) -> None:

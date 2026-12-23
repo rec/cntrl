@@ -1,31 +1,20 @@
 """Load and edit the project shared by the desktop and command line."""
 
-import re
 from pathlib import Path
-from typing import Self
-from uuid import uuid4
+from typing import cast
 
 import tomlkit
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    JsonValue,
-    field_serializer,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, JsonValue
 from tomlkit.exceptions import ParseError
 
 from ..file_lock import writer_lock
-from . import data_files, global_config, models
+from . import data_files, device_globals, global_config, models, state
+from .compiler_inputs import instrument_from_source
 from .setup_sync_sources import assign, lookup
-from .setup_sync_store import Value, atomic_output, replace, write_record
+from .setup_sync_store import Value, atomic_output, replace
+from .state import Layer, ProjectError, Section, State, fingerprint, state_file
 
 PROJECT_FILE = 'cntrl-project.toml'
-
-
-class ProjectError(ValueError):
-    """The project could not be opened or saved."""
 
 
 class FileChanges(ProjectError):
@@ -34,48 +23,33 @@ class FileChanges(ProjectError):
         self.values = values
 
 
-class Setup(BaseModel, frozen=True):
-    name: str
-    sources: list[Path] = Field(min_length=1)
-    changes: dict[str, JsonValue] = Field(default_factory=dict)
-    removed: list[str] = Field(default_factory=list)
-    base_values: dict[str, Value] = Field(default_factory=dict)
-
-    @field_serializer('sources', when_used='json')
-    def portable_paths(self, paths: list[Path]) -> list[str]:
-        return [p.as_posix() for p in paths]
-
-    model_config = ConfigDict(extra='forbid')
-
-
-class Project(BaseModel, frozen=True):
+class Metadata(BaseModel, frozen=True):
     name: str
     controller: str
-    current: str
-    setups: dict[str, Setup]
-
-    @model_validator(mode='after')
-    def valid_selection(self) -> Self:
-        if self.current not in self.setups:
-            raise ProjectError('The selected setup is missing from the project.')
-        if any(not re.fullmatch(r'[0-9a-f]{32}', key) for key in self.setups):
-            raise ProjectError('The project contains an invalid setup identifier.')
-        names = [
-            data_files.validate_name(s.name).casefold() for s in self.setups.values()
-        ]
-        if len(set(names)) != len(names):
-            raise ProjectError('Setup names must be distinct.')
-        return self
-
     model_config = ConfigDict(extra='forbid')
+
+
+class Project(State, Metadata, frozen=True):
+    def selected(self) -> Layer:
+        if not self.current:
+            raise ProjectError('Add a setup first.')
+        return self.setup[self.current]
 
 
 def load(folder: Path) -> Project:
     path = folder / PROJECT_FILE
     try:
-        return Project.model_validate(tomlkit.parse(path.read_text()))
+        document = tomlkit.parse(path.read_text())
+        if 'setups' in document:
+            raise ProjectError(
+                f'{path}: old project format. Create a new project and add '
+                'your original config files.'
+            )
+        metadata = Metadata.model_validate(document)
     except (OSError, UnicodeError, ParseError) as error:
         raise ProjectError(f'{path}: {error}') from error
+    saved = state.read(folder)
+    return Project(**metadata.model_dump(), **saved.model_dump())
 
 
 def create(
@@ -86,31 +60,37 @@ def create(
         destination = folder / PROJECT_FILE
         if destination.exists():
             raise ProjectError(f'{folder} already contains a CNTRL project.')
-        key = uuid4().hex
-        starter = Path('setup/default.toml')
-        project = Project(
-            name=name,
-            controller=controller,
-            current=key,
-            setups={key: Setup(name='default', sources=sources or [starter])},
-        )
-        if not sources:
-            path = folder / starter
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with atomic_output(path, exclusive=True) as temporary:
-                temporary.write_text(tomlkit.dumps(STARTER))
-        with atomic_output(destination, exclusive=True) as temporary:
-            temporary.write_text(tomlkit.dumps(project.model_dump(mode='json')))
+        metadata = Metadata(name=name, controller=controller)
+        project = Project(name=name, controller=controller)
+        if sources:
+            project = project.model_copy(
+                update={
+                    'current': 'default',
+                    'setup': {'default': Layer(configs=sources)},
+                }
+            )
+            current_settings(folder, project)
+        path = state_file(folder)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with atomic_output(path, exclusive=True) as temporary:
+            temporary.write_bytes(project.encode(folder))
+        try:
+            with atomic_output(destination, exclusive=True) as temporary:
+                temporary.write_text(tomlkit.dumps(metadata.model_dump()))
+        except OSError:
+            path.unlink()
+            raise
     return project
 
 
 def select(folder: Path, key: str) -> Project:
     with writer_lock(folder / '.cntrl', operation='select setup'):
         project = load(folder)
-        if key not in project.setups:
+        if key not in project.setup:
             raise ProjectError('The setup is no longer in the project.')
         changed = project.model_copy(update={'current': key})
-        write_record(folder / PROJECT_FILE, changed.model_dump(mode='json'))
+        current_settings(folder, changed)
+        changed.save(folder)
         return changed
 
 
@@ -126,25 +106,176 @@ def add_setup(
         raise ProjectError('Choose an existing setup or setup files to start from.')
     with writer_lock(folder / '.cntrl', operation='add setup'):
         project = load(folder)
-        if any(s.name.casefold() == name.casefold() for s in project.setups.values()):
+        if name.casefold() in {k.casefold() for k in project.setup}:
             raise ProjectError(f'A setup named {name} already exists.')
-        key = uuid4().hex
         if copy_current:
-            setup = project.setups[project.current].model_copy(update={'name': name})
+            layer = project.selected()
         elif sources:
-            setup = Setup(name=name, sources=sources)
+            layer = Layer(configs=sources)
         else:
             starter = Path('setup') / f'{name}.toml'
             path = folder / starter
             path.parent.mkdir(parents=True, exist_ok=True)
+            document = dict(STARTER)
+            if 'keys' in instruments(folder, project):
+                document.pop('instruments')
             with atomic_output(path, exclusive=True) as temporary:
-                temporary.write_text(tomlkit.dumps(STARTER))
-            setup = Setup(name=name, sources=[starter])
-        project = project.model_copy(
-            update={'current': key, 'setups': project.setups | {key: setup}}
+                temporary.write_text(tomlkit.dumps(document))
+            layer = Layer(configs=[starter])
+        changed = project.model_copy(
+            update={'current': name, 'setup': project.setup | {name: layer}}
         )
-        write_record(folder / PROJECT_FILE, project.model_dump(mode='json'))
-        return project
+        try:
+            current_settings(folder, changed)
+            changed.save(folder)
+        except (OSError, ValueError, ParseError):
+            if not copy_current and not sources:
+                path.unlink()
+            raise
+        return changed
+
+
+def instruments(
+    folder: Path, value: Project, files: dict[Path, bytes] | None = None
+) -> dict[str, object]:
+    result: dict[str, object] = {}
+    origins: dict[str, str] = {}
+    errors: list[str] = []
+    snapshots: dict[Path, bytes] = {}
+    seen: set[Path] = set()
+    for layer in [value.instr, *value.setup.values(), value.song]:
+        for config in layer.configs:
+            if config in seen:
+                continue
+            seen.add(config)
+            for path, document in data_files.source_documents(
+                folder / config, snapshots=snapshots, overrides=files
+            ):
+                if layer is value.instr and document.keys() - {'instruments'}:
+                    raise ProjectError(
+                        f'{path}: use a setup config for fields outside instruments.'
+                    )
+                if 'instruments' in document:
+                    data_files.merge(
+                        result,
+                        {'instruments': document['instruments']},
+                        origins,
+                        str(path),
+                        '',
+                        False,
+                        errors,
+                    )
+    if errors:
+        raise ProjectError('\n'.join(errors))
+    table = result.get('instruments', {})
+    if not isinstance(table, dict):
+        raise ProjectError('Expected an instruments table.')
+    value.instr.apply(table)
+    for name, raw in table.items():
+        if isinstance(raw, dict) and {'channel', 'output'} <= raw.keys():
+            instrument_from_source(name, raw)
+        elif not isinstance(raw, dict):
+            raise ProjectError(f'{name}: expected an instrument table.')
+    return table
+
+
+def device_document(folder: Path, value: Project) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for path in value.device.configs:
+        document = tomlkit.parse((folder / path).read_text()).unwrap()
+        device_globals.Snapshot.model_validate(document)
+        settings = cast(dict[str, object], result.setdefault('values', {}))
+        settings.update(document.pop('values', {}))
+        result.update(document)
+    result['format'] = 4
+    value.device.apply(result)
+    device_globals.Snapshot.model_validate(result)
+    return result
+
+
+def edit_field(
+    folder: Path, section: Section, field: str, expression: str, *, name: str = ''
+) -> Project:
+    if (
+        section in (Section.setup, Section.song)
+        and field.split('.')[0] == 'instruments'
+    ):
+        raise ProjectError('Edit instruments in the instr section.')
+    if not field or any(not part for part in field.split('.')):
+        raise ProjectError('Enter a field name.')
+    try:
+        document = tomlkit.parse('value = ' + expression).unwrap()
+    except ParseError as error:
+        raise ProjectError(f'Enter a TOML value. {error}') from error
+    if set(document) != {'value'}:
+        raise ProjectError('Enter exactly one TOML value.')
+    return update_state(folder, section, edits={field: document['value']}, name=name)
+
+
+def update_state(
+    folder: Path,
+    section: Section,
+    *,
+    configs: list[Path] | None = None,
+    edits: dict[str, JsonValue] | None = None,
+    removed: list[str] | None = None,
+    name: str = '',
+) -> Project:
+    from . import project_songs
+
+    with writer_lock(folder / '.cntrl', operation='edit State'):
+        value = load(folder)
+        key = name or value.current
+        if section == Section.setup:
+            if not key and configs:
+                key = configs[0].stem
+            if not key:
+                raise ProjectError('Add a setup config first.')
+            data_files.validate_name(key)
+            layer = value.setup.get(key, Layer())
+        else:
+            if name:
+                raise ProjectError('Only setups take a setup name.')
+            layer = getattr(value, section.value)
+        paths = list(layer.configs)
+        for config in configs or []:
+            path = (folder / config).resolve()
+            if path in {
+                state_file(folder).resolve(),
+                (folder / PROJECT_FILE).resolve(),
+            }:
+                raise ProjectError(
+                    'Choose a config file, not the project or State file.'
+                )
+            paths.append(
+                path.relative_to(folder.resolve())
+                if path.is_relative_to(folder.resolve())
+                else path
+            )
+        layer = Layer.model_validate(layer.model_dump() | {'configs': paths})
+        fields = edits or {}
+        clear = removed or []
+        if section == Section.setup:
+            if not paths:
+                raise ProjectError('Add a setup config first.')
+            value = value.model_copy(
+                update={'setup': value.setup | {key: layer}, 'current': key}
+            )
+            if fields or clear:
+                updated = layer.edit(fields, clear)
+                value = with_changes(
+                    folder, value, key, updated.edits, removed=updated.removed
+                )
+        else:
+            value = value.model_copy(update={section.value: layer.edit(fields, clear)})
+        Project.model_validate(value.model_dump())
+        device_document(folder, value)
+        instruments(folder, value)
+        for setup in value.setup:
+            current_settings(folder, value.model_copy(update={'current': setup}))
+        project_songs.resolve(folder, value)
+        value.save(folder)
+        return value
 
 
 def set_scroll_duration(
@@ -171,9 +302,9 @@ def set_switch(
     target: models.Target | None = None,
 ) -> Project:
     value = load(folder)
-    if key not in value.setups:
+    if key not in value.setup:
         raise ProjectError('The setup is no longer in the project.')
-    setup = value.setups[key]
+    setup = value.setup[key]
     settings = current_settings(folder, value.model_copy(update={'current': key}))
     states = [first, *([second] if second else []), *(additional or [])]
     if control is None and any(s not in settings.patches for s in states):
@@ -198,7 +329,7 @@ def set_switch(
     return save_changes(
         folder,
         key,
-        setup.changes | {f'switches.{name}': assignment},
+        setup.edits | {f'switches.{name}': assignment},
         previous=setup,
         target=target,
     )
@@ -214,7 +345,7 @@ def set_expression(
     target: models.Target,
 ) -> Project:
     value = load(folder)
-    setup = value.setups[key]
+    setup = value.setup[key]
     settings = current_settings(folder, value.model_copy(update={'current': key}))
     if settings.trs_ports.get(jack, 'expression') != 'expression':
         raise ProjectError(f'{jack} already has another role.')
@@ -231,7 +362,7 @@ def set_expression(
     return save_changes(
         folder,
         key,
-        setup.changes
+        setup.edits
         | {
             f'trs_ports.{jack}': 'expression',
             'page_settings.expression': {
@@ -254,9 +385,9 @@ def add_sound(
     target: models.Target | None = None,
 ) -> Project:
     value = load(folder)
-    if key not in value.setups:
+    if key not in value.setup:
         raise ProjectError('The setup is no longer in the project.')
-    setup = value.setups[key]
+    setup = value.setup[key]
     settings = current_settings(folder, value.model_copy(update={'current': key}))
     if not name or len(name.encode()) > 63:
         raise ProjectError('Enter a sound name of 1 to 63 bytes.')
@@ -280,7 +411,7 @@ def add_sound(
     elif patch.instrument not in settings.instruments:
         raise ProjectError('Choose an instrument that belongs to this setup.')
     return save_changes(
-        folder, key, setup.changes | changes, previous=setup, target=target
+        folder, key, setup.edits | changes, previous=setup, target=target
     )
 
 
@@ -304,20 +435,20 @@ def save_changes(
     key: str,
     fields: dict[str, JsonValue],
     *,
-    previous: Setup | None = None,
+    previous: Layer | None = None,
     removed: list[str] | None = None,
     target: models.Target | None = None,
 ) -> Project:
     with writer_lock(folder / '.cntrl', operation='save setup change'):
         project = load(folder)
-        if key not in project.setups:
+        if key not in project.setup:
             raise ProjectError('The setup is no longer in the project.')
-        setup = project.setups[key]
+        setup = project.setup[key]
         if previous is not None and setup != previous:
             raise ProjectError(
                 'The setup changed. Review the current setup and try again.'
             )
-        changes = setup.changes | fields if previous is None else fields
+        changes = setup.edits | fields if previous is None else fields
         clear = (
             [f for f in setup.removed if f not in changes]
             if removed is None
@@ -328,7 +459,7 @@ def save_changes(
         current_settings(folder, selected)
         if target is not None:
             validate_preview(folder, selected, target)
-        write_record(folder / PROJECT_FILE, project.model_dump(mode='json'))
+        project.save(folder)
         return project
 
 
@@ -351,18 +482,30 @@ def with_changes(
     *,
     removed: list[str],
 ) -> Project:
-    setup = value.setups[key]
+    setup = value.setup[key]
+    shared = {
+        k.removeprefix('instruments.'): v
+        for k, v in changes.items()
+        if k.startswith('instruments.')
+    }
+    clear = [
+        k.removeprefix('instruments.') for k in removed if k.startswith('instruments.')
+    ]
+    if shared or clear:
+        value = value.model_copy(update={'instr': value.instr.edit(shared, clear)})
+        changes = {k: v for k, v in changes.items() if not k.startswith('instruments.')}
+        removed = [k for k in removed if not k.startswith('instruments.')]
     original = base_values(
         folder, value.model_copy(update={'current': key}), list(changes) + removed
     )
     expected = {
-        field: setup.base_values.get(field, actual)
+        field: setup.fingerprints.get(field, fingerprint(actual))
         for field, actual in original.items()
     }
     changed = setup.model_copy(
-        update={'changes': changes, 'removed': removed, 'base_values': expected}
+        update={'edits': changes, 'removed': removed, 'fingerprints': expected}
     )
-    return value.model_copy(update={'setups': value.setups | {key: changed}})
+    return value.model_copy(update={'setup': value.setup | {key: changed}})
 
 
 def resolve_file_changes(
@@ -370,31 +513,31 @@ def resolve_file_changes(
 ) -> Project:
     with writer_lock(folder / '.cntrl', operation='review source files'):
         value = load(folder)
-        if key not in value.setups:
+        if key not in value.setup:
             raise ProjectError('The setup is no longer in the project.')
-        setup = value.setups[key]
+        setup = value.setup[key]
         selected = value.model_copy(update={'current': key})
         if base_values(folder, selected, list(reviewed)) != reviewed:
             raise ProjectError(
                 'The source files changed again. Review the current values.'
             )
         changes = {
-            field: data
-            for field, data in setup.changes.items()
-            if field not in use_file
+            field: data for field, data in setup.edits.items() if field not in use_file
         }
         removed = [field for field in setup.removed if field not in use_file]
         expected = {
             field: snapshot
-            for field, snapshot in (setup.base_values | reviewed).items()
+            for field, snapshot in (
+                setup.fingerprints | {k: fingerprint(v) for k, v in reviewed.items()}
+            ).items()
             if field in changes or field in removed
         }
         updated = setup.model_copy(
-            update={'changes': changes, 'removed': removed, 'base_values': expected}
+            update={'edits': changes, 'removed': removed, 'fingerprints': expected}
         )
-        changed = value.model_copy(update={'setups': value.setups | {key: updated}})
+        changed = value.model_copy(update={'setup': value.setup | {key: updated}})
         current_settings(folder, changed.model_copy(update={'current': key}))
-        write_record(folder / PROJECT_FILE, changed.model_dump(mode='json'))
+        changed.save(folder)
         return changed
 
 
@@ -409,27 +552,27 @@ def promote_changes(folder: Path, key: str, destination: Path) -> Path:
         raise ProjectError('Choose a file inside the project folder.') from error
     with writer_lock(folder / '.cntrl', operation='save changes to files'):
         project = load(folder)
-        if key not in project.setups:
+        if key not in project.setup:
             raise ProjectError('The setup is no longer in the project.')
-        setup = project.setups[key]
-        if not setup.changes and not setup.removed:
+        setup = project.setup[key]
+        if not setup.edits and not setup.removed:
             raise ProjectError('This setup has no changes to move to a source file.')
         current_settings(folder, project.model_copy(update={'current': key}))
         updated = setup.model_copy(
             update={
-                'sources': [*setup.sources, relative],
-                'changes': {},
+                'configs': [*setup.configs, relative],
+                'edits': {},
                 'removed': [],
-                'base_values': {},
+                'fingerprints': {},
             }
         )
-        changed = project.model_copy(update={'setups': project.setups | {key: updated}})
+        changed = project.model_copy(update={'setup': project.setup | {key: updated}})
         destination.parent.mkdir(parents=True, exist_ok=True)
         with atomic_output(destination, exclusive=True) as temporary:
             temporary.write_bytes(change_document(setup))
         try:
             current_settings(folder, changed.model_copy(update={'current': key}))
-            write_record(folder / PROJECT_FILE, changed.model_dump(mode='json'))
+            changed.save(folder)
         except (OSError, ValueError, ParseError):
             destination.unlink()
             raise
@@ -440,7 +583,7 @@ def source_consumers(folder: Path, path: Path) -> list[str]:
     path = path.resolve()
     value = load(folder)
     names = []
-    for key, setup in value.setups.items():
+    for key in value.setup:
         trace = data_files.Trace()
         current_settings(
             folder,
@@ -449,7 +592,7 @@ def source_consumers(folder: Path, path: Path) -> list[str]:
             check_files=False,
         )
         if path in trace.files:
-            names.append(setup.name)
+            names.append(key)
     return names
 
 
@@ -462,28 +605,28 @@ def promote_into_source(folder: Path, key: str, destination: Path) -> Path:
         raise ProjectError('Choose a file inside the project folder.') from error
     with writer_lock(folder / '.cntrl', operation='save changes to files'):
         project = load(folder)
-        if key not in project.setups:
+        if key not in project.setup:
             raise ProjectError('The setup is no longer in the project.')
-        setup = project.setups[key]
-        if not setup.changes and not setup.removed:
+        setup = project.setup[key]
+        if not setup.edits and not setup.removed:
             raise ProjectError('This setup has no changes to move to a source file.')
-        if destination not in {(folder / p).resolve() for p in setup.sources}:
+        if destination not in {(folder / p).resolve() for p in setup.configs}:
             raise ProjectError('Choose an existing source file in the selected setup.')
         before = destination.read_bytes()
         document = tomlkit.parse(before.decode())
         overlay = 'setup_changes' in document
-        for field in [*setup.changes, *setup.removed]:
+        for field in [*setup.edits, *setup.removed]:
             parts = field.split('.', 1)
             table = 'setup_changes' if len(parts) == 2 else 'setup_root_values'
             path: list[str | int] = [table, *parts] if overlay else [*parts]
-            assign(document, path, change_value(setup, field))
+            assign(document, path, setup.value(field))
         after = tomlkit.dumps(document).encode()
         changed = project.model_copy(
             update={
-                'setups': project.setups
+                'setup': project.setup
                 | {
                     key: setup.model_copy(
-                        update={'changes': {}, 'removed': [], 'base_values': {}}
+                        update={'edits': {}, 'removed': [], 'fingerprints': {}}
                     )
                 }
             }
@@ -499,7 +642,7 @@ def promote_into_source(folder: Path, key: str, destination: Path) -> Path:
             raise ProjectError('The source file changed. Review it and try again.')
         replace(destination, after)
         try:
-            write_record(folder / PROJECT_FILE, changed.model_dump(mode='json'))
+            changed.save(folder)
         except (OSError, ValueError):
             replace(destination, before)
             raise
@@ -507,17 +650,26 @@ def promote_into_source(folder: Path, key: str, destination: Path) -> Path:
 
 
 def source_inputs(
-    folder: Path, project: Project, target: Path
+    folder: Path,
+    project: Project,
+    target: Path,
+    *,
+    files: dict[Path, bytes] | None = None,
 ) -> tuple[data_files.Sources, dict[Path, bytes]]:
-    setup = project.setups[project.current]
-    paths = [(folder / p).resolve() for p in setup.sources]
+    setup = project.selected()
+    paths = [(folder / p).resolve() for p in setup.configs]
+    shared = instruments(folder, project, files)
+    if shared or project.instr.removed:
+        setup = setup.model_copy(
+            update={'edits': setup.edits | {'instruments': shared}}
+        )
     overrides: dict[Path, bytes] = {}
-    if setup.changes or setup.removed:
-        edit_source = (folder / '.cntrl' / project.current / 'changes.toml').resolve()
+    if setup.edits or setup.removed:
+        edit_source = (folder / '.cntrl' / project.current / 'edits.toml').resolve()
         overrides[edit_source] = change_document(setup)
         paths.append(edit_source)
     document = global_config.expression_arguments(
-        data_files.DataFile(name=setup.name, paths=paths)
+        data_files.DataFile(name=project.current, paths=paths)
     )
     return (
         data_files.Sources(document=document, target=[str(target).replace('=', '==')]),
@@ -525,10 +677,10 @@ def source_inputs(
     )
 
 
-def change_document(setup: Setup) -> bytes:
+def change_document(setup: Layer) -> bytes:
     tables: dict[str, dict[str, JsonValue]] = {}
     root: dict[str, JsonValue] = {}
-    for field, value in setup.changes.items():
+    for field, value in setup.edits.items():
         table, separator, name = field.partition('.')
         if not table or (separator and not name):
             raise ProjectError(f'Invalid setup change path {field!r}.')
@@ -544,14 +696,6 @@ def change_document(setup: Setup) -> bytes:
     return tomlkit.dumps(result).encode()
 
 
-def change_value(setup: Setup, field: str) -> Value:
-    return (
-        Value(present=True, value=setup.changes[field])
-        if field in setup.changes
-        else Value()
-    )
-
-
 def current_settings(
     folder: Path,
     project: Project,
@@ -561,15 +705,19 @@ def current_settings(
     check_files: bool = True,
 ) -> models.Setup:
     if check_files:
-        expected = project.setups[project.current].base_values
+        expected = project.selected().fingerprints
         if expected:
             original = base_values(folder, project, list(expected), files=files)
             conflicts = {
-                field: v for field, v in original.items() if v != expected[field]
+                field: v
+                for field, v in original.items()
+                if fingerprint(v) != expected[field]
             }
             if conflicts:
                 raise FileChanges(conflicts)
-    sources, overrides = source_inputs(folder, project, folder / PROJECT_FILE)
+    sources, overrides = source_inputs(
+        folder, project, folder / PROJECT_FILE, files=files
+    )
     errors: list[str] = []
     document = global_config.load_setup(
         data_files.expressions(sources.document)[0],
@@ -593,10 +741,10 @@ def base_values(
     if not fields:
         return {}
     key = value.current
-    setup = value.setups[key].model_copy(
-        update={'changes': {}, 'removed': [], 'base_values': {}}
+    setup = value.setup[key].model_copy(
+        update={'edits': {}, 'removed': [], 'fingerprints': {}}
     )
-    base = value.model_copy(update={'setups': value.setups | {key: setup}})
+    base = value.model_copy(update={'setup': value.setup | {key: setup}})
     settings = current_settings(folder, base, check_files=False, files=files)
     document = settings.model_dump(mode='json', exclude_unset=True)
     result: dict[str, Value] = {}

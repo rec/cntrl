@@ -22,6 +22,7 @@ from ..browser import (
     languages,
     midi_assets,
     project,
+    project_songs,
     setup_compiler,
 )
 from ..browser.models import Target
@@ -193,17 +194,26 @@ def prepare(
                 data = languages.pack(tag)
             with emulator_files(), atomic_output(destination) as temporary:
                 temporary.write_bytes(data)
+    value = (
+        project.load(setup_parent)
+        if not mirroring and command.setup.name == project.PROJECT_FILE
+        else None
+    )
     overlay = setup_parent / 'device-globals.toml'
     global_folder = storage / 'cntrl' / 'global'
     with emulator_files():
         needs_globals = (
             not mirroring
-            and overlay.is_file()
+            and (value is not None or overlay.is_file())
             and not any((global_folder / f'{i}.bin').exists() for i in range(2))
         )
     if needs_globals:
         with emulator_files():
-            data = overlay.read_bytes()
+            data = (
+                tomlkit.dumps(project.device_document(setup_parent, value)).encode()
+                if value is not None
+                else overlay.read_bytes()
+            )
         try:
             preference = device_globals.load(data)
         except (UnicodeDecodeError, ParseError, ValidationError) as error:
@@ -222,11 +232,9 @@ def prepare(
         with emulator_files():
             setup.parent.mkdir(parents=True, exist_ok=True)
         overrides = None
-        if command.setup.name == project.PROJECT_FILE:
+        if value is not None:
             folder = command.setup.resolve().parent
-            sources, overrides = project.source_inputs(
-                folder, project.load(folder), target_path
-            )
+            sources, overrides = project.source_inputs(folder, value, target_path)
         else:
             sources = data_files.Sources(
                 document=[str(command.setup)], target=[str(target_path)]
@@ -378,6 +386,9 @@ def preview_storage(command: Emulate) -> Path:
     if command.storage is not None:
         return command.storage
     if (controller := command.preview_controller) is not None:
+        if command.setup is not None and command.setup.name == project.PROJECT_FILE:
+            folder = command.setup.resolve().parent
+            return project_songs.preview_storage(folder, 'emulator')
         return Path('.cntrl-emulator') / controller
     assert command.layout is not None
     return Path('.cntrl-emulator') / command.layout.stem
@@ -398,6 +409,14 @@ def emulate(command: Emulate, compile_setup: CompileSetup) -> None:
 
 def emulate_locked(command: Emulate, compile_setup: CompileSetup) -> None:
     layout, target, executable, storage, setup = session_inputs(command, compile_setup)
+    if command.setup is not None and command.setup.name == project.PROJECT_FILE:
+        library = project_songs.prepare(command.setup.resolve().parent, target, storage)
+        if library is not None:
+            directory = storage / 'cntrl/songs'
+            directory.mkdir(parents=True, exist_ok=True)
+            if not any((directory / f'{i}.bin').exists() for i in range(2)):
+                with atomic_output(directory / '0.bin') as temporary:
+                    temporary.write_bytes(library)
     print(
         f'Pedal mirror: {command.port}\nSnapshot: {storage}'
         if command.port is not None

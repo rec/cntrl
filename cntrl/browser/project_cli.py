@@ -9,6 +9,41 @@ from pydantic import BaseModel, Field
 
 from . import devices, models, project, project_history, project_sync
 from .setup_sync_store import read_review
+from .state import Section
+
+
+class Create(BaseModel, frozen=True):
+    """Create an empty project."""
+
+    controller: Annotated[str, tyro.conf.Positional]
+    folder: Path = Path('.')
+    name: str = ''
+
+
+class Add(BaseModel, frozen=True):
+    """Add a config file to State. Use --name for a new or named setup."""
+
+    section: Annotated[Section, tyro.conf.Positional]
+    file: Annotated[Path, tyro.conf.Positional]
+    folder: Path = Path('.')
+    name: str = ''
+
+
+class Edit(BaseModel, frozen=True):
+    """Save a field as a TOML value, for example brightness 128."""
+
+    section: Annotated[Section, tyro.conf.Positional]
+    field: Annotated[str, tyro.conf.Positional]
+    value: Annotated[str, tyro.conf.Positional]
+    folder: Path = Path('.')
+    name: str = ''
+
+
+class Select(BaseModel, frozen=True):
+    """Select a setup by name."""
+
+    name: Annotated[str, tyro.conf.Positional]
+    folder: Path = Path('.')
 
 
 class Info(BaseModel, frozen=True):
@@ -40,6 +75,7 @@ class Sync(BaseModel, frozen=True):
     port: Path | None = None
     folder: Path = Path('.')
     apply: Path | None = None
+    songs: bool = False
 
 
 class SaveChanges(BaseModel, frozen=True):
@@ -51,10 +87,14 @@ class SaveChanges(BaseModel, frozen=True):
 
 
 class ProjectCLI(BaseModel, frozen=True):
-    """Read or edit the active setup in a project folder."""
+    """Manage the current pedal state in a project folder."""
 
     command: (
-        Annotated[Info, tyro.conf.subcommand(name='info')]
+        Annotated[Create, tyro.conf.subcommand(name='create')]
+        | Annotated[Add, tyro.conf.subcommand(name='add')]
+        | Annotated[Edit, tyro.conf.subcommand(name='edit')]
+        | Annotated[Select, tyro.conf.subcommand(name='select')]
+        | Annotated[Info, tyro.conf.subcommand(name='info')]
         | Annotated[Scroll, tyro.conf.subcommand(name='scroll')]
         | Annotated[Switch, tyro.conf.subcommand(name='switch')]
         | Annotated[Sync, tyro.conf.subcommand(name='sync')]
@@ -62,12 +102,36 @@ class ProjectCLI(BaseModel, frozen=True):
     )
 
 
-def run(command: Info | Scroll | Switch | Sync | SaveChanges) -> None:
+def run(
+    command: Create | Add | Edit | Select | Info | Scroll | Switch | Sync | SaveChanges,
+) -> None:
     folder = command.folder.resolve()
-    value = project.load(folder)
+    if isinstance(command, Create):
+        from ..emulator.cli import profile_layouts
+
+        if command.controller not in profile_layouts():
+            raise project.ProjectError(f'Unknown controller {command.controller}.')
+        value = project.create(folder, command.name or folder.name, command.controller)
+    else:
+        value = project.load(folder)
     message = ''
     files = [Path(project.PROJECT_FILE)]
-    if isinstance(command, Scroll):
+    if isinstance(command, Create):
+        message = 'Create project'
+    elif isinstance(command, Add):
+        value = project.update_state(
+            folder, command.section, configs=[command.file], name=command.name
+        )
+        message = f'Add {command.file.name}'
+    elif isinstance(command, Edit):
+        value = project.edit_field(
+            folder, command.section, command.field, command.value, name=command.name
+        )
+        message = f'Edit {command.section} {command.field}'
+    elif isinstance(command, Select):
+        value = project.select(folder, command.name)
+        message = 'Select setup'
+    elif isinstance(command, Scroll):
         value = project.set_scroll_duration(
             folder,
             value.current,
@@ -89,7 +153,7 @@ def run(command: Info | Scroll | Switch | Sync | SaveChanges) -> None:
     elif isinstance(command, Sync):
         port = devices.select_port(command.port)
         if command.apply is None:
-            print(project_sync.preview(folder, port))
+            print(project_sync.preview(folder, port, include_songs=command.songs))
             return
         review = read_review(command.apply)
         files = project_sync.apply(
@@ -98,22 +162,26 @@ def run(command: Info | Scroll | Switch | Sync | SaveChanges) -> None:
         value = project.load(folder)
         message = 'Apply reviewed pedal edits'
     elif isinstance(command, SaveChanges):
-        setup = value.setups[value.current]
         move = (
             project.promote_into_source if command.existing else project.promote_changes
         )
         saved = move(folder, value.current, folder / command.file)
         value = project.load(folder)
-        message = f'Save {setup.name} changes to {saved.name}'
+        message = f'Save {value.current} changes to {saved.name}'
         files.append(saved)
     if message:
         try:
             project_history.record(folder, message, files)
         except (OSError, ValueError) as error:
             print(f'Saved. Local history is pending. {error}', file=sys.stderr)
-    selected = value.setups[value.current]
+    if isinstance(command, Info):
+        print(f'State file: {project.state_file(folder)}')
+        print(project.state_file(folder).read_text(), end='')
+    if not value.current:
+        print(f'{value.name} · No setup selected')
+        return
     settings = project.current_settings(folder, value)
-    print(f'{value.name} · {selected.name}')
+    print(f'{value.name} · {value.current}')
     milliseconds = settings.scrolling.horizontal_duration * 1000
     print(f'Horizontal scroll time: {milliseconds:g} ms')
 

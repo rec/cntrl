@@ -13,6 +13,7 @@ You describe your instruments and what you want the switches to do in a text fil
 
 ## Take it to rehearsal
 
+- [Keep your setups, instruments and songs in a project](state.md)
 - [Change sounds and switch assignments together](control-bindings.md)
 - [Step through a song in order](songs.md)
 - [Find the pedal controls, clock and MIDI tools](pages.md)

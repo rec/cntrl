@@ -8,7 +8,7 @@ from typing import Annotated, cast
 
 import tomlkit
 import tyro
-from pydantic import Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from tomlkit.exceptions import ParseError
 
 from ..file_lock import writer_lock
@@ -305,17 +305,28 @@ def capture_assets(
     write_record(folder / 'complete.toml', {'complete': True})
 
 
+class ProjectReview(BaseModel, frozen=True):
+    sources: list[Source]
+    preferences: bytes
+    songs: list[Change]
+    song_snapshot: str | None
+
+
 def preview(
     inputs: data_files.Sources,
     client: transport.SetupClient,
     *,
     overrides: dict[Path, bytes] | None = None,
-    project_file: Path | None = None,
+    project: ProjectReview | None = None,
 ) -> Path:
     root = store(inputs)
     with writer_lock(root, operation='setup sync operation'):
         return preview_locked(
-            inputs, client, root, overrides=overrides, project_file=project_file
+            inputs,
+            client,
+            root,
+            overrides=overrides,
+            project=project,
         )
 
 
@@ -325,7 +336,7 @@ def preview_locked(
     root: Path,
     *,
     overrides: dict[Path, bytes] | None = None,
-    project_file: Path | None = None,
+    project: ProjectReview | None = None,
 ) -> Path:
     from .source_archive import recovered_baselines
 
@@ -391,17 +402,20 @@ def preview_locked(
             changes.append(located)
     live_globals = device_globals.capture(client)
     global_checksum: str | None = None
-    overlay = (
-        root.parent if project_file is None else project_file.parent
-    ) / 'device-globals.toml'
+    overlay = root.parent / 'device-globals.toml'
+    project_globals = project.preferences if project else None
     with sync_files():
-        overlay_present = overlay.exists()
+        overlay_present = project_globals is not None or overlay.exists()
     if live_globals is not None:
         captured = device_globals.dump(live_globals)
         with sync_files():
             (folder / 'device-globals.toml').write_bytes(captured)
         global_checksum = digest(captured)
-        overlay_bytes = read_sync_file(overlay) if overlay_present else b''
+        overlay_bytes = (
+            project_globals
+            if project_globals is not None
+            else (read_sync_file(overlay) if overlay_present else b'')
+        )
         host_globals = (
             device_globals.load_saved(overlay, overlay_bytes)
             if overlay_present
@@ -485,17 +499,40 @@ def preview_locked(
                     }
                 )
             )
-        trace.files[overlay] = overlay_bytes
+        if project is None:
+            trace.files[overlay] = overlay_bytes
+        else:
+            for field in ('startup_set', 'name_and_contact'):
+                original, local, remote = (
+                    Value(present=bool(v), value=v or '')
+                    for v in (
+                        getattr(base_values, field),
+                        getattr(host_globals, field),
+                        getattr(live_globals, field),
+                    )
+                )
+                for change in merge_changes(
+                    'device-global', original, local, remote, [field]
+                ):
+                    changes.append(
+                        change.model_copy(
+                            update={
+                                'scope': 'device-global',
+                                'choice': Choice.unresolved
+                                if base_globals is None
+                                else change.choice,
+                            }
+                        )
+                    )
     with sync_files():
         sources = [
             Source(file=p, before=digest(v), present=p.exists())
             for p, v in trace.files.items()
             if overrides is None or p not in overrides
         ]
-        if project_file is not None:
-            sources.append(
-                Source(file=project_file, before=digest(project_file.read_bytes()))
-            )
+        if project is not None:
+            sources.extend(project.sources)
+            changes.extend(project.songs)
     review = Review(
         root=root,
         recipe=recipe(inputs, trace),
@@ -505,6 +542,7 @@ def preview_locked(
         pedal={n: digest(v) for n, v in saved.items()},
         changes=changes,
         global_snapshot=global_checksum,
+        song_snapshot=project.song_snapshot if project else None,
     )
     report = folder / 'review.toml'
     write_record(report, review.model_dump(mode='json', exclude_none=True))
@@ -514,7 +552,7 @@ def preview_locked(
         (folder / 'proposal.toml').write_bytes(report.read_bytes())
     documents: dict[Path, MutableMapping[str, object]] = {}
     for c in changes:
-        if c.destination is None:
+        if c.destination is None or project is not None:
             continue
         f = c.destination.file
         if f not in documents:

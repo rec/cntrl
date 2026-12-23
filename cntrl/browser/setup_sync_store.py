@@ -62,7 +62,7 @@ class Change(BaseModel, frozen=True):
     affects: list[str] = Field(default_factory=list)
     note: str = ''
     remove_inherited: bool = False
-    scope: Literal['setup', 'device-global'] = 'setup'
+    scope: Literal['setup', 'device-global', 'song'] = 'setup'
     setting_override: Literal['none', 'set', 'inherit'] = 'none'
     setting_field: int | None = None
 
@@ -82,6 +82,7 @@ class Review(BaseModel, frozen=True):
     pedal: dict[str, str]
     changes: list[Change]
     global_snapshot: str | None = None
+    song_snapshot: str | None = None
 
 
 @contextmanager

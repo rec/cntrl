@@ -4,51 +4,117 @@ import struct
 from pathlib import Path
 from zlib import crc32
 
-import tomlkit
-
 from ..file_lock import writer_lock
-from . import data_files, models, project, songs
-from .setup_sync_store import replace, save_asset, write_record
+from . import data_files, device_globals, models, project, songs
+from .setup_sync_store import digest, replace, save_asset
+from .state import Layer
 
 LIBRARY_FILE = Path('song/library.toml')
 
 
 def load(folder: Path) -> songs.Library:
-    path = folder / LIBRARY_FILE
-    if path.exists():
-        return songs.Library.model_validate(tomlkit.parse(path.read_bytes().decode()))
-    return songs.Library(fill_in_styles=False)
+    return resolve(folder, project.load(folder))
+
+
+def resolve(folder: Path, value: project.Project) -> songs.Library:
+    document: dict[str, object] = {'fill_in_styles': False}
+    tracks: dict[str, dict[str, object]] = {'songs': {}, 'setlists': {}}
+    for path in value.song.configs:
+        source = data_files.read_document(folder / path)
+        if not isinstance(source, dict):
+            raise songs.SongLibraryError(f'{path}: expected song data')
+        source.pop('instruments', None)
+        entries = source.get('songs')
+        if (
+            isinstance(entries, list)
+            and len(entries) == 1
+            and isinstance(entries[0], dict)
+        ):
+            entries[0].setdefault('name', path.stem)
+        for field, items in tracks.items():
+            rows = source.pop(field, [])
+            if not isinstance(rows, list):
+                raise songs.SongLibraryError(f'{path}: expected a list of {field}')
+            for item in rows:
+                if not isinstance(item, dict) or not isinstance(item.get('name'), str):
+                    raise songs.SongLibraryError(f'{path}: expected named {field}')
+                items[item['name']] = item
+        for field, item in source.items():
+            existing = document.get(field)
+            document[field] = (
+                existing | item
+                if isinstance(existing, dict) and isinstance(item, dict)
+                else item
+            )
+    document.update(tracks)
+    value.song.apply(document)
+    for field in tracks:
+        entries = document[field]
+        if isinstance(entries, dict):
+            document[field] = list(entries.values())
+    document['instruments'] = project.instruments(folder, value)
+    links = document.pop('sounds', {})
+    if not isinstance(links, dict):
+        raise songs.SongLibraryError('Expected setup names for song sounds.')
+    library = songs.Library.model_validate(document)
+    if not all(isinstance(k, str) for k in links.values()):
+        raise songs.SongLibraryError('Expected setup names for song sounds.')
+    for key in dict.fromkeys(links.values()):
+        if key not in value.setup:
+            raise songs.SongLibraryError(f'Unknown setup {key}.')
+        settings = project.current_settings(
+            folder, value.model_copy(update={'current': key})
+        )
+        patches = {
+            name: settings.patches[name]
+            for name, setup in links.items()
+            if setup == key and name in settings.patches
+        }
+        if (
+            missing := {name for name, setup in links.items() if setup == key}
+            - patches.keys()
+        ):
+            raise songs.SongLibraryError(f'{key}: missing sounds {sorted(missing)}.')
+        if (
+            library.definitions
+            and settings.definitions
+            and library.definitions != settings.definitions
+        ):
+            raise songs.SongLibraryError(
+                'The setup and songs use different definitions.'
+            )
+        library = library.model_copy(
+            update={
+                'patches': combine(library.patches, patches),
+                'definitions': library.definitions or settings.definitions,
+            }
+        )
+    return library
 
 
 def add_song(folder: Path, name: str, steps: list[str], target: models.Target) -> None:
     songs.text(name, 64)
     with writer_lock(folder / '.cntrl', operation='add song'):
-        library = load(folder)
+        value = project.load(folder)
+        library = resolve(folder, value)
         if any(s.name.casefold() == name.casefold() for s in library.songs):
             raise songs.SongLibraryError(f'A song named {name} already exists.')
-        settings = project.current_settings(folder, project.load(folder))
+        settings = project.current_settings(folder, value)
         if any(step not in settings.patches for step in steps):
             raise songs.SongLibraryError('Choose sounds that are in the current setup.')
-        instruments = combine(library.instruments, settings.instruments)
-        patches = combine(library.patches, settings.patches)
-        if (
-            library.definitions is not None
-            and settings.definitions is not None
-            and library.definitions != settings.definitions
-        ):
-            raise songs.SongLibraryError(
-                'The setup and song library use different definitions.'
-            )
-        song = songs.Song.model_validate({'name': name, 'patches': steps})
-        updated = library.model_copy(
-            update={
-                'songs': [*library.songs, song],
-                'instruments': instruments,
-                'patches': patches,
-                'definitions': library.definitions or settings.definitions,
-            }
+        combine(library.patches, {n: settings.patches[n] for n in steps})
+        layer = value.song.edit(
+            {
+                f'songs.{name}': {'name': name, 'patches': [*steps]},
+                **{
+                    f'sounds.{n}': value.current
+                    for n in steps
+                    if n not in library.patches
+                },
+            },
+            [],
         )
-        save(folder, updated, target)
+        save(folder, value, layer, target)
 
 
 def add_setlist(
@@ -56,25 +122,36 @@ def add_setlist(
 ) -> None:
     songs.text(name, 64)
     with writer_lock(folder / '.cntrl', operation='add setlist'):
-        library = load(folder)
+        value = project.load(folder)
+        library = resolve(folder, value)
         if any(s.name.casefold() == name.casefold() for s in library.setlists):
             raise songs.SongLibraryError(f'A setlist named {name} already exists.')
         if not entries or set(entries) - {s.name for s in library.songs}:
             raise songs.SongLibraryError('Choose songs that are in the library.')
-        updated = library.model_copy(
-            update={
-                'setlists': [*library.setlists, songs.Setlist(name=name, songs=entries)]
-            }
+        layer = value.song.edit(
+            {f'setlists.{name}': {'name': name, 'songs': [*entries]}}, []
         )
-        save(folder, updated, target)
+        save(folder, value, layer, target)
+
+
+def preview_storage(folder: Path, kind: str) -> Path:
+    """Keep simulated journals separate when the authored songs or device change."""
+    value = project.load(folder)
+    value.selected()
+    preferences = project.device_document(folder, value)
+    data = device_globals.Snapshot.model_validate(preferences).model_dump_json()
+    if value.song != Layer():
+        data += resolve(folder, value).model_dump_json()
+    return folder / '.cntrl' / kind / value.current / digest(data.encode())
 
 
 def prepare(folder: Path, target: models.Target, storage: Path) -> bytes | None:
-    if not (folder / LIBRARY_FILE).is_file():
+    value = project.load(folder)
+    if value.song == Layer():
         return None
     assets: dict[int, bytes] = {}
     movies: dict[int, bytes] = {}
-    library = encode(folder, load(folder), target, assets, movies)
+    library = encode(folder, resolve(folder, value), target, assets, movies)
     for kind, extension, values in [
         ('fonts', 'cfont', assets),
         ('movies', 'cnsa', movies),
@@ -99,12 +176,12 @@ def combine(original: dict[str, object], added: dict[str, object]) -> dict[str, 
     return original | added
 
 
-def save(folder: Path, library: songs.Library, target: models.Target) -> None:
-    encode(folder, library, target)
-    (folder / LIBRARY_FILE).parent.mkdir(parents=True, exist_ok=True)
-    write_record(
-        folder / LIBRARY_FILE, library.model_dump(mode='json', exclude_none=True)
-    )
+def save(
+    folder: Path, value: project.Project, layer: Layer, target: models.Target
+) -> None:
+    updated = value.model_copy(update={'song': layer})
+    encode(folder, resolve(folder, updated), target)
+    updated.save(folder)
 
 
 def encode(

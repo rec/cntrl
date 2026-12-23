@@ -261,7 +261,8 @@ def test_desktop_starter_plays_midi_and_gives_way_to_an_open_project(
         assert not preview.host
 
         folder = tmp_path / 'project'
-        created = project.create(folder, 'My pedal', 'mc6-pro')
+        project.create(folder, 'My pedal', 'mc6-pro')
+        created = project.add_setup(folder, 'default')
         file_menu = window.menuBar().actions()[0].menu()
         assert file_menu is not None and file_menu.title() == '&File'
         new, open_project = file_menu.actions()[:2]
@@ -315,6 +316,7 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     preferences = tmp_path / 'preferences.toml'
     draft = '250 m'
     project.create(folder, 'My pedal', 'mc6-pro')
+    project.add_setup(folder, 'default')
     saved = project.add_setup(folder, 'Rehearsal', copy_current=True)
     project.add_sound(
         folder,
@@ -386,7 +388,8 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     reopened.resume()
     assert 'Rehearsal' in reopened.windowTitle()
     assert reopened.duration.text() == draft
-    wait_for(lambda: reopened.preview is not None)
+    # Freeze the restored display before the event loop can advance its clock.
+    reopened.start_preview()
     assert reopened.preview is not None
     reopened.preview.running.setChecked(False)
     assert reopened.preview.session.frames == saved_frames
@@ -519,6 +522,7 @@ def test_desktop_assigns_named_midi_controllers(
 ) -> None:
     source = Path(__file__).resolve().parents[1]
     project.create(tmp_path, 'Fantom', 'mc6-pro')
+    project.add_setup(tmp_path, 'default')
     (tmp_path / 'setup/default.toml').write_text(
         'instrument_files = ["controllers.toml"]\n'
         '[instruments.fantom07]\noutput = "din"\nchannel = 4\n'
@@ -1796,3 +1800,51 @@ def test_clock_ticks_repaint_the_controller_only_when_pixels_change(
     assert window.clock_label.text() == '1.000 s'
     assert paints == [500000]
     wait_for(window.close)
+
+
+def test_empty_project_add_config_and_cli_edit_round_trip(
+    application: QtWidgets.QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / 'show'
+    folder.mkdir()
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr('sys.argv', ['cntrl', 'project', 'create', 'mc6-pro'])
+    cli.main()
+    source = folder / 'keys.toml'
+    source.write_text('brightness = 123\n')
+    window = DesktopWindow(
+        tmp_path / 'preferences.toml', Path(__file__).resolve().parents[1]
+    )
+    window.open_project(folder)
+    assert window.folder == folder.resolve()
+    assert window.preview is None
+    monkeypatch.setattr(
+        QtWidgets.QInputDialog, 'getItem', lambda *args: ('setup', True)
+    )
+    monkeypatch.setattr(
+        QtWidgets.QFileDialog, 'getOpenFileName', lambda *args: (str(source), '')
+    )
+    monkeypatch.setattr(
+        QtWidgets.QInputDialog, 'getText', lambda *args, **kwargs: ('Live', True)
+    )
+    window.add_config()
+    assert window.setup_key == 'Live'
+    monkeypatch.setattr(
+        'sys.argv', ['cntrl', 'project', 'edit', 'setup', 'brightness', '100']
+    )
+    cli.main()
+    window.open_project(folder)
+    assert project.current_settings(folder, project.load(folder)).brightness == 100
+    monkeypatch.setattr(
+        QtWidgets.QInputDialog, 'getItem', lambda *args: ('device', True)
+    )
+    monkeypatch.setattr(
+        QtWidgets.QInputDialog, 'getText', lambda *args: ('language', True)
+    )
+    monkeypatch.setattr(
+        QtWidgets.QInputDialog, 'getMultiLineText', lambda *args: ('"fr"', True)
+    )
+    window.edit_state()
+    assert project.device_document(folder, project.load(folder))['language'] == 'fr'
+    assert source.read_text() == 'brightness = 123\n'
+    window.close()

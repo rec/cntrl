@@ -63,7 +63,8 @@ int main(int argc, char **argv) {
     cntrl::FileTransfer source(filesystem, source_reader, source_writer, peer, cntrl::FileTransfer::Namespace::source);
     TestFile language_reader(filesystem), language_writer(filesystem);
     cntrl::FileTransfer language(filesystem, language_reader, language_writer, peer, cntrl::FileTransfer::Namespace::language);
-    cntrl::Songs songs(disk, peer); assert(songs.boot());
+    TestStorage song_storage;
+    cntrl::Songs songs(song_storage, peer); assert(songs.boot());
     cntrl::SongsTransfer song_transfer(songs, peer);
     char line[cntrl::usb_text_size] = {}; unsigned used = 0;
     return usb_peer(peer.usb, [&](uint8_t byte) {

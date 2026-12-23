@@ -1219,7 +1219,8 @@ def upload(client: transport.SetupClient, data: bytes, overwrite: bool) -> None:
 
 
 def run(command: New | Copy | Download) -> None:
-    from . import cli
+    from ..firmware.distribution import controller_directory
+    from . import cli, project, project_songs, project_sync
     from .setup_compiler import document_references
 
     if isinstance(command, New):
@@ -1248,14 +1249,30 @@ def run(command: New | Copy | Download) -> None:
             has_session = (path.parent / 'cntrl-session.toml').exists()
         except OSError as error:
             raise SongLibraryError(f'{command.document}: {error}') from error
+        current = None
+        if path.name == project.PROJECT_FILE:
+            current = project.load(path.parent)
+            if command.target is not None:
+                raise SongLibraryError('The project specifies its own controller.')
+            path = path.parent / project_songs.LIBRARY_FILE
+            has_session = False
         authoring = data_files.DataFile(name='Songs', paths=[path])
         recorded = None
         if has_session:
             recorded = source_archive.recovered_recipe(path.parent)
             authoring = data_files.expressions(recorded.document)[0]
         bindings, relocations = source_archive.session_context(authoring)
-        library = _read_authoring(path, Library, trace, relocations)
-        target_path = command.target
+        if current is None:
+            library = _read_authoring(path, Library, trace, relocations)
+            target_path = command.target
+        else:
+            library = project_songs.resolve(command.document.resolve().parent, current)
+            if not library.songs:
+                raise SongLibraryError('Add a song before copying songs.')
+            trace.files[path] = tomlkit.dumps(
+                library.model_dump(mode='json', exclude_none=True, exclude_unset=True)
+            ).encode()
+            target_path = controller_directory(current.controller) / 'target.toml'
         if target_path is None and recorded is not None:
             target_path = data_files.expressions(recorded.target)[0].paths[0]
         target = (
@@ -1332,6 +1349,8 @@ def run(command: New | Copy | Download) -> None:
             devices.select_port(command.port)
         ) as connection:
             client = transport.SetupClient(connection)
+            if current is not None:
+                project_sync.check_controller(current, client)
             if not command.overwrite:
                 existing = decode(download(client))
                 if existing.songs or existing.setlists:

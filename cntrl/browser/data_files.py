@@ -200,7 +200,7 @@ def load(
                         elif isinstance(table := result.get(section), dict):
                             table.pop(name, None)
                 else:
-                    _merge(
+                    merge(
                         result,
                         normalize_patch_list_fields(value),
                         origins,
@@ -362,11 +362,11 @@ def load_target(
                 n: str((p.resolve().parent / v).resolve()) if isinstance(v, str) else v
                 for n, v in resources.items()
             }
-        _merge(result, incoming, origins, str(p), '', avoid_confict, errors)
+        merge(result, incoming, origins, str(p), '', avoid_confict, errors)
     return result
 
 
-def _merge(
+def merge(
     result: dict[str, object],
     incoming: dict[str, object],
     origins: dict[str, str],
@@ -381,7 +381,7 @@ def _merge(
             if isinstance(new, dict):
                 child: dict[str, object] = {}
                 result[key] = child
-                _merge(child, new, origins, source, path, avoid_confict, errors)
+                merge(child, new, origins, source, path, avoid_confict, errors)
             else:
                 result[key] = deepcopy(new)
             origins[path] = source
@@ -391,7 +391,7 @@ def _merge(
             key in ('banks', 'programs') or prefix.endswith('.programs')
         )
         if isinstance(old, dict) and isinstance(new, dict):
-            _merge(old, new, origins, source, path, avoid_confict, errors)
+            merge(old, new, origins, source, path, avoid_confict, errors)
         elif type(old) is not type(new):
             errors.append(
                 f'{origins[path]} and {source}: {path}: incompatible value types'
