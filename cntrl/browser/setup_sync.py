@@ -308,8 +308,11 @@ def capture_assets(
 class ProjectReview(BaseModel, frozen=True):
     sources: list[Source]
     preferences: bytes
-    songs: list[Change]
-    song_snapshot: str | None
+    root: Path
+    names: list[str]
+    current: str
+    changes: list[Change]
+    song_snapshot: str
 
 
 def preview(
@@ -319,7 +322,7 @@ def preview(
     overrides: dict[Path, bytes] | None = None,
     project: ProjectReview | None = None,
 ) -> Path:
-    root = store(inputs)
+    root = project.root if project else store(inputs)
     with writer_lock(root, operation='setup sync operation'):
         return preview_locked(
             inputs,
@@ -343,19 +346,23 @@ def preview_locked(
     check_pending(root)
     migrate_baselines(root)
     trace = data_files.Trace()
-    host_bundle = compile_inputs(inputs, trace=trace, overrides=overrides)
+    host_setups = (
+        compile_inputs(inputs, trace=trace, overrides=overrides).setups
+        if inputs.document or project is None
+        else {}
+    )
     known_consumers(root, trace)
     saved: dict[str, bytes] = {}
     folder = snapshot(root, 'review-', saved, trace, inputs)
-    for n in host_bundle.names:
+    for n in project.names if project else sorted(host_setups, key=str.lower):
         saved[n] = client.download(n)
         save_setup(folder, n, saved[n])
     # Raw bytes are retained even if the decoder or asset download fails.
     capture_assets(client, saved, folder)
     bases = recovered_baselines(root.parent) | baseline(root)
     changes: list[Change] = []
-    for n in host_bundle.names:
-        host, pedal = canonical(host_bundle.setups[n]), canonical(saved[n])
+    for n in sorted(host_setups.keys() & saved.keys(), key=str.lower):
+        host, pedal = canonical(host_setups[n]), canonical(saved[n])
         base = canonical(bases[n]) if n in bases else None
         if base is None:
             differences = merge_changes(
@@ -383,13 +390,23 @@ def preview_locked(
                 Value(present=True, value=pedal),
             )
             mask_changes = setting_changes(
-                n, bases[n], host_bundle.setups[n], saved[n], inputs, trace
+                n, bases[n], host_setups[n], saved[n], inputs, trace
             )
             paths = {tuple(c.path) for c in mask_changes}
             differences = [
                 c for c in differences if tuple(c.path) not in paths
             ] + mask_changes
         for c in differences:
+            if project is not None:
+                if c.path[:1] == ['instruments']:
+                    c = c.model_copy(
+                        update={
+                            'affects': list(host_setups),
+                            'note': 'A shared instrument edit affects every setup.',
+                        }
+                    )
+                changes.append(c)
+                continue
             located = destination(c, trace, host, pedal)
             if base is None:
                 located = located.model_copy(
@@ -449,7 +466,7 @@ def preview_locked(
             ):
                 affects = [
                     n
-                    for n, d in host_bundle.setups.items()
+                    for n, d in host_setups.items()
                     if not device_settings.override_mask(d) & (1 << field)
                 ]
                 setting_name = device_settings.definition(field).name
@@ -490,7 +507,7 @@ def preview_locked(
                         'destination': data_files.Location(
                             file=overlay, path=['language']
                         ),
-                        'affects': list(host_bundle.names),
+                        'affects': list(host_setups),
                         'choice': Choice.unresolved
                         if base_globals is None
                         else change.choice,
@@ -532,17 +549,18 @@ def preview_locked(
         ]
         if project is not None:
             sources.extend(project.sources)
-            changes.extend(project.songs)
+            changes.extend(project.changes)
     review = Review(
         root=root,
         recipe=recipe(inputs, trace),
         baseline=digest(base_record(root)),
         sources=sources,
-        host={n: digest(v) for n, v in host_bundle.setups.items()},
+        host={n: digest(v) for n, v in host_setups.items()},
         pedal={n: digest(v) for n, v in saved.items()},
         changes=changes,
         global_snapshot=global_checksum,
         song_snapshot=project.song_snapshot if project else None,
+        pedal_current=project.current if project else None,
     )
     report = folder / 'review.toml'
     write_record(report, review.model_dump(mode='json', exclude_none=True))
@@ -671,6 +689,8 @@ def apply_review(path: Path) -> None:
 
 
 def apply_locked(path: Path, review: Review) -> None:
+    if review.pedal_current is not None:
+        raise SyncError('Use cntrl project sync --apply for a project review.')
     validate_review(path, review)
     published = publish(path, review, compile_review(review))
     print(
@@ -844,10 +864,12 @@ def prepare_upload(
     bundle: setup_bundle.SetupBundle,
     trace: data_files.Trace,
     client: transport.SetupClient,
+    *,
+    root: Path | None = None,
 ) -> tuple[setup_bundle.SetupBundle, Path]:
     """Archive all current setups and retain independent, unreplaced pedal data."""
     current_bundle = client.download_bundle()
-    root = store(inputs)
+    root = root or store(inputs)
     check_pending(root)
     migrate_baselines(root)
     existing: dict[str, bytes] = {}

@@ -649,6 +649,26 @@ def promote_into_source(folder: Path, key: str, destination: Path) -> Path:
     return relative
 
 
+def state_inputs(
+    folder: Path, value: Project, target: Path
+) -> tuple[data_files.Sources, dict[Path, bytes]]:
+    documents: list[str] = []
+    overrides: dict[Path, bytes] = {}
+    for key in value.setup:
+        selected = value.model_copy(update={'current': key})
+        current_settings(folder, selected)
+        inputs, edits = source_inputs(folder, selected, target)
+        documents.extend(inputs.document)
+        overrides.update(edits)
+    return data_files.Sources(
+        document=documents, target=[str(target).replace('=', '==')]
+    ), overrides
+
+
+def sync_root(folder: Path) -> Path:
+    return folder / '.cntrl' / 'setup-sync'
+
+
 def source_inputs(
     folder: Path,
     project: Project,

@@ -94,7 +94,7 @@ def test_pedal_review_saves_a_brightness_edit_without_changing_the_source(
         changes=[change],
     )
     manifest = tmp_path / 'state/state.toml'
-    files = project_sync.project_documents(tmp_path, value, 'default', review)
+    files = project_sync.project_documents(tmp_path, value, review)
     manifest.write_bytes(files[manifest])
     assert source.read_text() == original
     value = project.load(tmp_path)
@@ -314,7 +314,7 @@ def test_pedal_song_and_device_edits_go_to_selected_state(tmp_path: Path) -> Non
         pedal={},
         changes=[c.model_copy(update={'choice': Choice.pedal}) for c in changes],
     )
-    documents = project_sync.project_documents(tmp_path, value, 'Live', review)
+    documents = project_sync.project_documents(tmp_path, value, review)
     assert list(documents) == [other]
     other.write_bytes(documents[other])
     assert project_songs.load(tmp_path).songs[0].name == 'Learned'
@@ -356,8 +356,8 @@ def test_pedal_instrument_edit_applies_to_both_setups(tmp_path: Path) -> None:
     project.add_setup(tmp_path, 'Live')
     value = project.add_setup(tmp_path, 'Rehearsal')
     target = controller_directory(value.controller) / 'target.toml'
-    inputs, overrides = project.source_inputs(tmp_path, value, target)
-    host = compile_inputs(inputs, overrides=overrides).setups[value.current]
+    inputs, overrides = project.state_inputs(tmp_path, value, target)
+    hosts = compile_inputs(inputs, overrides=overrides).setups
     old = Value(present=True, value=1)
     change = Change(
         setup=value.current,
@@ -372,13 +372,18 @@ def test_pedal_instrument_edit_applies_to_both_setups(tmp_path: Path) -> None:
         recipe=inputs,
         baseline='',
         sources=[],
-        host={value.current: digest(host)},
+        host={n: digest(data) for n, data in hosts.items()},
         pedal={},
         changes=[change],
     )
-    for path, data in project_sync.project_documents(
-        tmp_path, value, value.current, review
-    ).items():
+    conflict = change.model_copy(
+        update={'setup': 'Live', 'pedal': Value(present=True, value=8)}
+    )
+    with pytest.raises(project_sync.SyncError, match='Conflicting pedal edits'):
+        project_sync.project_documents(
+            tmp_path, value, review.model_copy(update={'changes': [change, conflict]})
+        )
+    for path, data in project_sync.project_documents(tmp_path, value, review).items():
         path.write_bytes(data)
     saved = project.select(tmp_path, 'Live')
     assert saved.instr.edits == {'keys.channel': 7}

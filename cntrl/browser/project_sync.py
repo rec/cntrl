@@ -2,6 +2,7 @@
 
 from enum import StrEnum, auto
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import cast
 
 import tomlkit
@@ -35,6 +36,7 @@ from .setup_sync_store import (
     read_sync_file,
     write_record,
 )
+from .state import Layer
 
 
 class UploadState(StrEnum):
@@ -64,10 +66,13 @@ class PendingUpload(BaseModel, frozen=True):
             return UploadState.changed
 
 
-class DifferentSetup(project.ProjectError):
-    def __init__(self, name: str) -> None:
-        super().__init__(f'The pedal is playing {name}.')
-        self.name = name
+def catalogue(client: transport.SetupClient) -> list[str]:
+    names = []
+    for entry in client.catalogue():
+        if not entry.valid:
+            raise SyncError(f'{entry.name}: invalid pedal setup.')
+        names.append(entry.name)
+    return names
 
 
 def song_changes(host: songs.Library, pedal: songs.Library) -> list[Change]:
@@ -104,38 +109,63 @@ def song_changes(host: songs.Library, pedal: songs.Library) -> list[Change]:
     return changes
 
 
-def preview(folder: Path, port: Path, *, include_songs: bool = False) -> Path:
+def preview(folder: Path, port: Path) -> Path:
     folder = folder.resolve()
     value = project.load(folder)
-    project.current_settings(folder, value)
     files = {project.state_file(folder), folder / project.PROJECT_FILE}
     for layer in [value.instr, value.song, value.device, *value.setup.values()]:
         files.update((folder / p).resolve() for p in layer.configs)
     sources = [Source(file=p, before=digest(p.read_bytes())) for p in sorted(files)]
     target = controller_directory(value.controller) / 'target.toml'
-    inputs, overrides = project.source_inputs(folder, value, target)
+    inputs, overrides = project.state_inputs(folder, value, target)
     with transport.SerialConnection(port) as connection:
         client = transport.SetupClient(connection)
         check_controller(value, client)
-        selected = client.current()
-        if selected != value.current:
-            raise DifferentSetup(selected)
-        changes = []
-        snapshot = None
-        if include_songs:
-            data = songs.download(client)
-            snapshot = digest(data)
-            host = project_songs.resolve(folder, value)
-            if host.songs:
-                host = songs.decode(
-                    project_songs.encode(folder, host, backups.read_target(target))
+        names = catalogue(client)
+        selected = client.current() if names else ''
+        if selected and selected not in names:
+            raise SyncError('The selected pedal setup is missing from its catalogue.')
+        data = songs.download(client)
+        host = project_songs.resolve(folder, value)
+        if host.songs or host.setlists:
+            host = songs.decode(
+                project_songs.encode(folder, host, backups.read_target(target))
+            )
+        changes = song_changes(host, songs.decode(data))
+        for name in names:
+            if name not in value.setup:
+                changes.append(
+                    Change(
+                        scope='membership',
+                        setup=name,
+                        path=['setup', name],
+                        base=Value(),
+                        host=Value(),
+                        pedal=Value(present=True, value=name),
+                        choice=Choice.unresolved,
+                        note='Choose pedal to import the setup into the project.',
+                    )
                 )
-            changes = song_changes(host, songs.decode(data))
+        if selected and selected != value.current:
+            changes.append(
+                Change(
+                    scope='selection',
+                    setup='State',
+                    path=['current'],
+                    base=Value(),
+                    host=Value(present=bool(value.current), value=value.current),
+                    pedal=Value(present=True, value=selected),
+                    choice=Choice.unresolved,
+                )
+            )
         context = setup_sync.ProjectReview(
+            root=project.sync_root(folder),
+            names=names,
+            current=selected,
             sources=sources,
             preferences=tomlkit.dumps(project.device_document(folder, value)).encode(),
-            songs=changes,
-            song_snapshot=snapshot,
+            changes=changes,
+            song_snapshot=digest(data),
         )
         return setup_sync.preview(inputs, client, overrides=overrides, project=context)
 
@@ -143,7 +173,9 @@ def preview(folder: Path, port: Path, *, include_songs: bool = False) -> Path:
 def apply(folder: Path, report: Path, port: Path, choices: list[Choice]) -> list[Path]:
     folder = folder.resolve()
     original = read_review(report)
-    if project.state_file(folder) not in {s.file for s in original.sources}:
+    if original.root != project.sync_root(folder) or project.state_file(folder) not in {
+        s.file for s in original.sources
+    }:
         raise SyncError('This review belongs to a different project.')
     review = original.model_copy(
         update={
@@ -159,14 +191,29 @@ def apply(folder: Path, report: Path, port: Path, choices: list[Choice]) -> list
     ):
         setup_sync.validate_review(report, review)
         value = project.load(folder)
-        name = value.current
-        if set(review.host) != {name}:
-            raise SyncError(
-                'The selected project setup changed. Get pedal changes again.'
-            )
+        from . import cli
+
+        names = [
+            c.setup
+            for c in review.changes
+            if c.scope == 'membership' and c.choice == Choice.pedal
+        ]
+        files: dict[Path, bytes] = {}
         with transport.SerialConnection(port) as connection:
-            check_pedal(value, review, report, transport.SetupClient(connection))
-        candidates = project_documents(folder, value, name, review)
+            client = transport.SetupClient(connection)
+            check_pedal(value, review, report, client)
+            if names:
+                downloads: dict[str, bytes] = {}
+                files = cli.collect_setup_files(client, names, downloads)
+                if any(
+                    digest(data) != review.pedal.get(n) for n, data in downloads.items()
+                ):
+                    raise SyncError(
+                        'Pedal setups changed during import. Get pedal changes again.'
+                    )
+        candidates = project_documents(
+            folder, value, review, imports=names, files=files
+        )
         publish(report, review, candidates)
         write_record(report, review.model_dump(mode='json', exclude_none=True))
     return [
@@ -175,54 +222,151 @@ def apply(folder: Path, report: Path, port: Path, choices: list[Choice]) -> list
     ]
 
 
+def compiled_state(
+    folder: Path, value: project.Project, target: Path
+) -> dict[str, bytes]:
+    inputs, overrides = project.state_inputs(folder, value, target)
+    if not inputs.document:
+        return {}
+    return compile_inputs(inputs, overrides=overrides).setups
+
+
 def project_documents(
-    folder: Path, value: project.Project, name: str, review: Review
+    folder: Path,
+    value: project.Project,
+    review: Review,
+    *,
+    imports: list[str] | None = None,
+    files: dict[Path, bytes] | None = None,
 ) -> dict[Path, bytes]:
-    setup = value.selected()
     target = controller_directory(value.controller) / 'target.toml'
-    inputs, overrides = project.source_inputs(folder, value, target)
-    host = compile_inputs(inputs, overrides=overrides).setups[name]
-    if digest(host) != review.host[name]:
-        raise SyncError('The computer setup changed. Get pedal changes again.')
-    expected = setup_sync.canonical(host)
-    settings = project.current_settings(folder, value).model_dump(
+    host = compiled_state(folder, value, target)
+    if {n: digest(data) for n, data in host.items()} != review.host:
+        raise SyncError('The computer setups changed. Get pedal changes again.')
+    candidate = value
+    selected = value.current
+    groups: dict[str, list[Change]] = {}
+    shared: dict[tuple[str | int, ...], Value] = {}
+    for edit in review.changes:
+        if edit.choice != Choice.pedal:
+            continue
+        if edit.scope == 'selection':
+            selected = str(edit.pedal.value)
+        if edit.scope != 'setup':
+            continue
+        if edit.path[:1] == ['instruments']:
+            if shared.setdefault(tuple(edit.path), edit.pedal) != edit.pedal:
+                raise SyncError(
+                    f'Conflicting pedal edits for {edit.path}. Choose one shared value.'
+                )
+        groups.setdefault(edit.setup, []).append(edit)
+    for name, edits in groups.items():
+        if name not in value.setup:
+            raise SyncError(f'Add {name} to the State before editing it.')
+        candidate = apply_setup(folder, candidate, name, edits, target)
+    if not imports:
+        result = reviewed_state(folder, candidate, review, selected, target)
+        return {project.state_file(folder): result.encode(folder)}
+    from . import cli
+
+    assert files
+    if not selected and not value.setup:
+        selected = imports[0]
+    with TemporaryDirectory(dir=folder / '.cntrl') as temporary:
+        staging = Path(temporary)
+        cli.publish_download(files, staging, quiet=True)
+        relative = Path('setup/recovered') / staging.name
+        destination = folder / relative
+        if destination.exists() or not destination.resolve().is_relative_to(folder):
+            raise SyncError(f'Cannot import setups into {destination}.')
+        staged = {n: Layer(configs=[staging / f'{n}.toml']) for n in imports}
+        candidate = candidate.model_copy(update={'setup': candidate.setup | staged})
+        updated = reviewed_state(folder, candidate, review, selected, target)
+        layers = {n: Layer(configs=[relative / f'{n}.toml']) for n in imports}
+        final = updated.model_copy(update={'setup': updated.setup | layers})
+        documents = {destination / path: data for path, data in files.items()}
+        for path in documents:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        documents[project.state_file(folder)] = final.encode(folder)
+        return documents
+
+
+def reviewed_state(
+    folder: Path, value: project.Project, review: Review, selected: str, target: Path
+) -> project.Project:
+    if selected and selected not in value.setup:
+        raise SyncError(
+            f'Import {selected} before selecting it, or keep the computer selection.'
+        )
+    candidate = value.model_copy(update={'current': selected})
+    compiled = compiled_state(folder, candidate, target)
+    expected = {n: setup_sync.canonical(data) for n, data in compiled.items()}
+    device = value.device
+    song = value.song
+    added_instruments: dict[str, JsonValue] = {}
+    for edit in review.changes:
+        if edit.choice != Choice.pedal or edit.scope not in ('song', 'device-global'):
+            continue
+        if edit.scope == 'song' and edit.path[0] == 'instruments':
+            added_instruments[str(edit.path[1])] = cast(JsonValue, edit.pedal.value)
+            continue
+        if edit.scope == 'song' and edit.path[0] == 'patches':
+            link = f'sounds.{edit.path[1]}'
+            match = next(
+                (
+                    key
+                    for key, document in expected.items()
+                    if lookup(document, edit.path) == edit.pedal
+                ),
+                None,
+            )
+            if edit.pedal.present and match is not None:
+                song = song.edit({link: match}, ['.'.join(map(str, edit.path))])
+                continue
+            if link in song.edits:
+                song = song.edit({}, [link])
+        field = '.'.join(map(str, edit.path))
+        layer = device if edit.scope == 'device-global' else song
+        updated_layer = layer.edit(
+            {field: cast(JsonValue, edit.pedal.value)} if edit.pedal.present else {},
+            [] if edit.pedal.present else [field],
+        )
+        if edit.scope == 'device-global':
+            device = updated_layer
+        else:
+            song = updated_layer
+    candidate = candidate.model_copy(update={'device': device, 'song': song})
+    if added_instruments:
+        candidate = candidate.model_copy(
+            update={'instr': candidate.instr.edit(added_instruments, [])}
+        )
+        compiled_state(folder, candidate, target)
+    if song.edits or song.configs:
+        project_songs.encode(
+            folder,
+            project_songs.resolve(folder, candidate),
+            backups.read_target(target),
+        )
+    project.device_document(folder, candidate)
+    return project.Project.model_validate(candidate.model_dump())
+
+
+def apply_setup(
+    folder: Path, value: project.Project, name: str, edits: list[Change], target: Path
+) -> project.Project:
+    selected = value.model_copy(update={'current': name})
+    setup = selected.selected()
+    inputs, overrides = project.source_inputs(folder, selected, target)
+    expected = setup_sync.canonical(
+        compile_inputs(inputs, overrides=overrides).setups[name]
+    )
+    settings = project.current_settings(folder, selected).model_dump(
         mode='json', exclude_unset=True
     )
     changes = dict(setup.edits)
     removed = set(setup.removed)
     reviewed = []
-    device = value.device
-    song = value.song
-    added_instruments: dict[str, JsonValue] = {}
-    for edit in review.changes:
-        if edit.choice != Choice.pedal:
-            continue
-        if edit.scope == 'song' and edit.path[0] == 'instruments':
-            added_instruments[str(edit.path[1])] = cast(JsonValue, edit.pedal.value)
-            continue
-        if edit.scope in ('device-global', 'song'):
-            if edit.scope == 'song' and edit.path[0] == 'patches':
-                link = f'sounds.{edit.path[1]}'
-                if edit.pedal.present and lookup(expected, edit.path) == edit.pedal:
-                    song = song.edit(
-                        {link: value.current}, ['.'.join(map(str, edit.path))]
-                    )
-                    continue
-                if link in song.edits:
-                    song = song.edit({}, [link])
-            field = '.'.join(map(str, edit.path))
-            layer = device if edit.scope == 'device-global' else song
-            updated_layer = layer.edit(
-                {field: cast(JsonValue, edit.pedal.value)}
-                if edit.pedal.present
-                else {},
-                [] if edit.pedal.present else [field],
-            )
-            if edit.scope == 'device-global':
-                device = updated_layer
-            else:
-                song = updated_layer
-            continue
+    for edit in edits:
         if not edit.path or not all(isinstance(part, str) for part in edit.path[:2]):
             raise SyncError(f'Edit {edit.path} requires placement in a setup source.')
         inherit = edit.setting_override == 'inherit'
@@ -253,10 +397,12 @@ def project_documents(
             removed.add(field)
         reviewed.append(edit)
     candidate = project.with_changes(
-        folder, value, value.current, changes, removed=sorted(removed)
+        folder, value, name, changes, removed=sorted(removed)
     )
-    sources, overrides = project.source_inputs(folder, candidate, target)
-    compiled = compile_inputs(sources, overrides=overrides).setups[name]
+    inputs, overrides = project.source_inputs(
+        folder, candidate.model_copy(update={'current': name}), target
+    )
+    compiled = compile_inputs(inputs, overrides=overrides).setups[name]
     actual = setup_sync.canonical(compiled)
     mask = device_settings.override_mask(compiled)
     for edit in reviewed:
@@ -268,21 +414,7 @@ def project_documents(
             assign(expected, edit.path, lookup(actual, edit.path))
     if actual != expected:
         raise SyncError('The computer could not reproduce the selected pedal edits.')
-    project_file = project.state_file(folder)
-    candidate = candidate.model_copy(update={'device': device, 'song': song})
-    if added_instruments:
-        candidate = candidate.model_copy(
-            update={'instr': candidate.instr.edit(added_instruments, [])}
-        )
-        project.validate_preview(folder, candidate, backups.read_target(target))
-    if song != value.song or added_instruments:
-        project_songs.encode(
-            folder,
-            project_songs.resolve(folder, candidate),
-            backups.read_target(target),
-        )
-    project.device_document(folder, candidate)
-    return {project_file: candidate.encode(folder)}
+    return candidate
 
 
 def check_controller(value: project.Project, client: transport.SetupClient) -> None:
@@ -298,6 +430,11 @@ def check_pedal(
     client: transport.SetupClient,
 ) -> None:
     check_controller(value, client)
+    names = catalogue(client)
+    if set(names) != set(review.pedal):
+        raise SyncError('The pedal setup catalogue changed. Get pedal changes again.')
+    if (client.current() if names else '') != review.pedal_current:
+        raise SyncError('The selected pedal setup changed. Get pedal changes again.')
     for name, checksum in review.pedal.items():
         if digest(client.download(name)) != checksum:
             raise SyncError(

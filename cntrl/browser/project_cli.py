@@ -70,12 +70,11 @@ class Switch(BaseModel, frozen=True):
 
 
 class Sync(BaseModel, frozen=True):
-    """Review the pedal's changes or apply an already reviewed file."""
+    """Review the whole pedal State or apply a review to this project."""
 
     port: Path | None = None
     folder: Path = Path('.')
     apply: Path | None = None
-    songs: bool = False
 
 
 class SaveChanges(BaseModel, frozen=True):
@@ -153,7 +152,7 @@ def run(
     elif isinstance(command, Sync):
         port = devices.select_port(command.port)
         if command.apply is None:
-            print(project_sync.preview(folder, port, include_songs=command.songs))
+            print(project_sync.preview(folder, port))
             return
         review = read_review(command.apply)
         files = project_sync.apply(

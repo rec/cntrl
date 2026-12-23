@@ -310,6 +310,7 @@ def run_setup(
         return
     overrides = None
     expected_controller = None
+    project_root = None
     if isinstance(command, SetupCopy) and len(command.document) == 1:
         manifest = Path(command.document[0])
         if manifest.name == project.PROJECT_FILE:
@@ -319,13 +320,16 @@ def run_setup(
             value = project.load(folder)
             project.current_settings(folder, value)
             expected_controller = value.controller
+            project_root = project.sync_root(folder)
             target = controller_directory(value.controller) / 'target.toml'
             sources, overrides = project.source_inputs(folder, value, target)
             command = command.model_copy(
                 update={'document': sources.document, 'target': sources.target}
             )
     lock = (
-        writer_lock(setup_sync.store(command), operation='setup sync operation')
+        writer_lock(
+            project_root or setup_sync.store(command), operation='setup sync operation'
+        )
         if isinstance(command, SetupCopy)
         else nullcontext()
     )
@@ -353,6 +357,7 @@ def run_setup(
             connection,
             overrides=overrides,
             controller=expected_controller,
+            project_root=project_root,
             prepared=prepared,
         )
 
@@ -368,6 +373,7 @@ def setup_transfer(
     *,
     overrides: dict[Path, bytes] | None = None,
     controller: str | None = None,
+    project_root: Path | None = None,
     prepared: Callable[[Path, bytes, list[str]], None] | None = None,
 ) -> None:
     if isinstance(command, SetupDelete):
@@ -440,7 +446,7 @@ def setup_transfer(
                 raise compiler_errors.CompilationError(errors)
             uploaded_names = bundle.names
             bundle, upload_snapshot = setup_sync.prepare_upload(
-                command, bundle, trace, client
+                command, bundle, trace, client, root=project_root
             )
             archive = source_archive.create(
                 command, trace, {n: bundle.setups[n] for n in uploaded_names}
@@ -555,9 +561,28 @@ def download_files(
     client: transport.SetupClient, names: list[str]
 ) -> dict[Path, bytes]:
     """Collect a complete setup/dependency batch without writing host files."""
+    setups: dict[str, bytes] = {}
+    files = collect_setup_files(client, names, setups)
+    live_globals = device_globals.capture(client)
+    if live_globals is not None:
+        files[Path('device-globals.toml')] = device_globals.dump(live_globals)
+        if live_globals.language:
+            try:
+                files[Path('languages') / f'{live_globals.language}.bin'] = (
+                    client.download_language(live_globals.language)
+                )
+            except transport.UsbFileMissing:
+                pass  # Keep the saved preference; the device uses English recovery UI.
+    files.update(source_archive.download(client, setups, live_globals=live_globals))
+    return files
+
+
+def collect_setup_files(
+    client: transport.SetupClient, names: list[str], setups: dict[str, bytes]
+) -> dict[Path, bytes]:
+    """Collect resolved setups, their dependencies and referenced assets."""
     entries = {e.name.lower(): e.name for e in client.catalogue()}
     pending = list(names)
-    setups: dict[str, bytes] = {}
     sources: dict[str, object] = {}
     files: dict[Path, bytes] = {}
     for name in pending:
@@ -619,22 +644,11 @@ def download_files(
                 f'{name}: MIDI file conflicts with another downloaded file'
             )
         files[path] = data
-    live_globals = device_globals.capture(client)
-    if live_globals is not None:
-        files[Path('device-globals.toml')] = device_globals.dump(live_globals)
-        if live_globals.language:
-            try:
-                files[Path('languages') / f'{live_globals.language}.bin'] = (
-                    client.download_language(live_globals.language)
-                )
-            except transport.UsbFileMissing:
-                pass  # Keep the saved preference; the device uses English recovery UI.
-    files.update(source_archive.download(client, setups, live_globals=live_globals))
     return files
 
 
 def publish_download(
-    files: dict[Path, bytes], output: Path, force: bool = False
+    files: dict[Path, bytes], output: Path, force: bool = False, *, quiet: bool = False
 ) -> None:
     """Preflight every destination before creating directories or writing files."""
     paths = {str(p).casefold(): p for p in files}
@@ -671,7 +685,8 @@ def publish_download(
                 temporary.write_bytes(data)
         except OSError as error:
             raise DownloadOutputError(f'{destination}: {error}') from error
-        print(destination)
+        if not quiet:
+            print(destination)
 
 
 def report_bundle(bundle: setup_bundle.SetupBundle) -> None:

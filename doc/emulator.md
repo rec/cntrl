@@ -17,7 +17,7 @@ Use **Add Sound** to name a program on your MIDI instrument. Choose **Edit Switc
 
 Connect your pedal by USB and choose **Copy to Pedal**. If it is running its original firmware, the app offers to install CNTRL. If USB disconnects during a copy, reconnect the same pedal and choose **Pedal → Check Interrupted Copy**.
 
-If you made a change on the pedal, use **Get Changes from Pedal** and choose which value to keep. The review shows the value from the last copy alongside the computer and pedal values.
+Use **Get Changes from Pedal** to [review the whole State](state.md#bring-pedal-edits-back). You can bring back changes to any setup, switch to the setup selected on the pedal, and review shared instruments, songs, setlists and device preferences together. Choose which changes to keep and click **Apply**.
 
 ## Open a standalone preview
 

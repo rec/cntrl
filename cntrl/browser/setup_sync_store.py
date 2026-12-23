@@ -62,7 +62,9 @@ class Change(BaseModel, frozen=True):
     affects: list[str] = Field(default_factory=list)
     note: str = ''
     remove_inherited: bool = False
-    scope: Literal['setup', 'device-global', 'song'] = 'setup'
+    scope: Literal['setup', 'device-global', 'song', 'selection', 'membership'] = (
+        'setup'
+    )
     setting_override: Literal['none', 'set', 'inherit'] = 'none'
     setting_field: int | None = None
 
@@ -83,6 +85,7 @@ class Review(BaseModel, frozen=True):
     changes: list[Change]
     global_snapshot: str | None = None
     song_snapshot: str | None = None
+    pedal_current: str | None = None
 
 
 @contextmanager
@@ -320,7 +323,7 @@ def publish(path: Path, review: Review, candidates: dict[Path, bytes]) -> int:
             if (destination.read_bytes() if destination.exists() else None) != expected:
                 raise SyncError(f'{destination}: source changed during apply')
             replace(destination, after)
-    advance(review.root, path.parent, list(review.host))
+    advance(review.root, path.parent, list(review.pedal))
     write_record(path.parent / 'applied.toml', {'complete': True})
     with sync_files():
         (review.root / 'pending.toml').unlink()

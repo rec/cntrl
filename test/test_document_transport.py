@@ -653,7 +653,7 @@ def test_project_copy_checks_the_controller_and_uploads_saved_changes(
                 songs.download(transport.SetupClient(connection))
             )
         assert [s.name for s in saved_songs.songs] == ['Opening']
-        report = project_sync.preview(tmp_path, Path(port), include_songs=True)
+        report = project_sync.preview(tmp_path, Path(port))
         assert not setup_sync_store.read_review(report).changes
 
 
@@ -1815,3 +1815,130 @@ def test_history_import_preserves_metadata_and_refuses_conflicting_retries(
                     data,
                 )
             assert client.download('Evening', 42) == expected
+
+
+def test_project_sync_reviews_all_setups_songs_selection_and_preferences(
+    bundle_peer: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from cntrl.browser import songs
+
+    project.create(tmp_path, 'Show', 'mc6-pro')
+    project.add_setup(tmp_path, 'One')
+    original = project.add_setup(tmp_path, 'Two')
+    original_file = tmp_path / 'state/state.toml'
+    before = original_file.read_bytes()
+    target = tmp_path / 'target.toml'
+    target.write_text(
+        tomlkit.dumps(compiler_inputs.read_document(ROOT / 'firmware/test/target.json'))
+    )
+    monkeypatch.setattr(
+        project_sync, 'controller_directory', lambda controller: tmp_path
+    )
+    request = transport.SetupClient.request
+
+    def reply(client: transport.SetupClient, command: str) -> str:
+        answer = request(client, command)
+        return answer + ' model=mc6-pro' if command == 'CNTRL STATUS' else answer
+
+    monkeypatch.setattr(transport.SetupClient, 'request', reply)
+    pedal = original
+    for name, duration in [('One', 0.2), ('Two', 0.4)]:
+        pedal = project.with_changes(
+            tmp_path,
+            pedal,
+            name,
+            {'scrolling.horizontal_duration': duration},
+            removed=[],
+        )
+    inputs, overrides = project.state_inputs(tmp_path, pedal, target)
+    bundle = compile_inputs(inputs, overrides=overrides)
+    profile = models.Target.model_validate(compiler_inputs.read_document(target))
+    project_songs.add_song(tmp_path, 'Opening', ['Piano'], profile)
+    song_data = project_songs.encode(tmp_path, project_songs.load(tmp_path), profile)
+    original_file.write_bytes(before)
+    project.add_setup(tmp_path, 'Local')
+    project.select(tmp_path, 'Two')
+    before = original_file.read_bytes()
+    with NativePeer([str(bundle_peer), str(tmp_path / 'disk')]) as port:
+        with transport.SerialConnection(Path(port)) as connection:
+            client = transport.SetupClient(connection)
+            client.copy_bundle(bundle.pack(), True)
+            client.ok('CNTRL SETUP FINISH')
+            client.select('One')
+            songs.upload(client, song_data, True)
+            client.set_global(0, 100)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(
+            'sys.argv', ['cntrl', 'project', 'sync', '--port', str(port)]
+        )
+        cli.main()
+        report = Path(capsys.readouterr().out.splitlines()[-1])
+        review = setup_sync_store.read_review(report)
+        assert {c.setup for c in review.changes if c.scope == 'setup'} == {'One', 'Two'}
+        assert {c.scope for c in review.changes} == {
+            'selection',
+            'setup',
+            'device-global',
+            'song',
+        }
+        assert original_file.read_bytes() == before
+        with pytest.raises(setup_sync_store.SyncError, match='project sync'):
+            setup_sync.apply_review(report)
+        choices = [setup_sync_store.Choice.pedal for c in review.changes]
+        with transport.SerialConnection(Path(port)) as connection:
+            transport.SetupClient(connection).select('Two')
+        with pytest.raises(
+            setup_sync_store.SyncError, match='selected pedal setup changed'
+        ):
+            project_sync.apply(tmp_path, report, Path(port), choices)
+        assert original_file.read_bytes() == before
+        with transport.SerialConnection(Path(port)) as connection:
+            transport.SetupClient(connection).select('One')
+        document = tomlkit.parse(report.read_text()).unwrap()
+        for change in document['changes']:
+            change['choice'] = 'pedal'
+        setup_sync_store.write_record(report, document)
+        monkeypatch.setattr('sys.argv', [*sys.argv, '--apply', str(report)])
+        cli.main()
+        result = project.load(tmp_path)
+        assert result.current == 'One'
+        assert set(result.setup) == {'One', 'Two', 'Local'}
+        assert result.setup['One'].edits['scrolling.horizontal_duration'] == 0.2
+        assert result.setup['Two'].edits['scrolling.horizontal_duration'] == 0.4
+        assert result.device.edits['values.0'] == 100
+        assert project_songs.load(tmp_path).songs[0].name == 'Opening'
+
+        empty = tmp_path / 'empty'
+        project.create(empty, 'Another Show', 'mc6-pro')
+        report = project_sync.preview(empty, Path(port))
+        review = setup_sync_store.read_review(report)
+        assert {c.setup for c in review.changes if c.scope == 'membership'} == {
+            'One',
+            'Two',
+        }
+        skip = [
+            setup_sync_store.Choice.host
+            if c.scope == 'membership'
+            else setup_sync_store.Choice.pedal
+            for c in review.changes
+        ]
+        with pytest.raises(setup_sync_store.SyncError, match='Import One'):
+            project_sync.apply(empty, report, Path(port), skip)
+        assert not project.load(empty).setup
+        project_sync.apply(
+            empty,
+            report,
+            Path(port),
+            [setup_sync_store.Choice.pedal for c in review.changes],
+        )
+        imported = project.load(empty)
+        assert set(imported.setup) == {'One', 'Two'}
+        assert imported.current == 'One'
+        assert (
+            project.current_settings(empty, imported).scrolling.horizontal_duration
+            == 0.2
+        )
+        assert project_songs.load(empty).songs[0].name == 'Opening'

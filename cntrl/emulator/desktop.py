@@ -148,10 +148,6 @@ class DesktopWindow(QtWidgets.QMainWindow):
         library = self.menuBar().addMenu('Songs')
         library.addAction('Add Song…', self.add_song)
         library.addAction('Add Setlist…', self.add_setlist)
-        library.addAction(
-            'Review Songs from Pedal…',
-            lambda: self.get_pedal_changes(include_songs=True),
-        )
         library.addAction('Copy Songs to Pedal…', self.copy_song_library)
         self.start_page()
         if self.preferences.installation_request is not None:
@@ -403,7 +399,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         form.addRow(pull)
         if not value.current:
             for widget in editor.findChildren(QtWidgets.QWidget):
-                if widget is not new_setup:
+                if widget not in (new_setup, pull):
                     widget.hide()
             self.preview_area.addWidget(
                 QtWidgets.QLabel('Add a setup config or create a new setup.')
@@ -457,6 +453,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.save_preferences()
         if value.current or self.preferences.pedal_preview is not None:
             QtCore.QTimer.singleShot(0, self.start_preview)
+        elif self.preferences.pedal_review is not None:
+            self.open_pedal_review()
 
     def choose_section(self, title: str) -> Section | None:
         if self.folder is None:
@@ -1552,7 +1550,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         self.save_preferences()
         self.statusBar().showMessage(message)
 
-    def get_pedal_changes(self, *, include_songs: bool = False) -> None:
+    def get_pedal_changes(self) -> None:
         if self.folder is None:
             return
         if self.pedal_review is not None:
@@ -1561,21 +1559,13 @@ class DesktopWindow(QtWidgets.QMainWindow):
         try:
             if (device := self.choose_pedal()) is None:
                 return
-            self.review_pedal(device, include_songs=include_songs)
+            self.review_pedal(device)
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
 
-    def review_pedal(
-        self, device: devices.Device, *, include_songs: bool = False
-    ) -> None:
+    def review_pedal(self, device: devices.Device) -> None:
         assert self.folder is not None
-        try:
-            report = project_sync.preview(
-                self.folder, device.port, include_songs=include_songs
-            )
-        except project_sync.DifferentSetup as error:
-            self.open_pedal_setup(device, error.name)
-            return
+        report = project_sync.preview(self.folder, device.port)
         if not read_review(report).changes:
             self.statusBar().showMessage('The pedal has no changes to review.')
             return

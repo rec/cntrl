@@ -32,15 +32,29 @@ class PedalReview(QtWidgets.QDialog):
                 if duration
                 else ' / '.join(str(p).replace('_', ' ') for p in change.path)
             )
+            if change.scope == 'setup':
+                if change.path[:1] == ['instruments']:
+                    field = f'Shared / {field} (from {change.setup})'
+                else:
+                    field = f'{change.setup} / {field}'
+            elif change.scope == 'selection':
+                field = 'Selected setup'
+            elif change.scope == 'membership':
+                field = f'Setup / {change.setup}'
+            elif change.scope == 'device-global':
+                field = f'Device / {field}'
             values = [change.base, change.host, change.pedal]
             for column, value in enumerate(
                 [field, *(shown_value(v, duration) for v in values)]
             ):
-                table.setItem(row, column, QtWidgets.QTableWidgetItem(value))
+                item = QtWidgets.QTableWidgetItem(value)
+                item.setToolTip(value)
+                table.setItem(row, column, item)
             choice = QtWidgets.QComboBox()
             choice.addItem('Choose…', Choice.unresolved.value)
-            choice.addItem('Computer', Choice.host.value)
-            choice.addItem('Pedal', Choice.pedal.value)
+            importing = change.scope == 'membership'
+            choice.addItem('Skip' if importing else 'Computer', Choice.host.value)
+            choice.addItem('Import' if importing else 'Pedal', Choice.pedal.value)
             choice.setCurrentIndex(
                 choice.findData(
                     choices[row]

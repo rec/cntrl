@@ -1848,3 +1848,65 @@ def test_empty_project_add_config_and_cli_edit_round_trip(
     assert project.device_document(folder, project.load(folder))['language'] == 'fr'
     assert source.read_text() == 'brightness = 123\n'
     window.close()
+
+
+def test_get_changes_from_pedal_reviews_all_setups_and_selection(
+    application: QtWidgets.QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    from cntrl.browser import backups, project_sync, songs, transport
+    from cntrl.browser.setup_sync_store import Choice
+    from cntrl.firmware.distribution import controller_directory
+
+    folder = tmp_path / 'show'
+    project.create(folder, 'Show', 'mc6-pro')
+    project.add_setup(folder, 'One')
+    value = project.add_setup(folder, 'Two')
+    target = controller_directory(value.controller) / 'target.toml'
+    for name, duration in [('One', 0.2), ('Two', 0.4)]:
+        value = project.with_changes(
+            folder, value, name, {'scrolling.horizontal_duration': duration}, removed=[]
+        )
+    pedal = project_sync.compiled_state(folder, value, target)
+    client = Mock()
+    client.request.return_value = 'CNTRL STATUS model=mc6-pro'
+    client.current.return_value = 'One'
+    client.catalogue.return_value = [
+        transport.SetupEntry(name=n, valid=True, modified=0, length=len(d), checksum=0)
+        for n, d in pedal.items()
+    ]
+    client.download.side_effect = pedal.__getitem__
+    monkeypatch.setattr(transport, 'SerialConnection', lambda port: nullcontext())
+    monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
+    remote = songs.Library.model_validate(
+        {'songs': [{'name': 'Opening', 'patches': [{'scene': {}}]}]}
+    )
+    payload = songs.encode(remote, backups.read_target(target))
+    monkeypatch.setattr(songs, 'download', lambda client: payload)
+    device = devices.Device(port=Path('test'), name=value.controller)
+    window = DesktopWindow(
+        tmp_path / 'preferences.toml', Path(__file__).resolve().parents[1]
+    )
+    monkeypatch.setattr(window, 'choose_pedal', lambda: device)
+    window.open_project(folder)
+    window.get_pedal_changes()
+    review = window.pedal_review
+    assert review is not None, window.statusBar().currentMessage()
+    labels = [review.table.item(i, 0).text() for i in range(review.table.rowCount())]
+    assert 'One / Horizontal scroll time' in labels
+    assert 'Two / Horizontal scroll time' in labels
+    assert 'Selected setup' in labels
+    assert 'songs / Opening' in labels
+    assert not review.apply.isEnabled()
+    for box in review.selections:
+        box.setCurrentIndex(box.findData(Choice.pedal.value))
+    review.apply.click()
+    assert window.setup_key == 'One', window.statusBar().currentMessage()
+    assert (
+        project.load(folder).setup['Two'].edits['scrolling.horizontal_duration'] == 0.4
+    )
+    window.close()

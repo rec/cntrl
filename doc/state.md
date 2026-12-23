@@ -94,10 +94,24 @@ Edits stored only in the old manifest need to be reapplied.
 
 ## Bring pedal edits back
 
-Use **Get Changes from Pedal** to review the selected setup and device
-preferences. Use **Songs → Review Songs from Pedal** to include songs and
-setlists. The corresponding commands are `cntrl project sync` and
-`cntrl project sync --songs`. Choose which version to keep for each difference.
-On the CLI, edit the choices in the printed review file and run
-`cntrl project sync --apply PATH` with that file. Accepted edits go into
-the current State. The original config files stay in place.
+Choose **Get Changes from Pedal** or run `cntrl project sync` in the
+project folder. One review covers every setup, the selected setup, shared
+instruments, songs, setlists and device preferences. You can start with an
+empty project.
+
+Choose which version to keep for each difference. Accepting an instrument
+edit from one setup changes that instrument in every setup. If two setups
+offer different values for the same instrument field, accept at most one.
+
+You can import setups found only on the pedal. To use the pedal’s selection,
+include that setup in the import if it isn't already in the project. Setups
+found only on the computer stay in the project.
+
+In the app, choose **Apply**. On the CLI, open the printed review file,
+set each unresolved `choice` to `"host"` or `"pedal"`, then run
+`cntrl project sync --apply PATH` with that file. Keep the pedal connected
+so CNTRL can check that the reviewed values are still current.
+
+Accepted edits go into the current State. Imported setups get new config
+files under `setup/recovered/`. Sync leaves your original config files
+and the pedal unchanged.
