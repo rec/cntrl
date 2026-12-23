@@ -12,24 +12,6 @@ period = 4
 minimum = 64
 maximum = 128
 
-[navigation]
-hold_delay = 1.5
-repeat_interval = 1
-
-[page_settings]
-status_font = 'TamzenBold7x13'
-refresh_interval = 1
-clocks_per_quarter = 24
-clock_timeout = 1
-tap_intervals = 4
-minimum_taps = 2
-minimum_interval = 0.1
-reset_gap = 3
-flash_fraction = '40%'
-flasher_diameter = 40
-annulus = 5
-background_color = '0xFFF085'
-
 [instruments.both]
 output = 'din'
 channel = 1
