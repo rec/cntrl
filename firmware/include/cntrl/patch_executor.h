@@ -460,7 +460,9 @@ private:
         return nullptr;
     }
     void advance_leaf() {
-        if (frames_[depth_ - 1].document->node(frames_[depth_ - 1].node)[0] == 10) ++frames_[depth_ - 1].child;
+        auto &frame = frames_[depth_ - 1];
+        const auto kind = frame.document->node(frame.node)[0];
+        if (kind == 10 || kind == 12) ++frame.child;
         else --depth_;
     }
     void complete_leaf() { advance_leaf(); ++completed_; }

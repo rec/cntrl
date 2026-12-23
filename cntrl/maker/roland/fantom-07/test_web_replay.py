@@ -82,14 +82,17 @@ def test_scene_arp_replay_on_desktop(native_replay: ReplayResult) -> None:
     synth_change = 7_830_000
     after_pedal_change = notes(6_850_000, synth_change)
     assert after_pedal_change
-    layer_sysex = ''.join(data for t, _, data in midi if 7_100_000 <= t < 7_120_000)
-    assert layer_sysex == 'f041100000005b1201000013000000006cf7'
+    assert any(
+        6_700_000 <= t < 7_100_000 and data.startswith('b001') for t, _, data in midi
+    )
+    assert any(7_100_000 <= t < 7_200_000 and data == 'b00b7f' for t, _, data in midi)
 
     # The synth changes scene while the last arpeggiated note is sounding.
     pitch = after_pedal_change[-1][2:4]
     assert any(t == synth_change and data == f'8b{pitch}00' for t, _, data in midi)
     assert not notes(synth_change, 9_000_001)
-    assert any(t >= 8_300_000 and data == 'b00b7f' for t, _, data in midi)
+    layer_sysex = ''.join(data for t, _, data in midi if 8_300_000 <= t < 8_400_000)
+    assert layer_sysex == 'f041100000005b1201000013000000006cf7'
 
 
 def test_web_gui_replays_the_desktop_scene_arp_inputs(

@@ -1,7 +1,7 @@
 until = 9.0
 events = [
-    # Select MIDI Modulation, then leave the scene and open Arpeggiator.
-    {at = 1.0, kind = 'midi', target = 'din', data = [0xcf, 0x01]},
+    # Select Keyboard Layers, then leave the scene and open Arpeggiator.
+    {at = 1.0, kind = 'midi', target = 'din', data = [0xcf, 0x00]},
     {at = 1.3, kind = 'button', target = 'f', value = 1},
     {at = 1.4, kind = 'button', target = 'f', value = 0},
     {at = 1.7, kind = 'button', target = 'f', value = 1},
@@ -26,14 +26,16 @@ events = [
     {at = 5.9, kind = 'button', target = 'f', value = 1},
     {at = 6.0, kind = 'button', target = 'f', value = 0},
 
-    # Enter Keyboard Layers from the pedal and verify its A binding.
+    # Select MIDI Modulation in Browser, enter it, and trigger Restore Level.
+    {at = 6.3, kind = 'button', target = 'b', value = 1},
+    {at = 6.4, kind = 'button', target = 'b', value = 0},
     {at = 6.7, kind = 'button', target = 'a', value = 1},
     {at = 6.8, kind = 'button', target = 'a', value = 0},
     {at = 7.1, kind = 'button', target = 'a', value = 1},
     {at = 7.2, kind = 'button', target = 'a', value = 0},
 
-    # The synth selects MIDI Modulation. Its A binding restores the level.
-    {at = 7.83, kind = 'midi', target = 'din', data = [0xcf, 0x01]},
+    # The synth selects Keyboard Layers. Its A binding sends SysEx.
+    {at = 7.83, kind = 'midi', target = 'din', data = [0xcf, 0x00]},
     {at = 8.3, kind = 'button', target = 'a', value = 1},
     {at = 8.4, kind = 'button', target = 'a', value = 0},
     {at = 8.7, kind = 'midi', target = 'din', data = [0x8e, 60, 0, 0x8e, 64, 0, 0x8e, 67, 0]},
