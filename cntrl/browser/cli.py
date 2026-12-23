@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -36,6 +36,7 @@ from . import (
     devices,
     disk_speed,
     font_book,
+    global_config,
     history,
     languages,
     layout,
@@ -77,7 +78,7 @@ class DownloadOutputError(OSError):
 
 
 class SetupCopy(data_files.Sources, frozen=True):
-    """Compile, copy and verify named setups or a project on the pedal's SD card."""
+    """Copy setups using the connected pedal's controller as the default target."""
 
     port: Path | None = None
     overwrite: Annotated[bool, tyro.conf.arg(aliases=['-o'])] = False
@@ -328,7 +329,25 @@ def run_setup(
         if isinstance(command, SetupCopy)
         else nullcontext()
     )
-    with lock:
+    with lock, ExitStack() as stack:
+        if (
+            isinstance(command, SetupCopy)
+            and not command.target
+            and not global_config.resolve_inputs(command).target
+        ):
+            if connection is None:
+                connection = stack.enter_context(
+                    transport.SerialConnection(devices.select_port(command.port))
+                )
+            client = transport.SetupClient(connection)
+            try:
+                controller = zip_backup.controller(client.request('CNTRL STATUS'))
+                target = controller_directory(controller) / 'target.toml'
+            except (backups.BackupError, target_process.TargetAdapterError) as error:
+                raise compiler_errors.CompilationError(
+                    [f'Cannot infer the target: {error}. Specify --target explicitly.']
+                ) from error
+            command = command.model_copy(update={'target': [str(target)]})
         setup_transfer(
             command,
             connection,

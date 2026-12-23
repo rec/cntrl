@@ -517,6 +517,54 @@ def test_setup_cli_copy_download_and_delete(
         assert 'Evening' in remaining and 'Jazz' in remaining
 
 
+def test_setup_copy_infers_target_from_the_selected_pedal(
+    bundle_peer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / 'show.toml'
+    source.write_text('brightness = 192\n')
+    target = tmp_path / 'target.toml'
+    target.write_text(
+        tomlkit.dumps(compiler_inputs.read_document(ROOT / 'firmware/test/target.json'))
+    )
+    directory = Mock(return_value=tmp_path)
+    monkeypatch.setattr(cli, 'controller_directory', directory)
+    original_request = transport.SetupClient.request
+    model = ''
+
+    def request(client: transport.SetupClient, command: str) -> str:
+        reply = original_request(client, command)
+        return (
+            f'{reply} model={model}' if command == 'CNTRL STATUS' and model else reply
+        )
+
+    monkeypatch.setattr(transport.SetupClient, 'request', request)
+    with NativePeer([str(bundle_peer)]) as port:
+        device = cli.devices.Device(port=Path(port), name='CNTRL test pedal')
+        monkeypatch.setattr(cli.devices, 'connected', lambda: [device])
+        copy = cli.SetupCopy(document=[str(source)])
+        with pytest.raises(compiler_errors.CompilationError, match='Specify --target'):
+            cli.run_setup(copy)
+        with transport.SerialConnection(Path(port)) as connection:
+            assert transport.SetupClient(connection).catalogue() == []
+
+        model = 'mc6-pro'
+        cli.run_setup(copy)
+        directory.assert_called_once_with(model)
+        with transport.SerialConnection(Path(port)) as connection:
+            saved = transport.SetupClient(connection).download('show')
+        assert tomlkit.parse(resolved.export(saved))['brightness'] == 192
+
+        model = ''
+        cli.run_setup(
+            cli.SetupCopy(document=[f'override={source}'], target=[str(target)])
+        )
+        directory.assert_called_once_with('mc6-pro')
+        with transport.SerialConnection(Path(port)) as connection:
+            assert [
+                entry.name for entry in transport.SetupClient(connection).catalogue()
+            ] == ['override', 'show']
+
+
 def test_project_copy_checks_the_controller_and_uploads_saved_changes(
     bundle_peer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

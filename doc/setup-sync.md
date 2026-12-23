@@ -8,14 +8,14 @@ Connect the pedal to the computer by USB. Close the emulator and any editor or t
 
 Use `--port` to select an endpoint explicitly, for example `--port COM4` on Windows, `--port /dev/cu.usbmodem1234` on macOS, or `--port /dev/ttyACM0` on Linux. Use it in scripts when several pedals are connected.
 
-The **target** is a file describing the controller you’re preparing the setup for. For an MC6 Pro, use `cntrl/maker/morningstar/mc/distribution/target.toml` from the project directory. When another guide says `--target target.toml`, use this full path. Leave the file beside its fonts.
+CNTRL normally chooses the **target** file from the connected pedal’s controller model. To choose a file explicitly, pass `--target`. For the bundled MC6 Pro target, use `cntrl/maker/morningstar/mc/distribution/target.toml` from the repository root. Leave the target file beside its fonts.
 
 ## Copy, check and play
 
 Run these commands from the directory containing `show.toml`. Stop if a command reports an error.
 
 ```sh
-cntrl setup copy show.toml --target cntrl/maker/morningstar/mc/distribution/target.toml
+cntrl setup copy show.toml
 cntrl setup list
 ```
 
