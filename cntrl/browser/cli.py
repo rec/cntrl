@@ -3,7 +3,6 @@
 import subprocess
 import sys
 import time
-from collections.abc import Callable
 from contextlib import ExitStack, nullcontext
 from datetime import datetime
 from pathlib import Path
@@ -231,7 +230,6 @@ def run_setup(
     | setup_create.Create,
     *,
     connection: transport.SerialConnection | None = None,
-    prepared: Callable[[Path, bytes, list[str]], None] | None = None,
 ) -> None:
     if connection is not None and not isinstance(command, SetupCopy):
         raise ValueError('a supplied setup connection is supported for setup copy only')
@@ -358,7 +356,6 @@ def run_setup(
             overrides=overrides,
             controller=expected_controller,
             project_root=project_root,
-            prepared=prepared,
         )
 
 
@@ -374,7 +371,6 @@ def setup_transfer(
     overrides: dict[Path, bytes] | None = None,
     controller: str | None = None,
     project_root: Path | None = None,
-    prepared: Callable[[Path, bytes, list[str]], None] | None = None,
 ) -> None:
     if isinstance(command, SetupDelete):
         if not command.names:
@@ -475,8 +471,6 @@ def setup_transfer(
                     client.copy_midi(name, data, command.overwrite)
                 setup_sync.check_upload(client, upload_snapshot.parent)
                 payload = bundle.pack()
-                if prepared is not None:
-                    prepared(upload_snapshot, payload, uploaded_names)
                 client.copy_bundle(payload, command.overwrite or bool(existing))
                 report_bundle(bundle)
             except (

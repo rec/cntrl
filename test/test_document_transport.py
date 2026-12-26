@@ -1942,3 +1942,156 @@ def test_project_sync_reviews_all_setups_songs_selection_and_preferences(
             == 0.2
         )
         assert project_songs.load(empty).songs[0].name == 'Opening'
+
+
+def test_project_copy_replaces_state_after_confirmation(
+    bundle_peer: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from cntrl.browser import backups, project_copy, songs, storage_info, zip_backup
+    from cntrl.browser.state import Section
+
+    target = tmp_path / 'target.toml'
+    target.write_text(
+        tomlkit.dumps(compiler_inputs.read_document(ROOT / 'firmware/test/target.json'))
+    )
+    profile = backups.read_target(target)
+    monkeypatch.setattr(
+        project_copy, 'controller_directory', lambda controller: tmp_path
+    )
+    folder = tmp_path / 'show'
+    project.create(folder, 'Show', 'mc6-pro')
+    project.add_setup(folder, 'Live')
+    project.add_setup(folder, 'Encore')
+    project.select(folder, 'Live')
+    project.edit_field(folder, Section.device, 'values.0', '123')
+    project_songs.add_song(folder, 'Hello', ['Piano'], profile)
+    project_songs.add_setlist(folder, 'First', ['Hello'], profile)
+    old = tmp_path / 'old'
+    project.create(old, 'Old', 'mc6-pro')
+    project.add_setup(old, 'Retired')
+    project_songs.add_song(old, 'Goodbye', ['Flute'], profile)
+    project_songs.add_song(old, 'Hello', ['Piano', 'Flute'], profile)
+    project_songs.add_setlist(old, 'Last', ['Goodbye'], profile)
+    prior = project_copy.prepare(old, project.load(old), target)
+
+    # The generic receiver has no SD card scan or activation journal.
+    report = storage_info.StorageInfo(
+        capacity_bytes=10**8,
+        allocation_unit_bytes=4096,
+        usable_bytes=10**8,
+        free_bytes=10**8,
+        used_bytes=0,
+    )
+    monkeypatch.setattr(storage_info, 'scan', lambda client: report)
+    commands = []
+    request = transport.SetupClient.request
+
+    def reply(client: transport.SetupClient, command: str) -> str:
+        if command.startswith('CNTRL DEPLOY '):
+            commands.append(command)
+            if command.endswith('STATUS'):
+                return 'CNTRL DEPLOY 0 0 1'
+            return 'CNTRL OK'
+        response = request(client, command)
+        return response + ' model=mc6-pro' if command == 'CNTRL STATUS' else response
+
+    monkeypatch.setattr(transport.SetupClient, 'request', reply)
+    with NativePeer([str(bundle_peer), str(tmp_path / 'disk')]) as port:
+        with transport.SerialConnection(Path(port)) as connection:
+            client = transport.SetupClient(connection)
+            source_archive.upload(client, prior.archive)
+            client.copy_bundle(prior.bundle, True)
+            client.ok('CNTRL SETUP FINISH')
+            client.select('Retired')
+            songs.upload(client, prior.image.library, True)
+            client.set_global(0, 100)
+            client.set_name_and_contact('Old owner')
+            before = project_copy.Image.read(client)
+        monkeypatch.chdir(folder)
+        monkeypatch.setattr(
+            'sys.argv', ['cntrl', 'project', 'copy', '--port', str(port)]
+        )
+        monkeypatch.setattr('builtins.input', lambda prompt: 'no')
+        cli.main()
+        output = capsys.readouterr().out
+        for item in [
+            'Retired',
+            'Goodbye',
+            'Last',
+            'name_and_contact',
+            'cancelled',
+            'songs / Hello / patches (2 to 1)',
+        ]:
+            assert item in output
+        assert not commands
+        with transport.SerialConnection(Path(port)) as connection:
+            assert project_copy.Image.read(transport.SetupClient(connection)) == before
+        monkeypatch.setattr('builtins.input', lambda prompt: 'COPY')
+        with monkeypatch.context() as broken:
+            broken.setattr(
+                zip_backup,
+                'save_backup',
+                Mock(side_effect=backups.BackupError('backup failed')),
+            )
+            with pytest.raises(SystemExit, match='backup failed'):
+                cli.main()
+        assert not commands
+        with monkeypatch.context() as stale:
+            read_image = project_copy.Image.read
+            reads = 0
+
+            def changed(client: transport.SetupClient) -> project_copy.Image:
+                nonlocal reads
+                reads += 1
+                image = read_image(client)
+                return (
+                    image if reads == 1 else image.model_copy(update={'selected': ''})
+                )
+
+            stale.setattr(project_copy.Image, 'read', changed)
+            with pytest.raises(SystemExit, match='changed after confirmation'):
+                cli.main()
+        assert commands == ['CNTRL DEPLOY STATUS']
+        existing = set(project.sync_root(folder).glob('copy-*/before.zip'))
+        with monkeypatch.context() as lost:
+            lost.setattr(
+                transport.SetupClient,
+                'recover_deployment',
+                Mock(side_effect=transport.UsbReplyError('lost connection')),
+            )
+            with pytest.raises(SystemExit, match='lost connection'):
+                cli.main()
+        # A retry checks the entire committed State without starting a second copy.
+        monkeypatch.setattr('builtins.input', lambda prompt: pytest.fail(prompt))
+        cli.main()
+        assert 'Copied and verified' in capsys.readouterr().out
+        assert sum(c.startswith('CNTRL DEPLOY COMMIT') for c in commands) == 1
+        with transport.SerialConnection(Path(port)) as connection:
+            client = transport.SetupClient(connection)
+            after = project_copy.Image.read(client)
+            assert set(after.setups) == {'Live', 'Encore'}
+            assert after.selected == 'Live'
+            assert after.preferences.values == {0: 123}
+            assert not after.preferences.name_and_contact
+            library = songs.decode(after.library)
+            assert [item.name for item in library.songs] == ['Hello']
+            assert [item.name for item in library.setlists] == ['First']
+        (backup,) = set(project.sync_root(folder).glob('copy-*/before.zip')) - existing
+        snapshot = tmp_path / 'saved'
+        zip_backup.read_archive(backup, snapshot)
+        assert backups.read_setup_binaries(snapshot) == before.setups
+        assert (snapshot / 'selected.txt').read_text() == 'Retired'
+        assert (snapshot / 'songs.bin').read_bytes() == before.library
+        assert (
+            device_globals.load((snapshot / 'device-globals.toml').read_bytes())
+            == before.preferences
+        )
+        assert setup_sync_store.baseline(project.sync_root(folder)) == after.setups
+        monkeypatch.setattr(
+            project_sync, 'controller_directory', lambda controller: tmp_path
+        )
+        report = project_sync.preview(folder, Path(port))
+        assert not setup_sync_store.read_review(report).changes

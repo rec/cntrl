@@ -1910,3 +1910,113 @@ def test_get_changes_from_pedal_reviews_all_setups_and_selection(
         project.load(folder).setup['Two'].edits['scrolling.horizontal_duration'] == 0.4
     )
     window.close()
+
+
+def test_copy_empty_state_from_desktop_confirms_and_verifies_removals(
+    application: QtWidgets.QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    from cntrl.browser import (
+        backups,
+        global_overlay,
+        project_copy,
+        songs,
+        storage_info,
+        transport,
+    )
+    from cntrl.firmware.distribution import controller_directory
+
+    folder = tmp_path / 'show'
+    value = project.create(folder, 'Show', 'mc6-pro')
+    old = tmp_path / 'old'
+    project.create(old, 'Before', value.controller)
+    previous = project.add_setup(old, 'Retired')
+    target = controller_directory(value.controller) / 'target.toml'
+    options = project_copy.prepare(old, previous, target)
+    remote = songs.Library.model_validate(
+        {'songs': [{'name': 'Opening', 'patches': [{'scene': {}}]}]}
+    )
+    live = songs.encode(remote, backups.read_target(target))
+    client = Mock()
+    client.request.side_effect = lambda command: (
+        'CNTRL READY model=mc6-pro device_globals=1'
+        if command == 'CNTRL STATUS'
+        else 'CNTRL END'
+    )
+    client.catalogue.return_value = [
+        transport.SetupEntry(
+            name='Retired', valid=True, modified=0, length=1, checksum=0
+        )
+    ]
+    client.download.return_value = options.image.setups['Retired']
+    client.download_source.return_value = options.archive
+    client.download_bundle.return_value = options.bundle
+    client.current.return_value = 'Retired'
+    client.global_settings.return_value = global_overlay.Overlay(values={0: 100})
+    monkeypatch.setattr(transport, 'SerialConnection', lambda port: nullcontext(client))
+    monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
+    report = storage_info.StorageInfo(
+        capacity_bytes=10**8,
+        allocation_unit_bytes=4096,
+        usable_bytes=10**8,
+        free_bytes=10**8,
+        used_bytes=0,
+    )
+    monkeypatch.setattr(storage_info, 'scan', lambda client: report)
+    monkeypatch.setattr(
+        songs, 'download', lambda client, undo=False: b'' if undo else live
+    )
+    upload = Mock()
+    monkeypatch.setattr(songs, 'upload', upload)
+
+    def commit(bundle: bytes, library: bytes) -> None:
+        nonlocal live
+        assert bundle == b''
+        assert not songs.decode(library).songs
+        live = library
+        client.catalogue.return_value = []
+        client.current.return_value = ''
+        client.global_settings.return_value = global_overlay.Overlay()
+
+    device = devices.Device(port=Path('test'), name=value.controller)
+    monkeypatch.setattr(devices, 'connected', lambda: [device])
+    window = DesktopWindow(
+        tmp_path / 'preferences.toml', Path(__file__).resolve().parents[1]
+    )
+    window.open_project(folder)
+    confirm = Mock(return_value=False)
+    monkeypatch.setattr(window, 'confirm', confirm)
+    button = next(
+        b
+        for b in window.findChildren(QtWidgets.QPushButton)
+        if b.text() == 'Copy to Pedal…'
+    )
+    assert not button.isHidden()
+    button.click()
+    assert confirm.called, window.statusBar().currentMessage()
+    message = confirm.call_args.args[1]
+    assert all(n in message for n in ('Remove', 'Opening', 'Retired', 'brightness'))
+    client.begin_deployment.assert_not_called()
+    confirm.return_value = True
+    client.commit_deployment.side_effect = transport.UsbReplyError('disconnected')
+    button.click()
+    assert window.preferences.pedal_copy is not None, (
+        window.statusBar().currentMessage()
+    )
+    assert window.preferences.pedal_copy.upload.backup.is_file()
+    client.recover_deployment.assert_called_once()
+    window.check_pedal_copy()
+    assert 'Previous State active' in window.statusBar().currentMessage()
+    client.commit_deployment.side_effect = commit
+    button.click()
+    assert 'Copied and verified' in window.statusBar().currentMessage()
+    assert window.preferences.pedal_copy is None
+    client.copy_bundle.assert_not_called()
+    client.select.assert_not_called()
+    assert not client.replace_globals.call_args.args[0].values
+    assert not songs.decode(upload.call_args.args[1]).songs
+    window.close()

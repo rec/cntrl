@@ -166,6 +166,8 @@ def save_asset(destination: Path, data: bytes) -> None:
 
 def check_pending(root: Path) -> None:
     with sync_files():
+        if (root / 'copy-pending.toml').exists():
+            raise SyncError('Check the interrupted copy with cntrl project copy first.')
         pending = (root / 'pending.toml').exists()
     if pending:
         raise SyncError(
@@ -253,8 +255,8 @@ def migrate_baselines(root: Path) -> None:
         (root / 'pending.toml').unlink()
 
 
-def advance(root: Path, folder: Path, names: list[str]) -> None:
-    record = base_record(root)
+def advance(root: Path, folder: Path, names: list[str], *, exact: bool = False) -> None:
+    record = b'' if exact else base_record(root)
     previous = (
         parse_record(root / 'base.toml', record).unwrap() if record else {'setups': {}}
     )

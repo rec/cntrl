@@ -92,6 +92,32 @@ Earlier project manifests that contain setups cannot be opened in this
 format. Keep the old project and add its original config files to a new one.
 Edits stored only in the old manifest need to be reapplied.
 
+## Copy the whole State to the pedal
+
+Save any edits on the pedal and connect it by USB. Choose **Copy to Pedal**
+or run `cntrl project copy` in the project folder. CNTRL copies all the
+setups with their shared instruments, selects the current setup, and replaces
+the songs, setlists and device preferences.
+
+**An empty State clears the pedal’s setups, songs and preferences.** A setup
+found only on the pedal will be removed. To keep it, use **Get Changes from
+Pedal** first and import it. If CNTRL finds unreviewed changes to a setup
+you’re replacing, [review those changes](#bring-pedal-edits-back) before
+trying the copy again.
+
+Read the list of replacements and removals. Choose **Yes** in the app or
+type `COPY` in the terminal to proceed. CNTRL saves and checks a
+[ZIP backup](backup.md#return-to-a-saved-version) under
+`.cntrl/setup-sync/` in the project before writing to the pedal. It keeps
+setup history and language packs. It copies required assets and leaves
+unrelated assets in place.
+
+Wait for the verification message and the path to the backup. If USB
+disconnects, reconnect the same pedal and choose **Pedal → Check Interrupted
+Copy** or run `cntrl project copy` again. If a copy was interrupted during
+activation, CNTRL checks which State is active before allowing another
+copy. If the previous State is still active, repeat the copy.
+
 ## Bring pedal edits back
 
 Choose **Get Changes from Pedal** or run `cntrl project sync` in the

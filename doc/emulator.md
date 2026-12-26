@@ -11,11 +11,11 @@ cntrl project info
 cntrl project scroll "250 ms"
 ```
 
-## Edit and copy a project setup
+## Edit a setup and copy the project
 
 Use **Add Sound** to name a program on your MIDI instrument. Choose **Edit Switches** to assign that sound to a switch. Use **Alternate with** or **More States** to play sounds in order on successive presses. On the MC6 Pro, press **F** until you reach **Switches**, then **C** to open it and try your assignment.
 
-Connect your pedal by USB and choose **Copy to Pedal**. If it is running its original firmware, the app offers to install CNTRL. If USB disconnects during a copy, reconnect the same pedal and choose **Pedal → Check Interrupted Copy**.
+Connect your pedal by USB and choose **Copy to Pedal**. This [copies the whole State](state.md#copy-the-whole-state-to-the-pedal), including every setup, the selection, songs, setlists and preferences. Review the removals before confirming. CNTRL saves a ZIP backup first. If the pedal is running its original firmware, the app offers to install CNTRL.
 
 Use **Get Changes from Pedal** to [review the whole State](state.md#bring-pedal-edits-back). You can bring back changes to any setup, switch to the setup selected on the pedal, and review shared instruments, songs, setlists and device preferences together. Choose which changes to keep and click **Apply**.
 

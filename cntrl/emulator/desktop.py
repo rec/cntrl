@@ -19,19 +19,19 @@ from ..browser import (
     devices,
     global_config,
     project,
+    project_copy,
     project_history,
     project_songs,
     project_sync,
     resolved,
     setup_bundle,
     setup_sync,
-    songs,
     transport,
     zip_backup,
 )
-from ..browser.cli import SetupCopy, SetupDownload, compile_to_file, run_setup
+from ..browser.cli import SetupDownload, compile_to_file, run_setup
 from ..browser.models import ControlChange, PageRegion, Setup
-from ..browser.setup_sync_store import digest, read_review, write_record
+from ..browser.setup_sync_store import read_review, write_record
 from ..browser.state import Section
 from ..file_lock import writer_lock
 from ..models import Button
@@ -50,7 +50,7 @@ from .switch_editor import SwitchDraft, SwitchEditor
 
 class PedalCopy(BaseModel, frozen=True):
     device: devices.Device
-    upload: project_sync.PendingUpload
+    upload: project_copy.PendingCopy | project_sync.PendingUpload
 
 
 class PedalPreview(BaseModel, frozen=True):
@@ -148,7 +148,6 @@ class DesktopWindow(QtWidgets.QMainWindow):
         library = self.menuBar().addMenu('Songs')
         library.addAction('Add Song…', self.add_song)
         library.addAction('Add Setlist…', self.add_setlist)
-        library.addAction('Copy Songs to Pedal…', self.copy_song_library)
         self.start_page()
         if self.preferences.installation_request is not None:
             self.statusBar().showMessage('Checking the firmware installation.')
@@ -399,7 +398,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         form.addRow(pull)
         if not value.current:
             for widget in editor.findChildren(QtWidgets.QWidget):
-                if widget not in (new_setup, pull):
+                if widget not in (new_setup, pull, copy):
                     widget.hide()
             self.preview_area.addWidget(
                 QtWidgets.QLabel('Add a setup config or create a new setup.')
@@ -1251,15 +1250,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 raise
             if device is None:
                 return
-            name = value.current
-            if not self.confirm(
-                'Copy to Pedal',
-                f'Copy {name} to {device.label}? '
-                'This updates the setup if it is already on the pedal.',
-            ):
-                return
+
             progress = QtWidgets.QProgressDialog(
-                'Preparing the setup and checking the pedal…', '', 0, 2, self
+                'Checking the project and pedal…', '', 0, 3, self
             )
             progress.setWindowTitle('Copy to Pedal')
             progress.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
@@ -1268,43 +1261,33 @@ class DesktopWindow(QtWidgets.QMainWindow):
             progress.setMinimumDuration(0)
             progress.setValue(0)
 
-            def remember(snapshot: Path, payload: bytes, uploaded: list[str]) -> None:
+            def confirm(message: str) -> bool:
+                progress.hide()
+                if not self.confirm(f'Copy to {device.label}', message):
+                    return False
+                progress.show()
+                progress.setLabelText('Saving and verifying the pedal backup…')
+                progress.setValue(1)
+                return True
+
+            def remember(job: project_copy.PendingCopy) -> None:
+                progress.setLabelText('Copying and verifying the whole State…')
+                progress.setValue(2)
                 self.preferences = self.preferences.model_copy(
-                    update={
-                        'pedal_copy': PedalCopy(
-                            device=device,
-                            upload=project_sync.PendingUpload(
-                                controller=value.controller,
-                                name=name,
-                                snapshot=snapshot,
-                                uploaded=uploaded,
-                                checksum=digest(payload),
-                            ),
-                        )
-                    }
+                    update={'pedal_copy': PedalCopy(device=device, upload=job)}
                 )
                 self.save_preferences()
-                progress.setLabelText('Writing the setup and reading it back…')
-                progress.setValue(1)
 
             try:
-                try:
-                    run_setup(
-                        SetupCopy(
-                            document=[str(self.folder / project.PROJECT_FILE)],
-                            port=device.port,
-                            overwrite=True,
-                        ),
-                        prepared=remember,
-                    )
-                finally:
-                    progress.close()
-                    progress.deleteLater()
+                message = project_copy.copy(self.folder, device.port, confirm, remember)
             except setup_sync.UploadReviewRequired:
                 self.review_pedal(device)
                 return
+            finally:
+                progress.close()
+                progress.deleteLater()
             self.clear_pedal_copy()
-            self.copied_to_pedal(name, device)
+            self.statusBar().showMessage(message)
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
 
@@ -1336,8 +1319,14 @@ class DesktopWindow(QtWidgets.QMainWindow):
             with transport.SerialConnection(device.port) as connection:
                 state = pending.upload.check(transport.SetupClient(connection))
             self.clear_pedal_copy()
-            if state == project_sync.UploadState.verified:
-                self.copied_to_pedal(pending.upload.name, device)
+            if isinstance(pending.upload, project_copy.PendingCopy):
+                self.statusBar().showMessage(
+                    project_copy.outcome(state, pending.upload.backup)
+                )
+            elif state == project_sync.UploadState.verified:
+                self.statusBar().showMessage(
+                    f'Verified {pending.upload.name} on {device.label}.'
+                )
             else:
                 message = (
                     'The pedal still has the previous setups. '
@@ -1349,18 +1338,6 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 self.statusBar().showMessage(message)
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
-
-    def copied_to_pedal(self, name: str, device: devices.Device) -> None:
-        self.statusBar().showMessage(f'Copied and verified {name} on {device.label}.')
-        if self.confirm('Use on Pedal', f'Select {name} on {device.label} now?'):
-            with transport.SerialConnection(device.port) as connection:
-                client = transport.SetupClient(connection)
-                client.select(name)
-                if client.current() != name:
-                    raise transport.UsbReplyError(
-                        'Could not verify the selected setup.'
-                    )
-            self.statusBar().showMessage(f'{name} is selected on {device.label}.')
 
     def add_song(self) -> None:
         self.add_to_library(setlist=False)
@@ -1409,38 +1386,6 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     self.record_history(self.folder, f'{title} {name}')
                     self.open_project(self.folder)
                     return
-        except (OSError, ValueError, ParseError) as error:
-            self.report(error)
-
-    def copy_song_library(self) -> None:
-        if self.folder is None:
-            return
-        try:
-            library = project_songs.load(self.folder)
-            if not library.songs:
-                raise project.ProjectError('Add a song before copying the library.')
-            if (device := self.choose_pedal()) is None:
-                return
-            value = project.load(self.folder)
-            with transport.SerialConnection(device.port) as connection:
-                project_sync.check_controller(value, transport.SetupClient(connection))
-            if not self.confirm(
-                'Copy Songs',
-                f'Back up the songs on {device.label}, '
-                'then replace them with this project’s songs?',
-            ):
-                return
-            backup = self.folder / '.cntrl' / 'song-backups' / uuid4().hex
-            backup.parent.mkdir(parents=True, exist_ok=True)
-            songs.run(songs.Download(directory=backup, port=device.port))
-            songs.run(
-                songs.Copy(
-                    document=self.folder / project.PROJECT_FILE,
-                    port=device.port,
-                    overwrite=True,
-                )
-            )
-            self.statusBar().showMessage(f'Songs copied to {device.label}.')
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
 

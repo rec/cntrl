@@ -1023,42 +1023,65 @@ def restore_setups(
                 flush=True,
             )
             client.begin_deployment(recovery=True)
-        for tag, pack in language_packs.items():
-            client.copy_language(tag, pack)
-        if bundle_data:
-            client.copy_bundle(bundle_data, overwrite=True)
-        for name, revision, data in revisions:
-            history.import_revision(client, name, revision, data)
-            print(
-                f'{name} revision {revision.number}: restored and read-back verified',
-                flush=True,
-            )
-        for name, number in reservations:
-            encoded = data_files.validate_name(name).encode('ascii').hex()
-            response = client.request(f'CNTRL HISTORY RESERVE {encoded} {number}')
-            if response not in ('CNTRL OK', 'CNTRL EXISTS'):
-                raise BackupError(
-                    f'{name}/{number}: could not restore history reservation'
-                )
-        if undo:
-            songs.upload(client, undo, overwrite=True)
-        songs.upload(client, library, overwrite=True)
-        for name in setups:
-            print(f'{name}: restored and read-back verified', flush=True)
-        if setups:
-            client.ok('CNTRL SETUP FINISH')
-        if selected:
-            client.select(selected)
-            if client.current() != selected:
-                raise BackupError('restored selection does not match the backup')
-            print(f'Selected: {selected}', flush=True)
-        if restored_globals is not None:
-            client.replace_globals(restored_globals)
+        stage_collection(
+            client,
+            bundle_data,
+            setups,
+            selected,
+            library,
+            undo,
+            restored_globals,
+            language_packs,
+            revisions,
+            reservations,
+        )
         client.commit_deployment(bundle_data, library)
         if starts is not None:
             client.ok(f'CNTRL STARTS SET {starts}')
         if not snapshot:
             print(f'Deployment committed. Recovery backup: {recovery}', flush=True)
+
+
+def stage_collection(
+    client: transport.SetupClient,
+    bundle_data: bytes,
+    setups: dict[str, bytes],
+    selected: str,
+    library: bytes,
+    undo: bytes,
+    restored_globals: global_overlay.Overlay | None,
+    language_packs: dict[str, bytes],
+    revisions: list[tuple[str, history.Revision, bytes]],
+    reservations: list[tuple[str, int]],
+) -> None:
+    """Populate the inactive deployment before the caller commits it."""
+    for tag, pack in language_packs.items():
+        client.copy_language(tag, pack)
+    if bundle_data:
+        client.copy_bundle(bundle_data, overwrite=True)
+    for name, revision, data in revisions:
+        history.import_revision(client, name, revision, data)
+        print(
+            f'{name} revision {revision.number}: restored and read-back verified',
+            flush=True,
+        )
+    for name, number in reservations:
+        encoded = data_files.validate_name(name).encode('ascii').hex()
+        response = client.request(f'CNTRL HISTORY RESERVE {encoded} {number}')
+        if response not in ('CNTRL OK', 'CNTRL EXISTS'):
+            raise BackupError(f'{name}/{number}: could not restore history reservation')
+    if undo:
+        songs.upload(client, undo, overwrite=True)
+    songs.upload(client, library, overwrite=True)
+    if setups:
+        client.ok('CNTRL SETUP FINISH')
+    if selected:
+        client.select(selected)
+        if client.current() != selected:
+            raise BackupError('staged setup selection differs')
+        print(f'Selected: {selected}', flush=True)
+    if restored_globals is not None:
+        client.replace_globals(restored_globals)
 
 
 def verify_after_flashing(

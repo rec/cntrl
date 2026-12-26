@@ -1153,6 +1153,10 @@ def references(library: Library) -> list[str]:
     return sorted(result)
 
 
+def captured_setups(data: bytes) -> list[bytes]:
+    return _parse(data)[4]
+
+
 def asset_references(data: bytes) -> dict[str, list[str]]:
     """Include assets belonging to every captured setup, not just selected nodes."""
     result: dict[str, list[str]] = {'fonts': [], 'movies': [], 'midi': []}

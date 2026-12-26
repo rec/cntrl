@@ -7,7 +7,7 @@ from typing import Annotated
 import tyro
 from pydantic import BaseModel, Field
 
-from . import devices, models, project, project_history, project_sync
+from . import devices, models, project, project_copy, project_history, project_sync
 from .setup_sync_store import read_review
 from .state import Section
 
@@ -69,6 +69,13 @@ class Switch(BaseModel, frozen=True):
     folder: Path = Path('.')
 
 
+class Copy(BaseModel, frozen=True):
+    """Back up the pedal and replace its whole State after confirmation."""
+
+    port: Path | None = None
+    folder: Path = Path('.')
+
+
 class Sync(BaseModel, frozen=True):
     """Review the whole pedal State or apply a review to this project."""
 
@@ -96,13 +103,23 @@ class ProjectCLI(BaseModel, frozen=True):
         | Annotated[Info, tyro.conf.subcommand(name='info')]
         | Annotated[Scroll, tyro.conf.subcommand(name='scroll')]
         | Annotated[Switch, tyro.conf.subcommand(name='switch')]
+        | Annotated[Copy, tyro.conf.subcommand(name='copy')]
         | Annotated[Sync, tyro.conf.subcommand(name='sync')]
         | Annotated[SaveChanges, tyro.conf.subcommand(name='save-changes')]
     )
 
 
 def run(
-    command: Create | Add | Edit | Select | Info | Scroll | Switch | Sync | SaveChanges,
+    command: Create
+    | Add
+    | Edit
+    | Select
+    | Info
+    | Scroll
+    | Switch
+    | Copy
+    | Sync
+    | SaveChanges,
 ) -> None:
     folder = command.folder.resolve()
     if isinstance(command, Create):
@@ -149,6 +166,18 @@ def run(
             target=preview_target(folder, value),
         )
         message = f'Change switch {command.switch}'
+    elif isinstance(command, Copy):
+
+        def confirm(message: str) -> bool:
+            print(message)
+            try:
+                answer = input('Type COPY to confirm all replacements and removals > ')
+                return answer.strip() == 'COPY'
+            except EOFError:
+                return False
+
+        print(project_copy.copy(folder, devices.select_port(command.port), confirm))
+        return
     elif isinstance(command, Sync):
         port = devices.select_port(command.port)
         if command.apply is None:

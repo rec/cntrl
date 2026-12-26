@@ -640,7 +640,7 @@ class SetupClient:
                 'firmware does not support the persistent document format'
             )
 
-    def begin_deployment(self, *, recovery: bool = False) -> int:
+    def require_deployment_ready(self, *, recovery: bool = False) -> None:
         state = self.request('CNTRL DEPLOY STATUS').split()
         if (
             len(state) != 5
@@ -651,6 +651,9 @@ class SetupClient:
             raise UsbReplyError(
                 'device requires deployment recovery before another update'
             )
+
+    def begin_deployment(self, *, recovery: bool = False) -> int:
+        self.require_deployment_ready(recovery=recovery)
         root = secrets.randbelow(0xFFFFFFFF) + 1
         self.ok(f'CNTRL DEPLOY BEGIN {root:08x}')
         return root
