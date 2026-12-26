@@ -15,17 +15,16 @@ Open a terminal in the folder where you want to keep CNTRL. The clone command us
 ```sh
 git clone git@github.com:rec/cntrl.git
 cd cntrl
-uv sync
+uv sync --no-editable
 ```
 
-Run `uv sync` again after pulling updates that change dependencies. When
-installing CNTRL as a standalone tool, select the `emulator` extra if you
-want the desktop emulator.
+When installing CNTRL as a standalone tool, select the `emulator` extra if
+you want the desktop emulator.
 
 ## Open the example
 
 ```sh
-uv run --no-sync cntrl emulate examples/browser/program-changes.toml
+uv run --no-editable cntrl emulate examples/browser/program-changes.toml
 ```
 
 The first launch may take a little time. Look for **Live**, a list of three sounds. **Browser** is the part of the pedal that lets you choose from that list.
@@ -39,6 +38,21 @@ Silence is expected. The emulator shows MIDI messages. A connected instrument su
 
 ## Run the next examples
 
-Stay in the `cntrl` directory. The guides shorten `uv run --no-sync cntrl` to `cntrl`. Either keep adding `uv run --no-sync` before `cntrl` or activate the environment once per terminal with `source .venv/bin/activate` in Bash or Zsh, or `.venv\Scripts\Activate.ps1` in PowerShell.
+Stay in the `cntrl` directory. The guides shorten `uv run --no-editable cntrl`
+to `cntrl`. Use the full command to pick up changes automatically after
+pulling commits, switching branches or editing the package locally. For
+example, to see the project commands in this checkout, run
+`uv run --no-editable cntrl project --help`.
+
+Use [uv 0.11.20 or later](https://github.com/astral-sh/uv/releases/tag/0.11.20)
+for linked Git worktrees. Earlier versions can miss a change of commit
+when the package files stay the same. To try the fixed version without
+changing your system installation, run
+`uvx --from uv==0.11.20 uv run --no-editable cntrl project --help`.
+
+If you prefer typing just `cntrl`, activate the environment with
+`source .venv/bin/activate` in Bash or Zsh, or `.venv\Scripts\Activate.ps1`
+in PowerShell. The installed command skips uv's update check. Run
+`uv sync --no-editable` after changing the checkout to refresh it.
 
 Next, [make your own list of sounds](patches.md).
