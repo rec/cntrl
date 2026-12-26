@@ -62,6 +62,10 @@ choose `instr`, enter `keys.channel` and give it the value `2`. For a string,
 include the TOML quotes. The equivalent command for a language preference is
 `cntrl project edit device language '"fr"'`.
 
+To assign MIDI CC 7 to the controller name `volume` on instrument `keys`,
+run `cntrl project edit instr keys.controllers.volume 7`. This changes just
+that mapping. Other mappings still come from the config files and saved edits.
+
 The app and CLI save each step. An edit takes precedence over its config files.
 Changing a shared definition affects all setups the next time you compile
 them. Use `cntrl project select Live` to return to Live.

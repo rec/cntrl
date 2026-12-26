@@ -389,3 +389,44 @@ def test_pedal_instrument_edit_applies_to_both_setups(tmp_path: Path) -> None:
     assert saved.instr.edits == {'keys.channel': 7}
     assert project.current_settings(tmp_path, saved).instruments['keys']['channel'] == 7
     assert not saved.setup['Rehearsal'].edits
+
+
+def test_cli_edits_one_controller_mapping_and_keeps_other_mappings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    project.create(tmp_path, 'Show', 'mc6-pro')
+    source = tmp_path / 'keys.toml'
+    config = '[instruments.keys]\noutput = "din"\nchannel = 1\n'
+    controllers = '[instruments.keys.controllers]\nvolume = 11\n'
+    source.write_text(config + controllers + 'expression = 21\n')
+    project.update_state(
+        tmp_path, Section.setup, configs=[Path('keys.toml')], name='Live'
+    )
+    project.edit_field(tmp_path, Section.instr, 'keys.channel', '2')
+
+    def edit_controller(value: str) -> None:
+        monkeypatch.setattr(
+            'sys.argv',
+            ['cntrl', 'project', 'edit', 'instr', 'keys.controllers.volume', value],
+        )
+        cli.main()
+
+    edit_controller('7')
+    assert source.read_text() == config + controllers + 'expression = 21\n'
+    source.write_text(config + controllers + 'expression = 21\npan = 10\n')
+    saved = project.load(tmp_path)
+    instrument = project.current_settings(tmp_path, saved).instruments['keys']
+    assert instrument['channel'] == 2
+    assert instrument['controllers'] == {'volume': 7, 'expression': 21, 'pan': 10}
+
+    state_path = project.state_file(tmp_path)
+    before = state_path.read_bytes()
+    with pytest.raises(SystemExit, match='127'):
+        edit_controller('128')
+    assert state_path.read_bytes() == before
+
+    project.edit_field(tmp_path, Section.instr, 'keys.controllers', '{ volume = 8 }')
+    saved = project.load(tmp_path)
+    instrument = project.current_settings(tmp_path, saved).instruments['keys']
+    assert instrument['controllers'] == {'volume': 8}

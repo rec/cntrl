@@ -63,11 +63,46 @@ class Layer(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
+class InstrumentLayer(Layer, frozen=True):
+    controller_edits: dict[str, dict[str, JsonValue]] = Field(default_factory=dict)
+
+    def apply(self, document: dict[str, object]) -> None:
+        super().apply(document)
+        for instrument, controllers in self.controller_edits.items():
+            for name, value in controllers.items():
+                assign(
+                    document,
+                    [instrument, 'controllers', name],
+                    Value(present=True, value=value),
+                )
+
+    def edit(self, fields: dict[str, JsonValue], removed: list[str]) -> Self:
+        replaced = fields.keys() | set(removed)
+        controllers = {
+            instrument: dict(edits)
+            for instrument, edits in self.controller_edits.items()
+            if not replaced.intersection((instrument, f'{instrument}.controllers'))
+        }
+        ordinary = {}
+        for field, value in fields.items():
+            instrument, _, path = field.partition('.')
+            if path.startswith('controllers.'):
+                name = path.removeprefix('controllers.')
+                controllers.setdefault(instrument, {})[name] = value
+            else:
+                ordinary[field] = value
+        return (
+            super()
+            .edit(ordinary, removed)
+            .model_copy(update={'controller_edits': controllers})
+        )
+
+
 class State(BaseModel, frozen=True):
     current: str = ''
     setup: dict[str, Layer] = Field(default_factory=dict)
     song: Layer = Field(default_factory=Layer)
-    instr: Layer = Field(default_factory=Layer)
+    instr: InstrumentLayer = Field(default_factory=InstrumentLayer)
     device: Layer = Field(default_factory=Layer)
 
     @model_validator(mode='after')

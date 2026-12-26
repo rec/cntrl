@@ -1811,7 +1811,12 @@ def test_empty_project_add_config_and_cli_edit_round_trip(
     monkeypatch.setattr('sys.argv', ['cntrl', 'project', 'create', 'mc6-pro'])
     cli.main()
     source = folder / 'keys.toml'
-    source.write_text('brightness = 123\n')
+    original = (
+        'brightness = 123\n'
+        '[instruments.keys]\noutput = "din"\nchannel = 1\n'
+        '[instruments.keys.controllers]\nvolume = 11\nexpression = 21\n'
+    )
+    source.write_text(original)
     window = DesktopWindow(
         tmp_path / 'preferences.toml', Path(__file__).resolve().parents[1]
     )
@@ -1846,7 +1851,27 @@ def test_empty_project_add_config_and_cli_edit_round_trip(
     )
     window.edit_state()
     assert project.device_document(folder, project.load(folder))['language'] == 'fr'
-    assert source.read_text() == 'brightness = 123\n'
+    monkeypatch.setattr(
+        'sys.argv',
+        ['cntrl', 'project', 'edit', 'instr', 'keys.controllers.volume', '7'],
+    )
+    cli.main()
+    window.open_project(folder)
+    monkeypatch.setattr(
+        QtWidgets.QInputDialog, 'getItem', lambda *args: ('instr', True)
+    )
+    monkeypatch.setattr(
+        QtWidgets.QInputDialog, 'getText', lambda *args: ('keys.controllers.pan', True)
+    )
+    monkeypatch.setattr(
+        QtWidgets.QInputDialog, 'getMultiLineText', lambda *args: ('10', True)
+    )
+    window.edit_state()
+    instrument = project.current_settings(folder, project.load(folder)).instruments[
+        'keys'
+    ]
+    assert instrument['controllers'] == {'volume': 7, 'expression': 21, 'pan': 10}
+    assert source.read_text() == original
     window.close()
 
 

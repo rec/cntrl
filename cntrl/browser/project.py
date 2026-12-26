@@ -252,7 +252,7 @@ def update_state(
                 if path.is_relative_to(folder.resolve())
                 else path
             )
-        layer = Layer.model_validate(layer.model_dump() | {'configs': paths})
+        layer = type(layer).model_validate(layer.model_dump() | {'configs': paths})
         fields = edits or {}
         clear = removed or []
         if section == Section.setup:
