@@ -160,19 +160,29 @@ def issue_body(binary: str, error: BaseException, trace: TracebackType | None) -
 
 
 def build_ref() -> str:
+    root = Path(__file__).resolve().parent.parent
+    return checkout_ref(root) if (root / '.git').exists() else installed_ref()
+
+
+def checkout_ref(root: Path) -> str:
     try:
-        root = Path(__file__).resolve().parent.parent
-        if (root / '.git').exists():
-            return subprocess.check_output(
-                ['git', '-C', str(root), 'rev-parse', 'HEAD'],
-                text=True,
-                timeout=REPORT_OPERATION_TIMEOUT,
-            ).strip()
+        return subprocess.check_output(
+            ['git', '-C', str(root), 'rev-parse', '--verify', 'HEAD'],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=REPORT_OPERATION_TIMEOUT,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return 'unknown'
+
+
+def installed_ref() -> str:
+    try:
         return (
             distribution('cntrl').locate_file('cntrl/_git_ref.txt').read_text().strip()
             or 'unknown'
         )
-    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+    except OSError:
         return 'unknown'
 
 

@@ -18,13 +18,21 @@ cd cntrl
 uv sync --no-editable
 ```
 
-When installing CNTRL as a standalone tool, select the `emulator` extra if
-you want the desktop emulator.
+If you already have a checkout, run `uv sync --no-editable` once to install
+the current launcher. Use [uv 0.11.20 or later](https://github.com/astral-sh/uv/releases/tag/0.11.20)
+for linked Git worktrees so uv notices changes of commit.
+
+Activate this checkout in each terminal where you want to use it.
+
+| Shell | Command |
+| --- | --- |
+| Bash or Zsh | `source .venv/bin/activate` |
+| PowerShell on Windows | `.venv\Scripts\Activate.ps1` |
 
 ## Open the example
 
 ```sh
-uv run --no-editable cntrl emulate examples/browser/program-changes.toml
+cntrl emulate examples/browser/program-changes.toml
 ```
 
 The first launch may take a little time. Look for **Live**, a list of three sounds. **Browser** is the part of the pedal that lets you choose from that list.
@@ -38,21 +46,22 @@ Silence is expected. The emulator shows MIDI messages. A connected instrument su
 
 ## Run the next examples
 
-Stay in the `cntrl` directory. The guides shorten `uv run --no-editable cntrl`
-to `cntrl`. Use the full command to pick up changes automatically after
-pulling commits, switching branches or editing the package locally. For
-example, to see the project commands in this checkout, run
-`uv run --no-editable cntrl project --help`.
+Stay in the `cntrl` directory for the examples. Next, [make your own list of sounds](patches.md).
 
-Use [uv 0.11.20 or later](https://github.com/astral-sh/uv/releases/tag/0.11.20)
-for linked Git worktrees. Earlier versions can miss a change of commit
-when the package files stay the same. To try the fixed version without
-changing your system installation, run
-`uvx --from uv==0.11.20 uv run --no-editable cntrl project --help`.
+## Which version am I running?
 
-If you prefer typing just `cntrl`, activate the environment with
-`source .venv/bin/activate` in Bash or Zsh, or `.venv\Scripts\Activate.ps1`
-in PowerShell. The installed command skips uv's update check. Run
-`uv sync --no-editable` after changing the checkout to refresh it.
+You can change to a project folder and keep using `cntrl`. The command
+uses uv to pick up changes in the checkout you activated. It resolves
+project files relative to the directory you’re in. If you have several
+worktrees, activate the one you want in each terminal.
 
-Next, [make your own list of sounds](patches.md).
+Run `cntrl version` to see the installed package version, its Git revision,
+the checkout path and revision, and the firmware revision reported by each
+connected pedal. Use `cntrl version --local` to skip USB entirely.
+
+The version command skips the automatic refresh so you can see a mismatch.
+Run `cntrl --help` to refresh, then check again. Matching Git revisions
+don’t tell you whether there are uncommitted edits.
+
+Standalone installations work independently of a checkout. When installing
+CNTRL as a standalone tool, select the `emulator` extra for the desktop app.

@@ -1,10 +1,12 @@
 """Compile data files and manage named performance setups on the pedal."""
 
+import re
 import subprocess
 import sys
 import time
 from contextlib import ExitStack, nullcontext
 from datetime import datetime
+from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
 
@@ -13,7 +15,7 @@ import tyro
 from pydantic import BaseModel, Field, ValidationError
 from tyro import _errors, _fmtlib
 
-from .. import build, flash, importing, qualify, target_process
+from .. import build, crashes, entrypoint, flash, importing, qualify, target_process
 from ..animation.asset import AnimationFormatError
 from ..emulator.cli import Emulate, emulate
 from ..emulator.errors import EmulatorError, EmulatorFileError
@@ -164,6 +166,40 @@ class Songs(BaseModel, frozen=True):
     )
 
 
+class Version(BaseModel, frozen=True):
+    """Report the installed version, checkout revision and pedal firmware."""
+
+    local: bool = False
+    """Skip USB discovery and read only local revisions."""
+
+    def run(self) -> None:
+        installed = crashes.installed_ref()
+        print(f'cntrl {version("cntrl")}')
+        print(f'Installed: {installed}')
+        if (root := entrypoint.checkout()) is None:
+            print('Checkout: none')
+        else:
+            current = crashes.checkout_ref(root)
+            print(f'Checkout: {current} ({root})')
+            if 'unknown' not in (installed, current) and installed != current:
+                print('Installed revision differs from checkout HEAD.')
+        if self.local:
+            return
+        attached = devices.connected()
+        if not attached:
+            print('Pedal: none connected')
+        for device in attached:
+            label = f'Pedal {device.label} [{device.port}]'
+            try:
+                status = transport.device_status(device.port)
+            except transport.USB_ERRORS as error:
+                print(f'{label}: unavailable ({error})')
+                continue
+            match = re.search(r'(?:^| )git=([0-9a-f]{7})(?: |$)', status)
+            revision = match[1] if match and match[1] != '0000000' else 'unknown'
+            print(f'{label}: {revision}')
+
+
 class DiskSpeed(BaseModel, frozen=True):
     """Measure USB disk throughput in bytes/second with live byte progress.
 
@@ -193,6 +229,7 @@ class CommandLine(BaseModel, frozen=True):
 
     command: (
         Annotated[Compile, tyro.conf.subcommand(name='compile')]
+        | Annotated[Version, tyro.conf.subcommand(name='version')]
         | Annotated[SetupCLI, tyro.conf.subcommand(name='setup')]
         | Annotated[zip_backup.ZipBackup, tyro.conf.subcommand(name='backup')]
         | Annotated[factory.Factory, tyro.conf.subcommand(name='factory')]
@@ -782,7 +819,9 @@ def main() -> None:
     command = options.command
     token = compiler_errors.verbose_validation.set(options.verbose)
     try:
-        if isinstance(command, importing.Import):
+        if isinstance(command, Version):
+            command.run()
+        elif isinstance(command, importing.Import):
             importing.run(command)
         elif isinstance(command, Emulate):
             emulate(command, compile_to_file)
@@ -907,6 +946,4 @@ def _show_parse_validation(event: _errors.ParseErrorEvent) -> None:
 
 
 if __name__ == '__main__':
-    from .. import entrypoint
-
     entrypoint.main()

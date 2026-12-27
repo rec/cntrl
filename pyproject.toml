@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
-cntrl = "cntrl.entrypoint:main"
+cntrl = "cntrl.entrypoint:launch"
 
 [project.gui-scripts]
 cntrl-desktop = "cntrl.emulator.desktop:main"
