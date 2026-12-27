@@ -1,0 +1,248 @@
+# Read and change CNTRL settings by name
+
+Give a setting's name to see its value. Add `=` and a value to change it.
+Stop at any table to see everything in it. For example, in a project with
+an instrument called `keys`, try
+
+```sh
+cntrl instr.keys.controllers
+cntrl instr.keys.controllers.volume = 7
+cntrl instr.keys.controllers.volume
+```
+
+The last command prints `7`. If the first command showed `pan = 10`, the
+next read of the table should show both mappings. An edit changes the
+project even when a pedal is connected. Only a path beginning with `pedal.`
+addresses hardware directly.
+
+These pairs are equivalent.
+
+```sh
+cntrl setup.scrolling.horizontal_duration = "250 ms"
+cntrl setup.scrolling.horizontal_duration="250 ms"
+cntrl device.language = fr
+cntrl device.language=fr
+```
+
+This is a proposal for the CLI. Keep the desktop app and CLI using the same
+project operations. The first release should retire six of the ten
+`project` subcommands. Then remove the direct pedal setters and listing
+commands as their replacements pass the same tests. Keep verbs for operations
+such as copying a project, reviewing conflicts and installing firmware.
+
+## What can I ask for?
+
+| Path | Meaning |
+| --- | --- |
+| `setup` | Effective configuration of the selected setup, including defaults and saved edits. |
+| `setups` | Named setups. Read or edit one with `setups.Live.scrolling.horizontal_duration`. |
+| `current` | Read or select the project's current setup by name. |
+| `instr` | Shared instruments, keyed by alias. |
+| `song` | Shared library. Address songs and setlists by name, e.g. `song.setlists.Friday`. |
+| `device` | Project device preferences, by public name, e.g. `device.brightness` or `device.language`. |
+| `project` | Read-only summary with project name, controller, State file, selection, setup names and horizontal scroll duration when available. |
+| `state` | Read-only saved State, including ordered config paths, overrides and removals. Exclude private fingerprints. |
+| `pedal` | Explicit live queries and assignments, e.g. `pedal.current`, `pedal.setups`, `pedal.device` and `pedal.status`. |
+| `host` | Computer-wide information, e.g. `host.name_and_contact` and `host.controllers` (available controller profiles). |
+
+Use the project in the working directory or accept `--folder PATH`. Keep
+`--port PORT` for pedal access. Reject options that have no meaning for the
+chosen path. A missing project should give instructions for creating one.
+An empty project can still answer `project`, `state`, `setups`, `instr`,
+`song` and `device`. Reading `setup` without a selection should explain how
+to add or select a setup. A pedal query can run outside a project.
+
+Read values through the same resolvers used to prepare the project. A read
+of `setup` describes what the computer would compile. Show device preferences
+separately so the user can see what the pedal would supply for inherited
+settings. Use the existing device setting registry and target to translate
+names, units, ports, choices and IDs. Keep the stored snapshot encoding.
+Distinguish a known preference with no override (`inherit`) from an unknown
+name (error). Expose the stored representation via `state.device`.
+
+Print one scalar per read with a trailing newline. Print strings like `fr`
+without TOML quotes, booleans as `true` or `false`, and durations in a
+documented unit such as `250 ms`. Print lists as TOML arrays and tables as
+TOML relative to the requested path. Include every entry, quote literal
+keys as needed and keep output deterministic. Preserve meaningful order,
+especially for patch lists and config files. For example, a read of
+`instr.keys.controllers` might print
+
+```toml
+pan = 10
+volume = 7
+```
+
+Print the resulting value after a successful assignment. Keep diagnostics
+on stderr. Return a failure status on an unknown field, invalid value,
+ambiguous name, conflict or failed transfer. A query must never save State,
+record history, reset counters, change firmware or send performance MIDI.
+
+## Parse one request
+
+1. Keep bare `cntrl` opening the GUI. Recognize an existing verb before
+   interpreting its arguments. In particular, keep the compiler's
+   `NAME=FILE` syntax, escaped equals in filenames and options such as
+   `--output=FILE` inside the command that owns them. During migration,
+   distinguish `setup list` from `setup` and `setup.brightness`. Once a
+   command is retired, reject its old argument form with a migration hint.
+2. Parse a query or assignment from the original argument vector in
+   [cli.py](../cntrl/browser/cli.py). Consume recognized options with their
+   arguments, preserving `--verbose` and `--help`. Split on the first
+   assignment separator. Accept `a=b`, `a = b`, `a= b` and `a =b`. Keep
+   subsequent equals in a value, including inline tables. Require one
+   path and, for writes, one shell argument for the value. Treat `-1` as a
+   value. Reject missing operands, empty path components and extra words.
+   Never interpret `path=` as a request to delete something.
+3. Use the destination type to parse the value. The shell has already
+   removed grouping quotes. Pass strings, names and quantities through to
+   the existing model validators. Preserve `007` for a string field. Parse
+   numbers and booleans for typed fields. Accept TOML arrays and inline
+   tables as one argument for composite values. Keep explicit TOML strings
+   available for ambiguous types and empty text. Report malformed structured
+   input as an error. Reuse the project's unit handling and range checks.
+4. Prohibit `=` in new names, including names supplied by a table, a file,
+   the GUI or an import. Apply the rule to identifiers, keeping ordinary
+   text, paths and filenames free to contain `=`. Check existing projects
+   for incompatible names before conversion and report the source and key.
+   Keep legacy files readable for inspection and recovery. Never truncate,
+   silently rename or rewrite a name on load.
+5. Preserve names with spaces and dots. Quote the whole path for spaces,
+   e.g. `cntrl "setups.Friday Set.brightness"`. Use TOML-style quoted
+   components for literal dots, e.g. `cntrl 'setup.patches."Piano.1"'`.
+   Parse into a list of components once. Do not infer the meaning of a dot
+   by looking at which names happen to exist today. Test quoting through
+   POSIX shells and PowerShell and document the corresponding Windows
+   command prompt spelling.
+
+## Remove commands
+
+The tables give proposed replacements. The examples omit the initial
+`cntrl`. Synthetic variables are views over existing operations. Keep them
+out of the saved State and the firmware format.
+
+### Project commands
+
+| Retire | Replacement |
+| --- | --- |
+| `project info` | `project` for the summary, `state` for the saved document, `project.state_file` for its path. |
+| `project edit instr keys.channel 2` | `instr.keys.channel=2`. Apply the same rule to the other sections. |
+| `project select Live` | `current=Live`. |
+| `project scroll "250 ms"` | `setup.scrolling.horizontal_duration="250 ms"`. |
+| `project switch A Piano` | `project.switches.A=Piano`. For a cycle use `project.switches.A='["Piano","Flute"]'`. Preserve labels, style, physical switch lookup and target validation through `set_switch`. |
+| `project add setup keys.toml --name Live` | `project.configs.setups.Live += keys.toml`. Also support `project.configs.instr`, `project.configs.song`, `project.configs.device` and `project.configs.setup` for the current setup. |
+
+Recognize `+=` only on config lists, with the same spacing rules as `=`.
+Quote a literal final name ending in `+` to disambiguate it. The existing add
+operation can create and select a named setup. Keep its file-stem default
+when no setup exists, duplicate checks and conflict handling. Reading the
+same path lists the files in order. A plain `=` would imply replacing the
+whole list. If we want exactly one assignment operator, retain `project add`
+instead. Resolve this choice before implementing the sixth removal.
+
+Keep `project create`, `project save-changes`, `project sync` and
+`project copy`. Each has a distinct effect on files or hardware. Preserve
+the current behavior of named setup edits through `setups.Live.…`, including
+selection of Live on success. A named read never changes the selection.
+
+### Pedal commands and other queries
+
+| Retire | Replacement and behavior to preserve |
+| --- | --- |
+| `setup list` | `pedal.setups` lists names, timestamps and validity. |
+| `setup set [NAME]` | `pedal.current` or `pedal.current=Live` for the persistent selection. |
+| `setup history NAME list` and the implicit list action | `pedal.history.Live` for revision numbers, labels, dates and sizes. |
+| `global list` | `pedal.device` or a specific preference. Include inherited entries. Use `host.name_and_contact` for the saved local contact and `pedal.device.name_and_contact` for the pedal copy. |
+| `global set` and `global clear` for preferences | `pedal.device.brightness=160` and `pedal.device.brightness=inherit`. Use the same names under `device` to stage edits locally. |
+| `global list/set/clear default_firmware` | `pedal.default_firmware`, `pedal.default_firmware=stock` or `=cntrl`. The current clear operation chooses CNTRL. |
+| Plain `status` | `pedal.status` for the full report. Expose individual fields such as the startup count when available. |
+| `factory enable` and `factory disable` | Consolidate boot selection with `pedal.default_firmware` after preserving controller checks, locking, stock-mode entry and read-back verification in the hardware provider. |
+
+Three details affect which commands can actually go away.
+
+* Treat `inherit` as a reset only for preferences that support it. Use a
+  literal TOML string when that word is text. On the pedal call the existing
+  clear operation. For a project, distinguish removing an override to expose
+  its source from masking an inherited source value. Define and test both
+  outcomes before offering a reset on a layered field.
+* Today setting or clearing the saved contact can also synchronize it to a
+  connected pedal. Keep that combined operation explicit, e.g.
+  `pedal.contact_sync="Sam Smith"`, with the same offline and error behavior.
+  Show both destinations in help. Keep the existing command until this
+  behavior has a tested replacement. Preserve the existing compile-time
+  contact sync when retaining `compile`.
+* `factory info` can enter CNTRL from stock firmware. A passive query may
+  report that installation status is unknown. Keep the active probe as a
+  verb. Keep `setup rotate` for atomic forward/backward selection, including
+  wraparound. A read followed by a write races with the pedal. Keep the
+  startup counter reset and disk speed test as explicit actions. The speed
+  test writes a scratch file.
+
+### Consolidate the remaining operations
+
+After the assignments work, group the surviving verbs by what they do.
+Use one Tyro command model per operation with explicit source and destination
+choices where workflows overlap. The following are candidates for the next
+pass. Check each option against existing callers before deleting any route.
+
+| Existing families | Proposed consolidation |
+| --- | --- |
+| `project copy`, `setup copy`, `songs copy` | One `copy` with a required scope. Require explicit whole-project selection, retain partial copy, overwrite policy, backup, confirmation and interrupted-copy recovery. |
+| `project sync`, `setup sync` | One `sync` with explicit scope. Preserve the review file, stale-review checks and apply step. |
+| `setup download`, `songs download`, history download | One `download` with a scope. Keep editable sources distinct from exact revision bytes. |
+| `backup`, `setup backup`, `setup restore`, `global restore` | Share `backup` and `restore` where formats and scope are explicit. Preserve ZIP snapshots, source inclusion, counter policy and legacy recovery. |
+| `setup history` actions | Retain save, compare, restore, delete and clear with their existing confirmations. A revision read can supply the comparison only if it preserves the full diff. |
+| `project create`, `setup create`, `songs new` | Consider a common `new` entry point. Preserve interactive setup creation, empty projects and scene-based song generation. |
+
+Counting a renamed verb as a removal would overstate the reduction. Measure
+distinct user operations and command spellings separately. Keep the
+specialized workflows that generate files, convert or recover data,
+delete setups, insert pages, install languages, emulate, build, flash,
+qualify, import, produce font reports, archive or reset firmware. Hiding
+those operations behind assignments like `pedal.reset=true` would make
+repeating a command dangerous.
+
+## Implementation order and acceptance
+
+1. Inventory the public routes in [cli.py](../cntrl/browser/cli.py),
+   [project_cli.py](../cntrl/browser/project_cli.py), nested command models
+   and positional actions. Record accepted flags, output, exit status, files
+   and pedal effects. Search the user guides, examples, CI, packaging,
+   rehearsal scripts and tests for each old spelling. Agree on the breaking
+   release and publish an old-to-new command table before removal.
+2. Add the parser and read-only project views first. Use a typed request
+   and a small set of root resolvers. Derive fields from the existing
+   models and actual named entries. Use explicit handlers for synthetic
+   values. Keep Tyro for verbs and help. Make `cntrl --help` show the
+   syntax, roots and examples, and `cntrl PATH --help` explain type, units,
+   allowed values, writability and destination without contacting hardware.
+3. Route writes through [project.py](../cntrl/browser/project.py) and the
+   shared GUI edit operation. Keep writer locking, validation of all affected
+   setups and songs, atomic saving, conflict detection and one history entry
+   per successful edit. Preserve the existing pending-history diagnostic.
+   Reject writes to computed fields and private model attributes.
+4. Resolve nested paths consistently. [Layer.apply](../cntrl/browser/state.py)
+   splits legacy edit keys at the first dot. Instrument controller edits
+   have their own storage. Keep those meanings for old files. Use the
+   existing representation wherever it can express the edit. For deeper
+   paths that need new storage, agree on a lossless component representation
+   before writing it. Apply the same resolution to reads, source fingerprints,
+   conflict review, removal, promotion to TOML and pedal sync. Changing one
+   leaf must leave sibling values free to follow later source edits. Test
+   parent replacement after a leaf edit and the reverse order.
+5. Remove the superseded project routes once CLI and GUI round trips agree.
+   Then implement live views through the existing transport and controller
+   providers. Test with simulated connections, including no pedal, multiple
+   pedals, explicit ports, unavailable capabilities and disconnects. Verify
+   that local assignments send no USB traffic and that a live write targets
+   only the requested device. Retire each old route with its callers, help,
+   examples and tests in the same change.
+6. Exercise all the opening examples through the public CLI. Test both
+   spacing styles, dotted and spaced names, strings containing equals,
+   invalid names, empty strings, malformed values, `128` as a CC number,
+   missing tables and unknown fields. Verify exact stdout, stderr and exit
+   status. Reopen in the app, change a sibling mapping there and read the
+   table from the CLI. Compile the project and check the effective values.
+   Verify that failed edits preserve State, source files and history.
+   Check bare GUI launch, retained verbs and migration diagnostics on
+   macOS, Linux and Windows.
