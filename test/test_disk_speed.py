@@ -151,7 +151,7 @@ def test_status_preserves_unexpected_failures(
         raise failure
 
     monkeypatch.setattr(transport, 'device_status', fail)
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'status', '--port', '/unused'])
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'device.status', '--port', '/unused'])
     with pytest.raises(error_type) as caught:
         cli.main()
     assert caught.value is failure
@@ -167,6 +167,6 @@ def test_status_reports_known_transport_failures(
         raise error_type('pedal did not complete the command')
 
     monkeypatch.setattr(transport, 'device_status', fail)
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'status', '--port', '/unused'])
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'device.status', '--port', '/unused'])
     with pytest.raises(SystemExit, match='pedal did not complete the command'):
         cli.main()

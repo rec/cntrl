@@ -75,39 +75,12 @@ class Snapshot(BaseModel, frozen=True):
     model_config = ConfigDict(extra='forbid')
 
 
-class List(BaseModel, frozen=True):
-    setting: Annotated[
-        Literal['default_firmware', 'name_and_contact'] | None, tyro.conf.Positional
-    ] = None
-    port: Path | None = None
-    from_pedal: bool = False
+class GlobalCLI(BaseModel, frozen=True):
+    """Restore a snapshot of the pedal preferences."""
 
-
-class Set(BaseModel, frozen=True):
-    setting: Annotated[str, tyro.conf.Positional]
-    value: Annotated[str, tyro.conf.Positional]
-    port: Path | None = None
-
-
-class Clear(BaseModel, frozen=True):
-    setting: Annotated[str, tyro.conf.Positional]
-    port: Path | None = None
-
-
-class Restore(BaseModel, frozen=True):
+    action: Annotated[Literal['restore'], tyro.conf.Positional]
     file: Annotated[Path, tyro.conf.Positional]
     port: Path | None = None
-
-
-class GlobalCLI(BaseModel, frozen=True):
-    """Read or change pedal-wide preferences without opening a settings page."""
-
-    command: (
-        Annotated[List, tyro.conf.subcommand(name='list')]
-        | Annotated[Set, tyro.conf.subcommand(name='set')]
-        | Annotated[Clear, tyro.conf.subcommand(name='clear')]
-        | Annotated[Restore, tyro.conf.subcommand(name='restore')]
-    )
 
 
 def dump(overlay: global_overlay.Overlay) -> bytes:
@@ -215,83 +188,11 @@ def load_saved(path: Path, data: bytes) -> global_overlay.Overlay:
         raise GlobalRestoreError(f'{path}: {error}') from error
 
 
-def run(command: List | Set | Clear | Restore) -> None:
-    if isinstance(command, (Set, Clear)) and command.setting == 'name_and_contact':
-        value = save_contact(command.value if isinstance(command, Set) else '')
-        sync_contact(value, port=command.port)
-        return
-    if (
-        isinstance(command, List)
-        and command.setting == 'name_and_contact'
-        and not command.from_pedal
-        and command.port is None
-    ):
-        print(saved_contact() or '')
-        return
-    restore = None
-    if isinstance(command, Restore):
-        try:
-            data = command.file.read_bytes()
-        except OSError as error:
-            raise GlobalRestoreError(f'{command.file}: {error}') from error
-        restore = load_saved(command.file, data)
-    if (
-        isinstance(command, Set)
-        and command.setting == 'default_firmware'
-        and command.value not in ('stock', 'cntrl')
-    ):
-        raise device_settings.DeviceSettingError(
-            'default_firmware must be stock or cntrl'
-        )
-    port = devices.select_port(command.port)
-    with transport.SerialConnection(port) as connection:
-        client = transport.SetupClient(connection)
-        if isinstance(command, List):
-            if command.setting == 'default_firmware':
-                response = client.request('CNTRL BOOT DEFAULT')
-                if response not in (
-                    'CNTRL BOOT DEFAULT stock',
-                    'CNTRL BOOT DEFAULT cntrl',
-                ):
-                    raise transport.UsbReplyError(f'unexpected response: {response}')
-                print(f'default_firmware = {response.rsplit(" ", 1)[1]}')
-                return
-            values = client.global_settings()
-            if command.setting == 'name_and_contact':
-                print(values.name_and_contact or '')
-                return
-            print(f'language = {values.language or "en (default)"}')
-            for field, setting in enumerate(device_settings.SETTINGS):
-                if setting is None:
-                    continue
-                if field not in values.values:
-                    value = 'inherit'
-                else:
-                    decoded = device_settings.decode_value(field, values.values[field])
-                    value = (
-                        str(decoded).lower()
-                        if isinstance(decoded, bool)
-                        else str(decoded)
-                    )
-                print(f'{setting.name} = {value}')
-        elif isinstance(command, Restore):
-            assert restore is not None
-            client.replace_globals(restore)
-        elif command.setting == 'default_firmware':
-            value = command.value if isinstance(command, Set) else 'cntrl'
-            client.ok(f'CNTRL BOOT DEFAULT {value}')
-        elif command.setting == 'language':
-            if isinstance(command, Set):
-                client.set_language(command.value)
-            else:
-                client.clear_language()
-        else:
-            field = device_settings.field_id(command.setting)
-            if isinstance(command, Set):
-                try:
-                    encoded = device_settings.encode_value(field, command.value)
-                except ValidationError as error:
-                    raise device_settings.DeviceSettingError(str(error)) from error
-                client.set_global(field, encoded)
-            else:
-                client.clear_global(field)
+def run(command: GlobalCLI) -> None:
+    try:
+        data = command.file.read_bytes()
+    except OSError as error:
+        raise GlobalRestoreError(f'{command.file}: {error}') from error
+    restore = load_saved(command.file, data)
+    with transport.SerialConnection(devices.select_port(command.port)) as connection:
+        transport.SetupClient(connection).replace_globals(restore)

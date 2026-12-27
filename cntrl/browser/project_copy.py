@@ -210,7 +210,9 @@ def removals(label: str, previous: Value, updated: Value) -> list[str]:
     return result
 
 
-def confirmation(before: Image, after: Image, root: Path, *, clear_undo: bool) -> str:
+def confirmation(
+    before: Image, after: Image, root: Path, *, clear_undo: bool, matched: bool = False
+) -> str:
     bases = baseline(root)
     removed = []
     replaced = []
@@ -225,7 +227,9 @@ def confirmation(before: Image, after: Image, root: Path, *, clear_undo: bool) -
                 f'{name} contains unsupported metadata. Cannot replace it safely.'
             )
         elif not setup_sync.same_saved_setup(old, new):
-            if name not in bases or not setup_sync.same_saved_setup(old, bases[name]):
+            if not matched and (
+                name not in bases or not setup_sync.same_saved_setup(old, bases[name])
+            ):
                 raise setup_sync.UploadReviewRequired(
                     f'{name} has unreviewed pedal edits. Run cntrl project sync first.'
                 )
@@ -275,6 +279,9 @@ def copy(
     port: Path,
     confirm: Callable[[str], bool],
     remember: Callable[[PendingCopy], None] | None = None,
+    *,
+    assignment: tuple[project.Project, project.Project] | None = None,
+    on_saved: Callable[[], None] | None = None,
 ) -> str:
     folder = folder.resolve()
     root = project.sync_root(folder)
@@ -286,6 +293,16 @@ def copy(
         value = project.load(folder)
         target = controller_directory(value.controller) / 'target.toml'
         pending = root / 'copy-pending.toml'
+        if assignment:
+            if pending.exists():
+                raise SyncError(
+                    'Check the interrupted copy with cntrl project copy first.'
+                )
+            if assignment[0] != value:
+                raise SyncError(
+                    'The project changed. Review it before assigning again.'
+                )
+            value = assignment[1]
         with transport.SerialConnection(port) as connection:
             client = transport.SetupClient(connection)
             project_sync.check_controller(value, client)
@@ -311,9 +328,19 @@ def copy(
                 undo and set(songs.references(songs.decode(undo))) - set(names)
             )
             staged_undo = songs.reindex(undo, names) if undo and not clear_undo else b''
-            if not confirm(
-                confirmation(before, prepared.image, root, clear_undo=clear_undo)
-            ):
+            matched = (
+                assignment is not None
+                and before == prepare(folder, assignment[0], target).image
+            )
+            review = confirmation(
+                before, prepared.image, root, clear_undo=clear_undo, matched=matched
+            )
+            if (not matched or clear_undo) and not confirm(review):
+                if assignment:
+                    raise SyncError(
+                        'Assignment cancelled. Project and pedal '
+                        'unchanged. Use cntrl project sync to review differences.'
+                    )
                 return 'Copy cancelled. The pedal is unchanged.'
             backup = (
                 setup_sync.snapshot(root, 'copy-', {}, prepared.trace, prepared.inputs)
@@ -361,6 +388,10 @@ def copy(
                     before=before.checksum(),
                     after=prepared.image.checksum(),
                 )
+                if assignment:
+                    value.save(folder)
+                    if on_saved:
+                        on_saved()
                 write_record(pending, job.model_dump(mode='json'))
                 if remember:
                     remember(job)

@@ -1436,7 +1436,7 @@ time budget. Measurements reset on A, B or C; the first start-to-start interval
 after a setting change is excluded from the maximum because it spans settings.
 These are elapsed times, not sampled CPU load. `rate` is the target, not a
 measurement. `gap` reports the configured fixed gap.
-`CNTRL SCROLL NEXT` toggles speed from the host. The usual `cntrl status --port
+`CNTRL SCROLL NEXT` toggles speed from the host. The usual `cntrl device.status --port
 /dev/cu.usbmodem144682801` command can read status without new host tooling.
 
 ### Historical standalone build validation and staging

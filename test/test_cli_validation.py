@@ -13,9 +13,9 @@ from cntrl.browser import cli, devices, transport
     'arguments',
     [
         ['songs', 'download', 'saved-songs'],
-        ['setup', 'list'],
+        ['setup'],
         ['setup', 'sync', 'show.toml'],
-        ['setup', 'history', 'show'],
+        ['device.history.show'],
         ['setup', 'backup', 'saved-setups'],
     ],
 )

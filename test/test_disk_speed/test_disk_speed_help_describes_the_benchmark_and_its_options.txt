@@ -10,7 +10,7 @@ Upload, sync, download and verify a 1,000,000-byte scratch file. Report upload, 
                                                                                 
  command options                                                                
  ------------------------------------------------------------------------------ 
-  Show device status or measure USB disk throughput.                            
+  Reset the startup count or measure USB disk throughput.                       
   ------------------------------------------------------------------------------
   --port {None}|PATH  Select automatically unless a serial endpoint is          
                       explicitly supplied. (default: None)                      

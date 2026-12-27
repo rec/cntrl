@@ -87,15 +87,15 @@ cntrl setup copy Evening=examples/browser/patches.toml \
   --definitions examples/browser/definitions.toml \
   --table examples/browser/table.toml \
   --target TARGET.json --port /dev/YOUR_SERIAL_PORT
-cntrl setup list --port /dev/YOUR_SERIAL_PORT
-cntrl setup set Evening --port /dev/YOUR_SERIAL_PORT
+cntrl setup --port /dev/YOUR_SERIAL_PORT
+cntrl setup.current=Evening --port /dev/YOUR_SERIAL_PORT
 cntrl setup rotate -b --port /dev/YOUR_SERIAL_PORT
 cntrl setup download Evening --port /dev/YOUR_SERIAL_PORT
 cntrl setup backup backups/before-flash --port /dev/YOUR_SERIAL_PORT
 cntrl setup restore backups/before-flash --port /dev/YOUR_SERIAL_PORT
 cntrl setup verify backups/before-flash --port /dev/YOUR_SERIAL_PORT
 cntrl setup del Evening --port /dev/YOUR_SERIAL_PORT
-cntrl status
+cntrl device.status
 cntrl status disk-speed
 ```
 

@@ -10,6 +10,7 @@ from threading import Event
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import tomlkit
 
 pytest.importorskip('PySide6')
 pytest.importorskip('middy')
@@ -325,9 +326,18 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
         ProgramChange(type='program-change', instrument='keys', program=3),
     )
     monkeypatch.chdir(folder)
-    monkeypatch.setattr('sys.argv', ['cntrl', 'project', 'scroll', '250 ms'])
+    monkeypatch.setattr(
+        'sys.argv',
+        [
+            'cntrl',
+            '--offline',
+            'setup.current.scrolling.horizontal_duration',
+            '=',
+            '250 ms',
+        ],
+    )
     cli.main()
-    assert 'Horizontal scroll time: 250 ms' in capsys.readouterr().out
+    assert '250 ms' in capsys.readouterr().out
     assert project.load(folder).current == saved.current
     source = Path(__file__).resolve().parents[1]
     window = DesktopWindow(preferences, source)
@@ -419,14 +429,16 @@ def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     reopened.duration.setText('300 ms')
     reopened.duration.returnPressed.emit()
     wait_for(lambda: reopened.preview is not None and not reopened.preview.closing)
-    monkeypatch.setattr('sys.argv', ['cntrl', 'project', 'info'])
+    monkeypatch.setattr(
+        'sys.argv', ['cntrl', 'setup.current.scrolling.horizontal_duration']
+    )
     cli.main()
-    assert 'Horizontal scroll time: 300 ms' in capsys.readouterr().out
+    assert '300 ms' in capsys.readouterr().out
     history = project_history.git(folder, 'log', '--format=%s').stdout.splitlines()
     assert history[:3] == [
         'Set horizontal scroll duration',
         'Change switch B',
-        'Set horizontal scroll duration',
+        'Edit setup.Rehearsal.scrolling.horizontal_duration',
     ]
 
     def reorder_pages() -> None:
@@ -1803,7 +1815,10 @@ def test_clock_ticks_repaint_the_controller_only_when_pixels_change(
 
 
 def test_empty_project_add_config_and_cli_edit_round_trip(
-    application: QtWidgets.QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    application: QtWidgets.QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     folder = tmp_path / 'show'
     folder.mkdir()
@@ -1835,7 +1850,7 @@ def test_empty_project_add_config_and_cli_edit_round_trip(
     window.add_config()
     assert window.setup_key == 'Live'
     monkeypatch.setattr(
-        'sys.argv', ['cntrl', 'project', 'edit', 'setup', 'brightness', '100']
+        'sys.argv', ['cntrl', '--offline', 'setup.current.brightness=100']
     )
     cli.main()
     window.open_project(folder)
@@ -1853,7 +1868,7 @@ def test_empty_project_add_config_and_cli_edit_round_trip(
     assert project.device_document(folder, project.load(folder))['language'] == 'fr'
     monkeypatch.setattr(
         'sys.argv',
-        ['cntrl', 'project', 'edit', 'instr', 'keys.controllers.volume', '7'],
+        ['cntrl', '--offline', 'instr.keys.controllers.volume', '=', '7'],
     )
     cli.main()
     window.open_project(folder)
@@ -1871,6 +1886,10 @@ def test_empty_project_add_config_and_cli_edit_round_trip(
         'keys'
     ]
     assert instrument['controllers'] == {'volume': 7, 'expression': 21, 'pan': 10}
+    capsys.readouterr()
+    monkeypatch.setattr('sys.argv', ['cntrl', 'instr.keys.controllers'])
+    cli.main()
+    assert tomlkit.parse(capsys.readouterr().out) == instrument['controllers']
     assert source.read_text() == original
     window.close()
 

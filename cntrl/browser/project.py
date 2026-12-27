@@ -69,7 +69,7 @@ def create(
                     'setup': {'default': Layer(configs=sources)},
                 }
             )
-            current_settings(folder, project)
+            check_setup_identifiers(current_settings(folder, project), 'default')
         path = state_file(folder)
         path.parent.mkdir(parents=True, exist_ok=True)
         with atomic_output(path, exclusive=True) as temporary:
@@ -94,6 +94,22 @@ def select(folder: Path, key: str) -> Project:
         return changed
 
 
+def check_identifier(name: str, source: str) -> None:
+    if '=' in name:
+        raise ProjectError(f'{source}: name {name!r} cannot contain "=".')
+
+
+def check_setup_identifiers(settings: models.Setup, key: str) -> None:
+    for table in ('patches', 'patch_lists', 'instruments', 'switches'):
+        for name in getattr(settings, table):
+            check_identifier(name, f'{key}.{table}')
+
+
+def check_setup_name(name: str) -> None:
+    if name.casefold() == 'current' or '=' in name:
+        raise ProjectError('Choose a setup name other than current and without "=".')
+
+
 def add_setup(
     folder: Path,
     name: str,
@@ -101,6 +117,7 @@ def add_setup(
     copy_current: bool = False,
     sources: list[Path] | None = None,
 ) -> Project:
+    check_setup_name(name)
     data_files.validate_name(name)
     if copy_current and sources:
         raise ProjectError('Choose an existing setup or setup files to start from.')
@@ -126,7 +143,7 @@ def add_setup(
             update={'current': name, 'setup': project.setup | {name: layer}}
         )
         try:
-            current_settings(folder, changed)
+            check_setup_identifiers(current_settings(folder, changed), name)
             changed.save(folder)
         except (OSError, ValueError, ParseError):
             if not copy_current and not sources:
@@ -221,61 +238,98 @@ def update_state(
     removed: list[str] | None = None,
     name: str = '',
 ) -> Project:
-    from . import project_songs
-
     with writer_lock(folder / '.cntrl', operation='edit State'):
-        value = load(folder)
-        key = name or value.current
-        if section == Section.setup:
-            if not key and configs:
-                key = configs[0].stem
-            if not key:
-                raise ProjectError('Add a setup config first.')
-            data_files.validate_name(key)
-            layer = value.setup.get(key, Layer())
-        else:
-            if name:
-                raise ProjectError('Only setups take a setup name.')
-            layer = getattr(value, section.value)
-        paths = list(layer.configs)
-        for config in configs or []:
-            path = (folder / config).resolve()
-            if path in {
-                state_file(folder).resolve(),
-                (folder / PROJECT_FILE).resolve(),
-            }:
-                raise ProjectError(
-                    'Choose a config file, not the project or State file.'
-                )
-            paths.append(
-                path.relative_to(folder.resolve())
-                if path.is_relative_to(folder.resolve())
-                else path
-            )
-        layer = type(layer).model_validate(layer.model_dump() | {'configs': paths})
-        fields = edits or {}
-        clear = removed or []
-        if section == Section.setup:
-            if not paths:
-                raise ProjectError('Add a setup config first.')
-            value = value.model_copy(
-                update={'setup': value.setup | {key: layer}, 'current': key}
-            )
-            if fields or clear:
-                updated = layer.edit(fields, clear)
-                value = with_changes(
-                    folder, value, key, updated.edits, removed=updated.removed
-                )
-        else:
-            value = value.model_copy(update={section.value: layer.edit(fields, clear)})
-        Project.model_validate(value.model_dump())
-        device_document(folder, value)
-        instruments(folder, value)
-        for setup in value.setup:
-            current_settings(folder, value.model_copy(update={'current': setup}))
-        project_songs.resolve(folder, value)
+        value = updated_state(
+            folder,
+            load(folder),
+            section,
+            configs=configs,
+            edits=edits,
+            removed=removed,
+            name=name,
+        )
         value.save(folder)
         return value
+
+
+def updated_state(
+    folder: Path,
+    value: Project,
+    section: Section,
+    *,
+    configs: list[Path] | None = None,
+    edits: dict[str, JsonValue] | None = None,
+    removed: list[str] | None = None,
+    name: str = '',
+) -> Project:
+    from . import project_songs
+
+    key = name or value.current
+    if section == Section.setup:
+        if not key and configs:
+            key = configs[0].stem
+        if not key:
+            raise ProjectError('Add a setup config first.')
+        if key not in value.setup:
+            check_setup_name(key)
+        data_files.validate_name(key)
+        layer = value.setup.get(key, Layer())
+    else:
+        if name:
+            raise ProjectError('Only setups take a setup name.')
+        layer = getattr(value, section.value)
+    paths = list(layer.configs)
+    for config in configs or []:
+        path = (folder / config).resolve()
+        if path in {
+            state_file(folder).resolve(),
+            (folder / PROJECT_FILE).resolve(),
+        }:
+            raise ProjectError('Choose a config file, not the project or State file.')
+        paths.append(
+            path.relative_to(folder.resolve())
+            if path.is_relative_to(folder.resolve())
+            else path
+        )
+    layer = type(layer).model_validate(layer.model_dump() | {'configs': paths})
+    fields = edits or {}
+    clear = removed or []
+    if section == Section.setup:
+        if not paths:
+            raise ProjectError('Add a setup config first.')
+        value = value.model_copy(
+            update={
+                'setup': value.setup | {key: layer},
+                'current': key if configs else value.current,
+            }
+        )
+        if fields or clear:
+            updated = layer.edit(fields, clear)
+            value = with_changes(
+                folder, value, key, updated.edits, removed=updated.removed
+            )
+    else:
+        value = value.model_copy(update={section.value: layer.edit(fields, clear)})
+    Project.model_validate(value.model_dump())
+    device_document(folder, value)
+    for name, instrument in instruments(folder, value).items():
+        check_identifier(name, 'instr')
+        if isinstance(instrument, dict):
+            for table in ('controllers', 'patches'):
+                entries = instrument.get(table, {})
+                if isinstance(entries, dict):
+                    for entry in entries:
+                        check_identifier(entry, f'instr.{name}.{table}')
+    for setup in value.setup:
+        check_setup_identifiers(
+            current_settings(folder, value.model_copy(update={'current': setup})), setup
+        )
+    library = project_songs.resolve(folder, value)
+    for row in [*library.songs, *library.setlists]:
+        check_identifier(row.name, 'song library')
+    for patch in library.patches:
+        check_identifier(patch, 'song library')
+    return value
 
 
 def set_scroll_duration(
@@ -304,11 +358,37 @@ def set_switch(
     value = load(folder)
     if key not in value.setup:
         raise ProjectError('The setup is no longer in the project.')
+    fields = switch_changes(
+        folder,
+        value,
+        key,
+        button,
+        first,
+        second,
+        additional=additional,
+        control=control,
+    )
     setup = value.setup[key]
+    return save_changes(
+        folder, key, setup.edits | fields, previous=setup, target=target
+    )
+
+
+def switch_changes(
+    folder: Path,
+    value: Project,
+    key: str,
+    button: str,
+    first: str,
+    second: str = '',
+    *,
+    additional: list[str] | None = None,
+    control: models.ControlChange | None = None,
+) -> dict[str, JsonValue]:
     settings = current_settings(folder, value.model_copy(update={'current': key}))
     states = [first, *([second] if second else []), *(additional or [])]
     if control is None and any(s not in settings.patches for s in states):
-        raise ProjectError('Choose a sound that belongs to this setup.')
+        raise ProjectError('Choose a patch that belongs to this setup.')
     name, previous = find_switch(settings, button)
     assignment: dict[str, JsonValue] = {
         'button': str(previous.get('button', button)),
@@ -326,13 +406,7 @@ def set_switch(
     else:
         assignment['on'] = first
     models.SwitchAssignment.model_validate(assignment)
-    return save_changes(
-        folder,
-        key,
-        setup.edits | {f'switches.{name}': assignment},
-        previous=setup,
-        target=target,
-    )
+    return {f'switches.{name}': assignment}
 
 
 def set_expression(
@@ -389,16 +463,18 @@ def add_sound(
         raise ProjectError('The setup is no longer in the project.')
     setup = value.setup[key]
     settings = current_settings(folder, value.model_copy(update={'current': key}))
+    check_identifier(name, 'patch')
     if not name or len(name.encode()) > 63:
-        raise ProjectError('Enter a sound name of 1 to 63 bytes.')
+        raise ProjectError('Enter a patch name of 1 to 63 bytes.')
     if any(n.casefold() == name.casefold() for n in settings.patches):
-        raise ProjectError(f'A sound named {name} already exists.')
+        raise ProjectError(f'A patch named {name} already exists.')
     if not patch.instrument:
-        raise ProjectError('Choose an instrument for this sound.')
+        raise ProjectError('Choose an instrument for this patch.')
     changes: dict[str, JsonValue] = {
         f'patches.{name}': patch.model_dump(mode='json', exclude_none=True)
     }
     if instrument is not None:
+        check_identifier(patch.instrument, 'instr')
         if any(
             n.casefold() == patch.instrument.casefold() for n in settings.instruments
         ):

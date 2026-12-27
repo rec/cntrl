@@ -1,7 +1,7 @@
 # Persistent firmware selection
 
 The combined image defaults to CNTRL on a fresh installation. Set
-`cntrl global set default_firmware stock` or `cntrl global set default_firmware cntrl`
+`cntrl device.default_firmware=stock` or `cntrl device.default_firmware=cntrl`
 while CNTRL is running to choose what boots after an ordinary reset or power cycle.
 
 A `stock-firmware` patch action disconnects USB and resets into stock for one boot.

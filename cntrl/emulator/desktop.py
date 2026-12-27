@@ -381,7 +381,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         edit_expression = QtWidgets.QPushButton('Assign Expression Pedal…')
         edit_expression.clicked.connect(self.edit_expression)
         form.addRow(edit_expression)
-        add_sound = QtWidgets.QPushButton('Add Sound…')
+        add_sound = QtWidgets.QPushButton('Add Patch…')
         add_sound.clicked.connect(self.add_sound)
         form.addRow(add_sound)
         edit_pages = QtWidgets.QPushButton('Reorder Pages…')
@@ -602,7 +602,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             dialog = SwitchEditor(settings, labels, self)
             if not settings.patches and dialog.controller.count() == 1:
                 raise project.ProjectError(
-                    'Add a sound or named MIDI controller first.'
+                    'Add a patch or named MIDI controller first.'
                 )
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
@@ -754,9 +754,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
                         target=self.preview.session.target,
                     )
                 except (OSError, ValueError, ParseError) as error:
-                    QtWidgets.QMessageBox.warning(dialog, 'Add Sound', str(error))
+                    QtWidgets.QMessageBox.warning(dialog, 'Add Patch', str(error))
                 else:
-                    self.record_history(self.folder, f'Add sound {name}')
+                    self.record_history(self.folder, f'Add patch {name}')
                     self.open_project(self.folder)
                     return
         except (OSError, ValueError, ParseError) as error:
@@ -1002,7 +1002,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             next_label = target.button_labels.get(advance, advance)
             send_label = target.button_labels.get(send, send)
             hint = QtWidgets.QLabel(
-                f'On Browser, press {next_label} to highlight a sound, '
+                f'On Browser, press {next_label} to highlight a patch, '
                 f'then {send_label} to send its program change. '
                 'See the message in MIDI and errors.'
             )
@@ -1359,7 +1359,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
                 raise project.ProjectError(
                     'Add a song to the library first.'
                     if setlist
-                    else 'Add a sound first.'
+                    else 'Add a patch first.'
                 )
             dialog = SequenceEditor(title, options, self)
             target = self.preview.session.target

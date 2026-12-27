@@ -408,7 +408,7 @@ def test_cli_edits_one_controller_mapping_and_keeps_other_mappings(
     def edit_controller(value: str) -> None:
         monkeypatch.setattr(
             'sys.argv',
-            ['cntrl', 'project', 'edit', 'instr', 'keys.controllers.volume', value],
+            ['cntrl', '--offline', 'instr.keys.controllers.volume', '=', value],
         )
         cli.main()
 

@@ -128,3 +128,40 @@ def test_retry_cleanup_without_readable_setups(
     client.request.assert_called_once_with('CNTRL FACTORY STATUS')
     client.ok.assert_called_once_with('CNTRL FACTORY CLEAN')
     flash.assert_called_once()
+
+
+@pytest.mark.parametrize('firmware,old', [('stock', 'cntrl'), ('cntrl', 'stock')])
+@pytest.mark.parametrize('verified', [True, False])
+def test_assign_default_firmware(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    firmware: str,
+    old: str,
+    verified: bool,
+) -> None:
+    from cntrl.browser import cli
+
+    pedal = factory.Pedal(port=Path('COM4'), serial='123', stock=True)
+    monkeypatch.setattr(factory, 'select_pedal', lambda port: pedal)
+    enter = Mock(return_value=pedal.model_copy(update={'stock': False}))
+    monkeypatch.setattr(factory, 'enter_cntrl', enter)
+    monkeypatch.setattr(factory, 'writer_lock', lambda *args, **kwargs: nullcontext())
+    monkeypatch.setattr(
+        transport, 'SerialConnection', lambda *args, **kwargs: nullcontext()
+    )
+    client = Mock(spec=transport.SetupClient)
+    client.request.side_effect = [
+        'CNTRL READY model=mc6-pro',
+        f'CNTRL BOOT DEFAULT {old}',
+        f'CNTRL BOOT DEFAULT {firmware if verified else old}',
+    ]
+    monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
+    monkeypatch.setattr('sys.argv', ['cntrl', f'device.default_firmware={firmware}'])
+    if verified:
+        cli.main()
+        assert capsys.readouterr().out == firmware + '\n'
+    else:
+        with pytest.raises(SystemExit, match='verification failed'):
+            cli.main()
+    enter.assert_called_once_with(pedal)
+    client.ok.assert_called_once_with(f'CNTRL BOOT DEFAULT {firmware}')

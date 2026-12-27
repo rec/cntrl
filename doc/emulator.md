@@ -1,19 +1,19 @@
 # Try your setup with an instrument
 
-Open **CNTRL** to try a virtual MC6 Pro with two example sounds. Press **B** to highlight Flute, then **A** to send its Program Change. The starter keeps MIDI inside the app. Look for the message in **MIDI and errors**.
+Open **CNTRL** to try a virtual MC6 Pro with two example patches. Press **B** to highlight Flute, then **A** to send its Program Change. The starter keeps MIDI inside the app. Look for the message in **MIDI and errors**.
 
 Choose **File → New…** to pick your controller and save a setup, or **File → Open…** to work on an existing project. When you quit with a project open, CNTRL remembers the selected setup and the last page you visited. **File → Close Project** returns to the starter preview.
 
 If you installed CNTRL with the emulator extra, you can open a project window by typing `cntrl`. From a project folder, these commands read and change the same setup the app uses.
 
 ```sh
-cntrl project info
-cntrl project scroll "250 ms"
+cntrl project
+cntrl --offline setup.current.scrolling.horizontal_duration = "250 ms"
 ```
 
 ## Edit a setup and copy the project
 
-Use **Add Sound** to name a program on your MIDI instrument. Choose **Edit Switches** to assign that sound to a switch. Use **Alternate with** or **More States** to play sounds in order on successive presses. On the MC6 Pro, press **F** until you reach **Switches**, then **C** to open it and try your assignment.
+Use **Add Patch** to name a program on your MIDI instrument. Choose **Edit Switches** to assign that patch to a switch. Use **Alternate with** or **More States** to play patches in order on successive presses. On the MC6 Pro, press **F** until you reach **Switches**, then **C** to open it and try your assignment.
 
 Connect your pedal by USB and choose **Copy to Pedal**. This [copies the whole State](state.md#copy-the-whole-state-to-the-pedal), including every setup, the selection, songs, setlists and preferences. Review the removals before confirming. CNTRL saves a ZIP backup first. If the pedal is running its original firmware, the app offers to install CNTRL.
 
@@ -21,7 +21,7 @@ Use **Get Changes from Pedal** to [review the whole State](state.md#bring-pedal-
 
 ## Open a standalone preview
 
-The emulator lets you rehearse changes before copying anything to a pedal. Start with [the first lesson](cross-platform.md) to install it, then open [your two-sound setup](patches.md).
+The emulator lets you rehearse changes before copying anything to a pedal. Start with [the first lesson](cross-platform.md) to install it, then open [your two-patch setup](patches.md).
 
 ```sh
 cntrl emulate show.toml
@@ -37,9 +37,9 @@ Click **B** until Flute is highlighted, then **A**. Check **MIDI and errors** fo
 
 1. Connect your synthesizer to a MIDI interface on the computer. Set it to receive on channel 1.
 2. Find the emulator output corresponding to `din` in your setup. Choose **Host MIDI…**. If prompted for an input, cancel that choice. For the output, select the interface connected to your synthesizer.
-3. Press **A** again, then play a note on the synthesizer. Program Change selects a sound without playing a note. Try both patches and listen for the difference.
+3. Press **A** again, then play a note on the synthesizer. Program Change selects a patch without playing a note. Try both patches and listen for the difference.
 
-Choose **Host MIDI…** again to disconnect. If the names don’t match the sounds you hear, check the instrument’s current bank and [program numbers](instrument-definitions.md).
+Choose **Host MIDI…** again to disconnect. If the names don’t match the patches you hear, check the instrument’s current bank and [program numbers](instrument-definitions.md).
 
 ## Preview a connected pedal
 

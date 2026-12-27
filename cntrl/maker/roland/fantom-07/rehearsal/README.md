@@ -38,7 +38,7 @@ cntrl emulate cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml
 
 ~~~sh
 cntrl setup copy cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml --target cntrl/maker/morningstar/mc/distribution/target.toml
-cntrl setup set rehearsal
+cntrl setup.current=rehearsal
 ~~~
 
 ## Try the downloaded pack
@@ -74,7 +74,7 @@ copy and select the rehearsal setup with the target from that folder.
 
 ~~~sh
 cntrl setup copy cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml --target distribution/target.toml
-cntrl setup set rehearsal
+cntrl setup.current=rehearsal
 ~~~
 
 In the emulator, you can select the scenes manually from the **Rehearsal**

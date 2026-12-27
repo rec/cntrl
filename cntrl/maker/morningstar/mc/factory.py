@@ -3,7 +3,7 @@
 import subprocess
 from pathlib import Path
 from time import monotonic, sleep
-from typing import Annotated
+from typing import Annotated, Literal
 
 import tyro
 from pydantic import BaseModel
@@ -27,12 +27,8 @@ class Info(PortOptions, frozen=True):
     """Show whether CNTRL is installed and which firmware boots by default."""
 
 
-class Enable(PortOptions, frozen=True):
-    """Boot Morningstar firmware by default."""
-
-
-class Disable(PortOptions, frozen=True):
-    """Boot CNTRL by default."""
+class Boot(PortOptions, frozen=True):
+    firmware: Literal['stock', 'cntrl']
 
 
 class Reset(PortOptions, frozen=True):
@@ -48,8 +44,6 @@ class Factory(BaseModel, frozen=True):
 
     command: (
         Annotated[Info, tyro.conf.subcommand(name='info')]
-        | Annotated[Enable, tyro.conf.subcommand(name='enable')]
-        | Annotated[Disable, tyro.conf.subcommand(name='disable')]
         | Annotated[Reset, tyro.conf.subcommand(name='reset')]
         | Annotated[Archive, tyro.conf.subcommand(name='archive')]
     )
@@ -142,13 +136,15 @@ def boot_default(command: PortOptions, client: transport.SetupClient) -> None:
     if isinstance(command, Info):
         print(f'cntrl_installed = true\ndefault_firmware = {value}')
         return
-    requested = 'stock' if isinstance(command, Enable) else 'cntrl'
+    assert isinstance(command, Boot)
+    requested = command.firmware
     if value == requested:
-        raise FactoryError(f'default_firmware is already {value}')
+        print(value)
+        return
     client.ok(f'CNTRL BOOT DEFAULT {requested}')
     if client.request('CNTRL BOOT DEFAULT') != f'CNTRL BOOT DEFAULT {requested}':
         raise FactoryError('boot default read-back verification failed')
-    print(f'default_firmware = {requested}')
+    print(requested)
 
 
 def prepare_reset(serial: str) -> firmware_upload.Upload:

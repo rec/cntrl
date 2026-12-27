@@ -9,7 +9,7 @@ and the notes you are holding belong to the live performance.
 
 Choose **File → New** in the desktop app. Pick a folder and a controller.
 You can start empty, select existing setup files, or use **New Setup** to
-create a setup with two example sounds.
+create a setup with two example patches.
 
 To try this from the command line, put a file called `keys.toml` in a new
 folder. Give it these contents.
@@ -31,17 +31,67 @@ Run these commands in that folder for an MC6 Pro.
 
 ```sh
 cntrl project create mc6-pro
-cntrl project add setup keys.toml --name Live
-cntrl project edit instr keys.channel 2
-cntrl project info
+cntrl --offline project.configs.setup.Live += keys.toml
+cntrl --offline instr.keys.channel = 2
+cntrl project
 ```
 
 Open the folder in the app. You should see **Live** selected. The Piano
 patch now uses MIDI channel 2. Open `keys.toml` and you'll still see channel 1.
 
+## Read and change settings
+
+Run `cntrl` in the project folder to open the app. In the terminal, use a
+property name to read a value or table. Add `=` and one value to write it.
+Spaces around `=` are optional. Quote a value such as `"250 ms"` to keep it
+together. The command prints the resulting value.
+
+```sh
+cntrl setup
+cntrl setup.current
+cntrl setup.current.scrolling.horizontal_duration = "250 ms"
+cntrl setup.Live.scrolling.horizontal_duration
+cntrl instr.keys.controllers.volume=7
+cntrl instr.keys.controllers
+cntrl patch.Piano.program = 7
+cntrl setup.current.switch.A = Piano
+```
+
+`setup.current` prints the selected name. Assign a name to select that
+setup. Add a field to edit the selection, or give a setup name to edit
+that setup without selecting it. For a switch that cycles between two
+existing patches, use `cntrl setup.current.switch.A='["Piano","Flute"]'`.
+
+Use `--folder PATH` to choose another project. **With a pedal connected,
+an assignment copies the whole State to the pedal.** CNTRL checks the
+controller and saves a verified backup. If the pedal differs from the
+project, review the replacements or use [project sync](#bring-pedal-edits-back)
+to bring back changes first. Use `--port PORT` to choose a pedal.
+With no pedal connected, CNTRL saves locally. Use `--offline` to skip USB
+entirely, even with a pedal connected.
+
+Outside a project, `setup` lists the pedal's setups and dates.
+`setup.current` and device preferences then address the pedal directly.
+`device.status`, `device.serial` and `device.history.Live` always need a
+pedal. Use `cntrl device.brightness --help` to see the range without one.
+
+Names match exactly first. If you have a patch called Piano, `patch.piano`
+also works unless another spelling such as PIANO makes it ambiguous.
+Set `case_friendly = false` in [global.toml](global-config.md) to require
+exact names. Use `cntrl 'patch."Piano.1".program'` for a literal dot.
+Reserve `current` for the setup selection and leave `=` out of names.
+
+The `patch` table combines named setup and song patches. Identical definitions
+share a name. Resolve different definitions of the same name in their
+sources before editing that patch. A patch edit saves the complete patch
+in each layer that defines it. The original source files stay unchanged.
+Instrument-local patches remain under their instrument.
+Use `song.NAME.patches` or `setlist.NAME.songs` to read or assign the
+ordered steps. These edits save the complete song or setlist in State.
+
 ## Add files and edit values
 
-Use **File → Add Config File** or `cntrl project add`. Choose where the file
+Use **File → Add Config File** or `cntrl project.configs.SECTION += FILE`. Choose where the file
 belongs.
 
 | Section | Contents |
@@ -60,15 +110,37 @@ compiled setup carries the instrument definitions it needs on the pedal.
 Use **File → Edit State** to enter a field and a TOML value. For example,
 choose `instr`, enter `keys.channel` and give it the value `2`. For a string,
 include the TOML quotes. The equivalent command for a language preference is
-`cntrl project edit device language '"fr"'`.
+`cntrl device.language=fr`.
 
 To assign MIDI CC 7 to the controller name `volume` on instrument `keys`,
-run `cntrl project edit instr keys.controllers.volume 7`. This changes just
+run `cntrl instr.keys.controllers.volume = 7`. This changes just
 that mapping. Other mappings still come from the config files and saved edits.
 
 The app and CLI save each step. An edit takes precedence over its config files.
 Changing a shared definition affects all setups the next time you compile
-them. Use `cntrl project select Live` to return to Live.
+them. Use `cntrl setup.current = Live` to return to Live.
+
+## Moving from the previous commands
+
+| Previous arguments after `cntrl` | New arguments |
+| --- | --- |
+| `project info` | `project`, `project.state_file` or `project.history` |
+| `project edit instr keys.channel 2` | `instr.keys.channel=2` |
+| `project select Live` | `setup.current=Live` |
+| `project scroll "250 ms"` | `setup.current.scrolling.horizontal_duration="250 ms"` |
+| `project switch A Piano` | `setup.current.switch.A=Piano` |
+| `project add setup keys.toml --name Live` | `project.configs.setup.Live += keys.toml` |
+| `setup list` | `setup` |
+| `setup set` or `setup set Live` | `setup.current` or `setup.current=Live` |
+| `setup history Live list` | `device.history.Live` |
+| `global list` | `device` |
+| `global set brightness 160` | `device.brightness=160` |
+| `global clear brightness` | `device.brightness=inherit` |
+| `global list name_and_contact` | `project.name_and_contact` for the computer or `device.name_and_contact` for the State |
+| `global set name_and_contact "Sam Smith"` | `device.contact_sync="Sam Smith"` saves on the computer and updates a connected pedal. Use `inherit` to clear both. |
+| `global set default_firmware stock` | `device.default_firmware=stock` or `device.default_firmware=cntrl` |
+| `factory enable` or `factory disable` | `device.default_firmware=stock` or `device.default_firmware=cntrl` |
+| `status` | `device.status` |
 
 ## Where the edits go
 

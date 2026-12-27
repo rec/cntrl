@@ -8,9 +8,9 @@ Connect the pedal to your computer by USB. In a terminal, run the first command 
 
 ```sh
 cntrl language install fr
-cntrl global set language fr
+cntrl device.language=fr
 ```
 
 Open the menus again and check the labels. If a setup explicitly selects a language, that choice takes priority.
 
-Use `cntrl global clear language` to return to the setup default. This also works on controllers without space for the Language page.
+Use `cntrl device.language=inherit` to return to the setup default. This also works on controllers without space for the Language page.

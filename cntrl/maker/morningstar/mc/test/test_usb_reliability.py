@@ -319,7 +319,7 @@ def test_recovery_is_offered_only_for_a_completed_backup(tmp_path: Path) -> None
     (before / 'backup.toml').write_text('complete = true')
     (before / 'selected.txt').write_text('original')
     commands = usb_reliability.recovery_commands(profile, tmp_path)
-    assert commands[0][:4] == ['cntrl', 'setup', 'set', 'original']
+    assert commands[0][:4] == ['cntrl', 'setup.current', '=', 'original']
     assert commands[-1][2] == 'verify'
     upload = usb_reliability.recovery_commands(profile, tmp_path, temporary=False)
     assert all(c[2] != 'del' for c in upload)

@@ -16,7 +16,7 @@ def load(folder: Path) -> songs.Library:
     return resolve(folder, project.load(folder))
 
 
-def resolve(folder: Path, value: project.Project) -> songs.Library:
+def library_document(folder: Path, value: project.Project) -> dict[str, object]:
     document: dict[str, object] = {'fill_in_styles': False}
     tracks: dict[str, dict[str, object]] = {'songs': {}, 'setlists': {}}
     for path in value.song.configs:
@@ -48,17 +48,52 @@ def resolve(folder: Path, value: project.Project) -> songs.Library:
             )
     document.update(tracks)
     value.song.apply(document)
-    for field in tracks:
+    return document
+
+
+def resolve(folder: Path, value: project.Project) -> songs.Library:
+    document = library_document(folder, value)
+    for field in ('songs', 'setlists'):
         entries = document[field]
         if isinstance(entries, dict):
             document[field] = list(entries.values())
     document['instruments'] = project.instruments(folder, value)
     links = document.pop('sounds', {})
     if not isinstance(links, dict):
-        raise songs.SongLibraryError('Expected setup names for song sounds.')
+        raise songs.SongLibraryError('Expected setup names for song patches.')
     library = songs.Library.model_validate(document)
     if not all(isinstance(k, str) for k in links.values()):
-        raise songs.SongLibraryError('Expected setup names for song sounds.')
+        raise songs.SongLibraryError('Expected setup names for song patches.')
+    # Old State files pin a patch to a particular setup. New songs reference
+    # a shared patch by name, leaving the source definition editable.
+    needed = (
+        {
+            name
+            for row in library.songs
+            for step in row.patches
+            if isinstance(name := step.get('patch'), str)
+        }
+        - library.patches.keys()
+        - links.keys()
+    )
+    origins: dict[str, str] = {}
+    definitions: dict[str, object] = {}
+    if needed:
+        for key in value.setup:
+            settings = project.current_settings(
+                folder, value.model_copy(update={'current': key})
+            )
+            for name in settings.patches:
+                if name not in needed:
+                    continue
+                patch = settings.patches[name]
+                if name in definitions and definitions[name] != patch:
+                    raise songs.SongLibraryError(
+                        f'Conflicting patch {name!r} in {origins[name]} and {key}.'
+                    )
+                origins[name] = key
+                definitions[name] = patch
+        links.update(origins)
     for key in dict.fromkeys(links.values()):
         if key not in value.setup:
             raise songs.SongLibraryError(f'Unknown setup {key}.')
@@ -74,7 +109,7 @@ def resolve(folder: Path, value: project.Project) -> songs.Library:
             missing := {name for name, setup in links.items() if setup == key}
             - patches.keys()
         ):
-            raise songs.SongLibraryError(f'{key}: missing sounds {sorted(missing)}.')
+            raise songs.SongLibraryError(f'{key}: missing patches {sorted(missing)}.')
         if (
             library.definitions
             and settings.definitions
@@ -93,6 +128,7 @@ def resolve(folder: Path, value: project.Project) -> songs.Library:
 
 
 def add_song(folder: Path, name: str, steps: list[str], target: models.Target) -> None:
+    project.check_identifier(name, 'song library')
     songs.text(name, 64)
     with writer_lock(folder / '.cntrl', operation='add song'):
         value = project.load(folder)
@@ -101,16 +137,13 @@ def add_song(folder: Path, name: str, steps: list[str], target: models.Target) -
             raise songs.SongLibraryError(f'A song named {name} already exists.')
         settings = project.current_settings(folder, value)
         if any(step not in settings.patches for step in steps):
-            raise songs.SongLibraryError('Choose sounds that are in the current setup.')
+            raise songs.SongLibraryError(
+                'Choose patches that are in the current setup.'
+            )
         combine(library.patches, {n: settings.patches[n] for n in steps})
         layer = value.song.edit(
             {
                 f'songs.{name}': {'name': name, 'patches': [*steps]},
-                **{
-                    f'sounds.{n}': value.current
-                    for n in steps
-                    if n not in library.patches
-                },
             },
             [],
         )
@@ -120,6 +153,7 @@ def add_song(folder: Path, name: str, steps: list[str], target: models.Target) -
 def add_setlist(
     folder: Path, name: str, entries: list[str], target: models.Target
 ) -> None:
+    project.check_identifier(name, 'song library')
     songs.text(name, 64)
     with writer_lock(folder / '.cntrl', operation='add setlist'):
         value = project.load(folder)

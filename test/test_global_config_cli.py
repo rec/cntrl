@@ -35,8 +35,9 @@ def test_contact_saves_offline_and_syncs_with_later_compiles(
         monkeypatch.setattr(sys, 'argv', ['cntrl', *arguments])
         cli.main()
 
-    run('global', 'set', 'name_and_contact', contact)
-    run('global', 'list', 'name_and_contact')
+    run('device.contact_sync', '=', contact)
+    assert capsys.readouterr().out == contact + '\n'
+    run('project.name_and_contact')
     assert capsys.readouterr().out == contact + '\n'
 
     commands: list[str] = []
@@ -66,7 +67,7 @@ def test_contact_saves_offline_and_syncs_with_later_compiles(
         'CNTRL STATUS',
         f'CNTRL GLOBAL SET name_and_contact {contact.encode().hex()}',
     ]
-    run('global', 'clear', 'name_and_contact')
+    run('device.contact_sync=inherit')
     assert commands[-1] == 'CNTRL GLOBAL CLEAR name_and_contact'
 
 
@@ -94,52 +95,30 @@ def test_global_cli_preserves_unexpected_failures(
 ) -> None:
     failure = error_type('unexpected preference failure')
 
-    def fail(command: device_globals.List) -> None:
+    def fail(command: device_globals.GlobalCLI) -> None:
         raise failure
 
     monkeypatch.setattr(device_globals, 'run', fail)
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'global', 'list'])
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'global', 'restore', 'unused'])
     with pytest.raises(error_type) as caught:
         cli.main()
     assert caught.value is failure
 
 
-@pytest.mark.parametrize(
-    'arguments, command, reply, output',
-    [
-        (
-            ['list', 'default_firmware'],
-            'CNTRL BOOT DEFAULT',
-            'CNTRL BOOT DEFAULT stock',
-            'default_firmware = stock\n',
-        ),
-        (
-            ['set', 'default_firmware', 'stock'],
-            'CNTRL BOOT DEFAULT stock',
-            'CNTRL OK',
-            '',
-        ),
-        (['clear', 'default_firmware'], 'CNTRL BOOT DEFAULT cntrl', 'CNTRL OK', ''),
-    ],
-)
-def test_default_firmware_uses_the_pedals_boot_setting(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    arguments: list[str],
-    command: str,
-    reply: str,
-    output: str,
+def test_passive_boot_query(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def request(client: transport.SetupClient, sent: str) -> str:
-        assert sent == command
-        return reply
+        assert sent == 'CNTRL BOOT DEFAULT'
+        return 'CNTRL BOOT DEFAULT stock'
 
     monkeypatch.setattr(transport.SetupClient, 'request', request)
     monkeypatch.setattr(transport, 'SerialConnection', nullcontext)
-    monkeypatch.setattr(devices, 'select_port', lambda port: Path('/unused'))
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'global', *arguments])
+    monkeypatch.setattr(
+        sys, 'argv', ['cntrl', 'device.default_firmware', '--port', 'unused']
+    )
     cli.main()
-    assert capsys.readouterr().out == output
+    assert capsys.readouterr().out == 'stock\n'
 
 
 @pytest.mark.parametrize('reply', ['CNTRL GLOBAL 999=1', 'CNTRL GLOBAL startup_set=zz'])

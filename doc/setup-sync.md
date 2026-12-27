@@ -16,13 +16,13 @@ Run these commands from the directory containing `show.toml`. Stop if a command 
 
 ```sh
 cntrl setup copy show.toml
-cntrl setup list
+cntrl setup
 ```
 
 Look for `show` in the list. If it already existed, [check for edits on the pedal](sync.md) before adding `--overwrite` to the copy command. Other setups stay on the pedal.
 
 ```sh
-cntrl setup set show
+cntrl setup.current=show
 ```
 
 Find Live in Browser. Press B to highlight Flute and A to send it. Play a note on your instrument to check the sound.

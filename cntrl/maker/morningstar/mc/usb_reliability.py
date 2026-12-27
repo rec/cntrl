@@ -1080,7 +1080,7 @@ def recovery_commands(
     base = ['cntrl', 'setup']
     port = ['--port', str(profile.port)]
     selected = (before / 'selected.txt').read_text()
-    commands = [base + ['set', selected, *port]] if selected else []
+    commands = [['cntrl', 'setup.current', '=', selected, *port]] if selected else []
     if temporary:
         commands.append(base + ['del', *SETUPS, *port, '--yes'])
     for action in ('restore', 'verify'):

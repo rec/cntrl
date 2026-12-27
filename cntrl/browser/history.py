@@ -29,7 +29,6 @@ class HistoryError(ValueError):
 
 
 class Command(StrEnum):
-    list = auto()
     save = auto()
     download = auto()
     compare = auto()
@@ -39,11 +38,11 @@ class Command(StrEnum):
 
 
 class History(BaseModel, frozen=True):
-    """List, save, download, compare, restore or delete complete setup revisions."""
+    """Save, download, compare, restore or delete complete setup revisions."""
 
     name: Annotated[str, tyro.conf.Positional]
     port: Path | None = None
-    action: Annotated[Command, tyro.conf.Positional] = Command.list
+    action: Annotated[Command, tyro.conf.Positional]
     revision: int = 0
     label: str = ''
     output: Path | None = None
@@ -268,13 +267,7 @@ def run(command: History) -> None:
     with transport.SerialConnection(devices.select_port(command.port)) as connection:
         client = transport.SetupClient(connection)
         prefix = 'CNTRL HISTORY'
-        if action == 'list':
-            for revision in revisions(client, command.name):
-                print(
-                    f'{revision.number}  {revision.label}  '
-                    f'timestamp={revision.modified}  bytes={revision.length}'
-                )
-        elif action == 'save':
+        if action == 'save':
             client.ok(f'CNTRL TIME {int(time.time())}')
             client.ok(f'{prefix} SAVE {name} 0 {label}')
         elif action in ('download', 'compare'):

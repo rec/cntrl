@@ -12,8 +12,8 @@ cntrl factory info
 
 The word `factory` means the original Morningstar software.
 
-- To use Morningstar at startup, run `cntrl factory enable`.
-- To return to CNTRL at startup, run `cntrl factory disable`.
+- To use Morningstar at startup, run `cntrl device.default_firmware=stock`.
+- To return to CNTRL at startup, run `cntrl device.default_firmware=cntrl`.
 
 Both require CNTRL to be installed. If the requested choice is already active, leave it alone. Allow the pedal to restart and USB to reconnect, then check `cntrl factory info` again.
 

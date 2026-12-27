@@ -51,8 +51,8 @@ Reinstall CNTRL before restoring saved settings with `cntrl backup --restore ped
 To change what boots without uninstalling CNTRL, use these commands.
 
 - `cntrl factory info` shows the installation and boot default.
-- `cntrl factory enable` selects Morningstar firmware.
-- `cntrl factory disable` selects CNTRL.
+- `cntrl device.default_firmware=stock` selects Morningstar firmware.
+- `cntrl device.default_firmware=cntrl` selects CNTRL.
 
 Starting in Morningstar mode causes a one-time restart into CNTRL. Update
 older installations first if the pedal cannot switch over USB or verify that

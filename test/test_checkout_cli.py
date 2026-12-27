@@ -29,9 +29,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-@pytest.mark.parametrize(
-    'arguments', [[], ['project', 'info'], ['emulate', 'My Setup.toml']]
-)
+@pytest.mark.parametrize('arguments', [[], ['project'], ['emulate', 'My Setup.toml']])
 def test_bare_command_uses_installed_checkout_and_keeps_project_directory(
     checkout: Path,
     tmp_path: Path,
@@ -76,7 +74,7 @@ def test_standalone_install_ignores_checkout_in_working_directory(
     )
     run = Mock()
     monkeypatch.setattr(entrypoint, 'main', run)
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'project', 'info'])
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'project'])
     entrypoint.launch()
     run.assert_called_once_with()
 

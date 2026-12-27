@@ -73,8 +73,8 @@ def test_comparison_reports_configuration_paths_and_preserves_order() -> None:
 def test_history_command_accepts_the_documented_positional_action() -> None:
     import tyro
 
-    command = tyro.cli(history.History, args=['Example', 'list', '--port', '/unused'])
-    assert command.action == history.Command.list
+    command = tyro.cli(history.History, args=['Example', 'save', '--port', '/unused'])
+    assert command.action == history.Command.save
     assert command.name == 'Example'
 
 
@@ -110,7 +110,7 @@ def test_history_cli_preserves_unexpected_failures(
     monkeypatch.setattr(
         sys,
         'argv',
-        ['cntrl', 'setup', 'history', 'Example', 'list', '--port', '/unused'],
+        ['cntrl', 'setup', 'history', 'Example', 'save', '--port', '/unused'],
     )
     with pytest.raises(error_type) as caught:
         cli.main()

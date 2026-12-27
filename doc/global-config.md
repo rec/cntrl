@@ -40,11 +40,16 @@ called `piano` takes precedence in that instrument's lists and patches.
 
 ## Adjust the pedal directly
 
-Connect the pedal over USB. Try the first command to set display brightness for setups without their own brightness setting. Use the second to return to the values saved with the setups.
+Connect the pedal over USB. Run these commands outside a project to adjust
+only the pedal. Inside a [project](state.md#read-and-change-settings), an
+assignment also saves the preference and copies the whole State.
+The first command sets display brightness for setups without their own
+brightness setting. The second clears the preference, even if a device
+config file supplies a value.
 
 ```sh
-cntrl global set brightness 160
-cntrl global clear brightness
+cntrl device.brightness=160
+cntrl device.brightness=inherit
 ```
 
-An explicit value in a setup wins. Otherwise the pedal preference wins until you clear it, then each setup returns to its compiled default. Use `cntrl global list` to check current preferences.
+An explicit value in a setup wins. Otherwise the pedal preference wins until you clear it, then each setup returns to its compiled default. Use `cntrl device` to check current preferences.

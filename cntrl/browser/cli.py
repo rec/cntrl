@@ -5,7 +5,6 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack, nullcontext
-from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
@@ -13,6 +12,7 @@ from typing import Annotated
 import tomlkit
 import tyro
 from pydantic import BaseModel, Field, ValidationError
+from tomlkit.exceptions import ParseError
 from tyro import _errors, _fmtlib
 
 from .. import build, crashes, entrypoint, flash, importing, qualify, target_process
@@ -25,6 +25,7 @@ from ..fonts.assets import FontDecodeError
 from ..localization import catalogue
 from ..maker.morningstar.mc import factory, font_coverage
 from . import (
+    assignment,
     automatic_patch_lists,
     backups,
     binary_format,
@@ -45,6 +46,7 @@ from . import (
     models,
     project,
     project_cli,
+    properties,
     resolved,
     setup_bundle,
     setup_create,
@@ -85,13 +87,6 @@ class SetupCopy(data_files.Sources, frozen=True):
     overwrite: Annotated[bool, tyro.conf.arg(aliases=['-o'])] = False
 
 
-class SetupSet(BaseModel, frozen=True):
-    """Print the persistent selection, or select a named setup."""
-
-    port: Path | None = None
-    name: Annotated[str | None, tyro.conf.Positional] = None
-
-
 class SetupAddDoom(BaseModel, frozen=True):
     """Insert Doom into one live setup without recompiling its patches or fonts."""
 
@@ -102,12 +97,6 @@ class SetupAddDoom(BaseModel, frozen=True):
     before: str
     backup: Path
     """New file for the original compiled setup."""
-
-
-class SetupList(BaseModel, frozen=True):
-    """List setups and commit dates, one per line."""
-
-    port: Path | None = None
 
 
 class SetupDelete(BaseModel, frozen=True):
@@ -145,8 +134,6 @@ class SetupCLI(BaseModel, frozen=True):
         | Annotated[history.History, tyro.conf.subcommand(name='history')]
         | Annotated[SetupCopy, tyro.conf.subcommand(name='copy')]
         | Annotated[SetupAddDoom, tyro.conf.subcommand(name='add-doom')]
-        | Annotated[SetupSet, tyro.conf.subcommand(name='set')]
-        | Annotated[SetupList, tyro.conf.subcommand(name='list')]
         | Annotated[SetupDelete, tyro.conf.subcommand(name='del')]
         | Annotated[SetupRotate, tyro.conf.subcommand(name='rotate')]
         | Annotated[SetupDownload, tyro.conf.subcommand(name='download')]
@@ -210,7 +197,7 @@ class DiskSpeed(BaseModel, frozen=True):
 
 @tyro.conf.configure(tyro.conf.CascadeSubcommandArgs)
 class Status(BaseModel, frozen=True):
-    """Show device status or measure USB disk throughput."""
+    """Reset the startup count or measure USB disk throughput."""
 
     port: Path | None = None
     """Select automatically unless a serial endpoint is explicitly supplied."""
@@ -224,6 +211,14 @@ class Status(BaseModel, frozen=True):
 
 
 class CommandLine(BaseModel, frozen=True):
+    """Read PATH or set PATH = VALUE. Try instr.keys.controllers,
+    setup.current=Live or device.language=fr. Roots: setup, instr, patch,
+    song, setlist, device, project. Use --folder PATH to choose a project,
+    --port PORT to choose a pedal or --offline for local changes only.
+    Use PATH --help for examples and project.configs.setup.NAME += FILE
+    to add a setup file.
+    """
+
     verbose: bool = False
     """Request verbose output."""
 
@@ -251,8 +246,6 @@ class CommandLine(BaseModel, frozen=True):
 def run_setup(
     command: SetupCopy
     | SetupAddDoom
-    | SetupSet
-    | SetupList
     | SetupDelete
     | SetupRotate
     | SetupDownload
@@ -397,12 +390,7 @@ def run_setup(
 
 
 def setup_transfer(
-    command: SetupSet
-    | SetupRotate
-    | SetupList
-    | SetupCopy
-    | SetupDownload
-    | SetupDelete,
+    command: SetupRotate | SetupCopy | SetupDownload | SetupDelete,
     connection: transport.SerialConnection | None,
     *,
     overrides: dict[Path, bytes] | None = None,
@@ -433,27 +421,10 @@ def setup_transfer(
         else transport.SerialConnection(devices.select_port(command.port)) as connection
     ):
         client = transport.SetupClient(connection)
-        if isinstance(command, SetupSet):
-            if command.name is not None:
-                client.select(command.name)
-            else:
-                print(client.current())
-        elif isinstance(command, SetupRotate):
+        if isinstance(command, SetupRotate):
             client.ok(
                 'CNTRL SETUP BACKWARD' if command.backward else 'CNTRL SETUP FORWARD'
             )
-        elif isinstance(command, SetupList):
-            for e in client.catalogue():
-                stamp = 'unknown'
-                if e.modified:
-                    try:
-                        modified = datetime.fromtimestamp(e.modified)
-                    except (OverflowError, OSError, ValueError) as error:
-                        raise transport.UsbReplyError(
-                            f'{e.name}: invalid commit timestamp {e.modified}'
-                        ) from error
-                    stamp = modified.strftime('%Y-%m-%d %H:%M:%S')
-                print(f'{e.name}  {stamp}' + ('' if e.valid else ' (invalid setup)'))
         elif isinstance(command, SetupCopy):
             assert bundle is not None
             if controller is not None:
@@ -809,16 +780,26 @@ def main() -> None:
                 verbose = True
             case '--no-verbose':
                 verbose = False
-    with nullcontext() if verbose else _errors.on_parse_error(_show_parse_validation):
-        options = tyro.cli(
-            CommandLine,
-            prog='cntrl',
-            config=(tyro.conf.OmitSubcommandPrefixes,),
-            args=arguments,
-        )
-    command = options.command
-    token = compiler_errors.verbose_validation.set(options.verbose)
+    token = compiler_errors.verbose_validation.set(verbose)
     try:
+        request = assignment.parse(arguments)
+        if request is not None:
+            verbose = request.verbose
+            compiler_errors.verbose_validation.set(verbose)
+            properties.run(request)
+            if not (request.help and request.path in (['setup'], ['project'])):
+                return
+            arguments = [request.path[0], '--help']
+        with (
+            nullcontext() if verbose else _errors.on_parse_error(_show_parse_validation)
+        ):
+            options = tyro.cli(
+                CommandLine,
+                prog='cntrl',
+                config=(tyro.conf.OmitSubcommandPrefixes,),
+                args=arguments,
+            )
+        command = options.command
         if isinstance(command, Version):
             command.run()
         elif isinstance(command, importing.Import):
@@ -850,7 +831,7 @@ def main() -> None:
         elif isinstance(command, factory.Factory):
             factory.run(command.command)
         elif isinstance(command, device_globals.GlobalCLI):
-            device_globals.run(command.command)
+            device_globals.run(command)
         elif isinstance(command, languages.LanguageCLI):
             languages.run(command.command)
         elif command.command is not None:
@@ -860,6 +841,8 @@ def main() -> None:
             print(f'Upload: {rates.upload_bytes_per_second:,.0f} bytes/second')
             print(f'Download: {rates.download_bytes_per_second:,.0f} bytes/second')
             print(f'Round trip: {rates.round_trip_bytes_per_second:,.0f} bytes/second')
+        elif not command.reset_starts:
+            sys.exit('Use cntrl device.status for the status report.')
         else:
             print(
                 transport.device_status(
@@ -870,6 +853,7 @@ def main() -> None:
         sys.exit(130)
     except (
         AnimationFormatError,
+        ParseError,
         backups.BackupDirectoryExists,
         backups.BackupError,
         binary_format.DocumentFormatError,
@@ -907,7 +891,7 @@ def main() -> None:
         WriterLockHeld,
     ) as error:
         message = str(error)
-        if not options.verbose:
+        if not verbose:
             # Domain errors can include the original diagnostics alongside a filename
             # or other context. Keep that context when replacing the Pydantic text.
             cause: BaseException | None = error

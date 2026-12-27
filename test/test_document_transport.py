@@ -24,6 +24,7 @@ from cntrl.browser import (
     data_files,
     device_globals,
     device_settings,
+    devices,
     global_overlay,
     midi_assets,
     models,
@@ -315,7 +316,9 @@ def test_device_globals_sync_and_recovery_preserve_compiled_defaults(
         overlay.write_bytes(
             device_globals.dump(global_overlay.Overlay(values={0: 80, 1: 30}))
         )
-        device_globals.run(device_globals.Restore(file=overlay, port=Path(port)))
+        device_globals.run(
+            device_globals.GlobalCLI(action='restore', file=overlay, port=Path(port))
+        )
     with NativePeer([str(bundle_peer), str(device)]) as port:
         with transport.SerialConnection(Path(port)) as connection:
             assert transport.SetupClient(
@@ -470,7 +473,19 @@ def test_setup_cli_copy_download_and_delete(
 
         def run(arguments: list[str]) -> None:
             monkeypatch.setattr(
-                sys, 'argv', ['cntrl', 'setup', *arguments, '--port', port]
+                sys,
+                'argv',
+                [
+                    'cntrl',
+                    *(
+                        []
+                        if arguments and arguments[0].startswith('setup.')
+                        else ['setup']
+                    ),
+                    *arguments,
+                    '--port',
+                    port,
+                ],
             )
             cli.main()
 
@@ -491,10 +506,10 @@ def test_setup_cli_copy_download_and_delete(
             ]
         )
         assert 'Evening:' in capsys.readouterr().out
-        run(['set'])
+        run(['setup.current'])
         assert capsys.readouterr().out.strip() == 'Evening'
         run(['rotate', '-b'])
-        run(['set'])
+        run(['setup.current'])
         assert capsys.readouterr().out.strip() == 'Jazz'
         run(['download', 'Evening', '--output', str(tmp_path)])
         downloaded = tmp_path / 'Evening.toml'
@@ -510,10 +525,10 @@ def test_setup_cli_copy_download_and_delete(
                 str(fixture / 'target.json'),
             ]
         )
-        run(['set', 'Resolved'])
+        run(['setup.current=resolved'])
         run(['del', 'Resolved', '-y'])
         capsys.readouterr()
-        run(['list'])
+        run([])
         remaining = capsys.readouterr().out
         assert 'Evening' in remaining and 'Jazz' in remaining
 
@@ -1491,7 +1506,7 @@ def test_unrepresentable_commit_date_is_reported_as_a_pedal_reply_error(
     client.catalogue.return_value = [entry]
     monkeypatch.setattr(transport, 'SetupClient', Mock(return_value=client))
     monkeypatch.setattr(transport, 'SerialConnection', Mock(return_value=nullcontext()))
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'setup', 'list', '--port', '/unused'])
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'setup', '--port', '/unused'])
     with pytest.raises(SystemExit, match='Show: invalid commit timestamp'):
         cli.main()
 
@@ -2016,7 +2031,8 @@ def test_project_copy_replaces_state_after_confirmation(
         )
         monkeypatch.setattr('builtins.input', lambda prompt: 'no')
         cli.main()
-        output = capsys.readouterr().out
+        captured = capsys.readouterr()
+        output = captured.err + captured.out
         for item in [
             'Retired',
             'Goodbye',
@@ -2093,5 +2109,28 @@ def test_project_copy_replaces_state_after_confirmation(
         monkeypatch.setattr(
             project_sync, 'controller_directory', lambda controller: tmp_path
         )
-        report = project_sync.preview(folder, Path(port))
-        assert not setup_sync_store.read_review(report).changes
+        review_path = project_sync.preview(folder, Path(port))
+        assert not setup_sync_store.read_review(review_path).changes
+        capsys.readouterr()
+
+        pedal = devices.Device(name='CNTRL', port=Path(port))
+        monkeypatch.setattr(devices, 'connected', lambda: [pedal])
+        monkeypatch.setattr(sys, 'argv', ['cntrl', 'instr.keys.channel=3'])
+        cli.main()
+        assert capsys.readouterr().out == '3\n'
+        with transport.SerialConnection(Path(port)) as connection:
+            client = transport.SetupClient(connection)
+            updated = project_copy.Image.read(client)
+            for data in updated.setups.values():
+                assert setup_sync.canonical(data)['instruments']['keys']['channel'] == 3
+            client.set_global(0, 77)
+        original = project.state_file(folder).read_bytes()
+        monkeypatch.setattr('builtins.input', lambda prompt: 'no')
+        monkeypatch.setattr(sys, 'argv', ['cntrl', 'setup.current=Encore'])
+        with pytest.raises(SystemExit, match='cancelled'):
+            cli.main()
+        assert project.state_file(folder).read_bytes() == original
+        with transport.SerialConnection(Path(port)) as connection:
+            client = transport.SetupClient(connection)
+            assert client.current() == 'Live'
+            assert client.global_settings().values == {0: 77}

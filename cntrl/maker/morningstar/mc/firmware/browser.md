@@ -375,7 +375,7 @@ software-clocked driver had an observed update time around 1,500 ms.
 
 ## CPU workload
 
-`cntrl status` reports `cpu_bp` and the MIDI, display, input and SD storage
+`cntrl device.status` reports `cpu_bp` and the MIDI, display, input and SD storage
 shares in basis points (100 basis points equals 1%). It uses the last ten
 completed samples of roughly 100 ms each. `cpu_window_ms` is the actual
 sampled span, and `cpu_scan_gap_ms` is its longest interval between footswitch
@@ -980,7 +980,7 @@ actual byte count out of 512; a read-back mismatch includes the first differing
 byte offset, for example `Starts: mismatch s0 @37`. The diagnostic is retained
 for that boot. If neither existing record is usable, the first failure is shown;
 recovering from one valid record and saving successfully clears the diagnostic.
-`cntrl status --port /dev/cu.usbmodem144682801` also reports these values over USB,
+`cntrl device.status --port /dev/cu.usbmodem144682801` also reports these values over USB,
 appending `starts`, `starts_status` and, on failure, `starts_error` to the
 `CNTRL READY` reply. The count is the last confirmed value, so it can remain zero
 when writing or verifying the first update fails.

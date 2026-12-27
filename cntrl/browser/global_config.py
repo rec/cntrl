@@ -196,6 +196,7 @@ def resolve_setup(
             defer_references=True,
             relocations=relocations,
         )
+        inherited.pop('case_friendly', None)
         if 'inheritance' in inherited:
             errors.append(f'{selected}: inheritance is only valid in setup overrides')
         if trace is not None:

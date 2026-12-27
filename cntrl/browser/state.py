@@ -52,11 +52,24 @@ class Layer(BaseModel, frozen=True):
         )
 
     def edit(self, fields: dict[str, JsonValue], removed: list[str]) -> Self:
+        # A table replacement supersedes earlier edits to its individual keys.
+        replaced = {k for k in [*fields, *removed] if '.' not in k}
+        keep = {
+            k
+            for k in [*self.edits, *self.removed]
+            if '.' not in k or k.partition('.')[0] not in replaced
+        }
         return self.model_copy(
             update={
-                'edits': {k: v for k, v in self.edits.items() if k not in removed}
+                'edits': {
+                    k: v
+                    for k, v in self.edits.items()
+                    if k in keep and k not in removed
+                }
                 | fields,
-                'removed': sorted((set(self.removed) | set(removed)) - fields.keys()),
+                'removed': sorted(
+                    ((keep.intersection(self.removed)) | set(removed)) - fields.keys()
+                ),
             }
         )
 

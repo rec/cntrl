@@ -1,4 +1,4 @@
-"""Assign a sound or an ordered cycle of sounds on the Switches page."""
+"""Assign a patch or an ordered cycle of patches on the Switches page."""
 
 from pydantic import BaseModel, Field
 from PySide6 import QtWidgets
@@ -35,7 +35,7 @@ class SwitchEditor(QtWidgets.QDialog):
         self.current.setWordWrap(True)
         form.addRow('Current action', self.current)
         self.controller = ControllerPicker(settings)
-        self.controller.insertItem(0, 'Play a sound')
+        self.controller.insertItem(0, 'Play a patch')
         self.controller.setCurrentIndex(0)
         self.controller.setObjectName('controller')
         self.value = QtWidgets.QSpinBox()
@@ -50,9 +50,9 @@ class SwitchEditor(QtWidgets.QDialog):
         form.addRow('Play', self.first)
         self.second = QtWidgets.QComboBox()
         self.second.setObjectName('second')
-        self.second.addItem('Play one sound', '')
-        for sound in settings.patches:
-            self.second.addItem(sound, sound)
+        self.second.addItem('Play one patch', '')
+        for patch in settings.patches:
+            self.second.addItem(patch, patch)
         form.addRow('Alternate with', self.second)
         self.additional: list[str] = []
         self.more = QtWidgets.QPushButton()
@@ -150,7 +150,7 @@ class SwitchEditor(QtWidgets.QDialog):
         available = [n for n in self.settings.patches if n not in selected]
         if not available and not self.additional:
             QtWidgets.QMessageBox.information(
-                self, 'More Switch States', 'Add another sound to this setup first.'
+                self, 'More Switch States', 'Add another patch to this setup first.'
             )
             return
         dialog = SequenceEditor('More Switch States', available, self, ask_name=False)

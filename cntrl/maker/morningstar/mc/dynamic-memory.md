@@ -1391,7 +1391,7 @@ disposable and derive from the tracked Git sources.
 
 The tracked `qualification/dynamic-memory-thru.toml` setup enables the ordinary
 interface. Copy it with `cntrl setup copy`, using the built `target.toml`, then
-select `dynamic-memory-thru` with `cntrl setup set`. Run:
+select `dynamic-memory-thru` with `cntrl setup.current=dynamic-memory-thru`. Run:
 
 ```bash
 uv run --frozen cntrl qualify --target-dir cntrl/maker/morningstar/mc -- --run --expect-enabled --destination 'cntrl experimental DIN' --source 'cntrl experimental DIN' --report build/dynamic-memory-thru-physical.toml

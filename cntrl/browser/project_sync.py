@@ -279,6 +279,8 @@ def project_documents(
         destination = folder / relative
         if destination.exists() or not destination.resolve().is_relative_to(folder):
             raise SyncError(f'Cannot import setups into {destination}.')
+        for name in imports:
+            project.check_setup_name(name)
         staged = {n: Layer(configs=[staging / f'{n}.toml']) for n in imports}
         candidate = candidate.model_copy(update={'setup': candidate.setup | staged})
         updated = reviewed_state(folder, candidate, review, selected, target)
@@ -299,8 +301,7 @@ def reviewed_state(
             f'Import {selected} before selecting it, or keep the computer selection.'
         )
     candidate = value.model_copy(update={'current': selected})
-    compiled = compiled_state(folder, candidate, target)
-    expected = {n: setup_sync.canonical(data) for n, data in compiled.items()}
+    compiled_state(folder, candidate, target)
     device = value.device
     song = value.song
     added_instruments: dict[str, JsonValue] = {}
@@ -312,17 +313,6 @@ def reviewed_state(
             continue
         if edit.scope == 'song' and edit.path[0] == 'patches':
             link = f'sounds.{edit.path[1]}'
-            match = next(
-                (
-                    key
-                    for key, document in expected.items()
-                    if lookup(document, edit.path) == edit.pedal
-                ),
-                None,
-            )
-            if edit.pedal.present and match is not None:
-                song = song.edit({link: match}, ['.'.join(map(str, edit.path))])
-                continue
             if link in song.edits:
                 song = song.edit({}, [link])
         field = '.'.join(map(str, edit.path))

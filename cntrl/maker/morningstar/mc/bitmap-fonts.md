@@ -246,10 +246,10 @@ Compile and copy it as a separate named setup:
 uv run --frozen cntrl setup copy cntrl/maker/morningstar/mc/font-demo.toml \
   --target cntrl/maker/morningstar/mc/browser-target.json \
   --port /dev/cu.usbmodem144682801
-uv run --frozen cntrl setup set font-demo --port /dev/cu.usbmodem144682801
+uv run --frozen cntrl setup.current=font-demo --port /dev/cu.usbmodem144682801
 ```
 
-Return to the saved performance setup with `cntrl setup set pman --port
+Return to the saved performance setup with `cntrl setup.current=pman --port
 /dev/cu.usbmodem144682801`, or select it through the pedal's A+D management menu.
 [Firmware installation](firmware-distribution.md) preserves dual boot by
 composing the combined stock/CNTRL image.

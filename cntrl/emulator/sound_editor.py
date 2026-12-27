@@ -1,4 +1,4 @@
-"""Choose an instrument and program number for a named sound."""
+"""Choose an instrument and program number for a named patch."""
 
 from typing import Literal
 
@@ -25,10 +25,10 @@ class SoundEditor(QtWidgets.QDialog):
         self, settings: models.Setup, target: models.Target, parent: QtWidgets.QWidget
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle('Add Sound')
+        self.setWindowTitle('Add Patch')
         form = QtWidgets.QFormLayout(self)
         self.name = QtWidgets.QLineEdit()
-        form.addRow('Sound name', self.name)
+        form.addRow('Patch name', self.name)
         self.instrument = QtWidgets.QComboBox()
         for name in settings.instruments:
             self.instrument.addItem(name, name)

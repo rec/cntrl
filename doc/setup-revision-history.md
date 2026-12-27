@@ -6,7 +6,7 @@ Connect the pedal over USB. Save any pending changes in [show](setup-sync.md). T
 
 ```sh
 cntrl setup history show save --label Rehearsal
-cntrl setup history show
+cntrl device.history.show
 ```
 
 Find Rehearsal in the list. Replace `3` below with its number. Run the first command and check the differences. Only run the second if you want to replace the current version.
