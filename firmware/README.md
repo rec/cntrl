@@ -455,10 +455,58 @@ values do not determine vertical spacing.
 
 ## Binary and transfer protocol
 
-Persistent setups, bundles and song libraries use the d46 envelope; setups retain
-the indexed schema-47 core. d44 and d45 remain supported envelope inputs, with
-older setup cores upgraded explicitly before activation.
-See [Persistent binary formats](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/doc/binary-format.md) for its byte layout,
+### Which versions have to match?
+
+Read `CNTRL READY 48` as “this firmware expects setup schema 48”.
+The USB frame version is 1 and the persistent file format is d46.
+All three can change independently. The Git revision reported by
+`cntrl version` identifies the build. No transfer requires equal Git revisions.
+
+| Check | What passes |
+| --- | --- |
+| [USB frames](include/cntrl/usb_session.h) | Both ends require version 1. The pedal returns status 3 for an unsupported version. The [host](../cntrl/browser/transport.py) also checks block size, lengths, checksums and session sequencing. |
+| [Status and capabilities](include/cntrl/documents.h) | `CNTRL STATUS` reports the setup schema. When global settings are ready, it also advertises `device_globals=1`, `language=1` and `name_and_contact=1`. The host checks individual features as needed. |
+| [Uploads](../cntrl/browser/transport.py) | For wrapped documents the host asks `CNTRL FORMAT` and requires d46 (32814) and the requested kind. The current reply is `CNTRL FORMAT 32814 1 2 3` for setups, bundles and songs respectively. |
+| [Live mirror](../cntrl/emulator/mirror.py) | The pedal must identify its model, match any requested controller and report exactly d46 in `persistent_format`. |
+| [Verification after flashing](../cntrl/browser/backups.py) | `setup verify` requires `READY` with the compiler's setup version and compares the saved data against the backup. |
+
+Copy to Pedal and `cntrl project copy` use the same [staging code](../cntrl/browser/project_copy.py).
+It checks deployment readiness before staging. The bundle and song checks
+run during their respective transfers. Even a matching `CNTRL FORMAT`
+reply leaves one important question open. Firmware at `9c1bf4d7` also
+advertised d46, but expected setup schema 47. Check the schema in
+`CNTRL STATUS` to distinguish those builds before sending a setup.
+
+The [native emulator protocol](emulator/protocol.h) uses length-prefixed
+messages with no version handshake. The [host](../cntrl/emulator/backend.py)
+can fall back to the older advance-time command during replay.
+
+### Reading stored data
+
+The [host](../cntrl/browser/binary_format.py) and [firmware](include/cntrl/binary_format.h)
+write a `CNBF` envelope around setups, bundles and songs. Both read d44,
+d45 and d46. They check the kind, length, checksum and required records.
+Unknown optional records can be preserved but can prevent structural edits.
+The contents have their own checks.
+
+| Data | Reader requirements |
+| --- | --- |
+| [Setup](src/document.cpp) | Firmware requires `CSW1` version 48. The [host converter](../cntrl/browser/resolved.py) recognizes 36 and 38 through 48. Some old layouts require reimport. |
+| Setup sections | Page layout `CPAG` requires 2. Looper `CLOP` and arpeggiator `CARP` accept 1 or 2. Memon `CMEM` accepts 1 through 3. |
+| [Setup bundle](include/cntrl/setup_table.h) | `CSTB` version 1. The memory estimates must also fit the target and agree with its runtime requirements. |
+| [Songs](include/cntrl/songs.h) | Firmware requires the `CSP9` marker and writes `CSG8` journals. It rejects committed `CSG6` and `CSG7` records and checks the contents of legacy `CSG5` records. The [host](../cntrl/browser/songs.py) recognizes song payloads from `CSP5` through `CSP9`. |
+| [Device preferences](include/cntrl/global_settings.h) | `CGLO` versions 1 through 4 must match their record sizes. Version 2 added language, 3 added startup set and 4 added contact details. |
+| Journals | Current setup `CNST`, history `CREV`, selection `CSEL` and deployment `CDEP` have separate record signatures and integrity checks. Their sequence numbers track writes. |
+| Assets | Fonts require `CFN2`, animations `CNSA` version 2 and [language packs](include/cntrl/ui/languages.h) `CLNG` version 3 with matching message count and catalogue schema. |
+
+On the computer, [project loading](../cntrl/browser/project.py) rejects the
+old inline `setups` field. State TOML has no numeric version.
+[Source archives](../cntrl/browser/source_archive.py) require manifest format 1
+and record the compiler, envelope and setup versions separately.
+
+### Format history
+
+See [Persistent binary formats](https://github.com/rec/cntrl/blob/2edd0b72ae08d61833db6c756014533fc02af990/doc/binary-format.md) for the envelope's byte layout,
 development importers, editing rules, conversion and recovery commands. The
 development format is not a public f0 release. Historical versions below describe
 the inner setup schema rather than the envelope's release identifier.
