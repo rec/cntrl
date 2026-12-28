@@ -168,6 +168,44 @@ Earlier project manifests that contain setups cannot be opened in this
 format. Keep the old project and add its original config files to a new one.
 Edits stored only in the old manifest need to be reapplied.
 
+## Try a State in a browser
+
+From your project folder, run `cntrl project preview`. Your browser opens a
+virtual pedal with the current State, including all setups, the selected
+setup, songs, setlists and device preferences. MIDI starts in simulation.
+Each reload starts a fresh session. Press Ctrl-C in the terminal to stop
+the preview. After editing the State, run the command again to rebuild it.
+
+To try a different State without changing your selection, run
+`cntrl project preview state/some-name.toml`. Relative paths start at the
+project folder. Both web commands accept `--folder PATH`.
+
+These commands require a CNTRL source checkout and Emscripten to build
+the web emulator. Activate Emscripten 5.0.5 so `em++` is on your path.
+CNTRL reuses the built emulator when only your State changes.
+
+## Publish a State on CNTRL’s website
+
+Maintainers with SSH push access to the CNTRL repository can run
+`cntrl project publish` to publish the current State. To publish another
+State, run `cntrl project publish state/some-name.toml`. The command pushes
+to the `gh-pages` branch and prints the public URL. GitHub Pages may take
+a little time to update.
+
+The filename determines the address. For example, `some-name.toml` becomes
+`https://rec.github.io/cntrl/try/some-name/`. Use an ASCII letter or digit
+first, followed by letters, digits, hyphens or underscores. The site reserves
+`assets`, `data`, `demos` and `font-licenses`.
+
+**Publishing the same filename updates the same public page**, even from
+a different project. The default `state/state.toml` publishes to `/try/state/`.
+Check the name with `cntrl project.state_file` before publishing.
+
+Only publish material you can share publicly. Visitors can download the
+compiled State and its assets, including MIDI files and artwork. Previous
+versions remain accessible. CNTRL leaves out the source archive, project
+history and owner contact field. Neither web command uses the USB pedal.
+
 ## Copy the whole State to the pedal
 
 Save any edits on the pedal and connect it by USB. Choose **Copy to Pedal**

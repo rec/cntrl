@@ -5,7 +5,7 @@ import subprocess
 from hashlib import sha256
 from os.path import relpath
 from pathlib import Path
-from shutil import copyfile
+from shutil import copyfile, copytree, which
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
@@ -15,23 +15,27 @@ from pydantic import BaseModel, Field
 
 from ..browser import languages
 from ..browser.cli import compile_to_file
-from ..browser.models import ProgramScene
+from ..browser.models import ProgramScene, Target
 from ..browser.setup_sync_store import atomic_output
 from ..firmware.build_info import commit_id
 from ..firmware.capabilities import header
 from ..fonts.catalogue import FONT_IDS
 from ..localization import catalogue
 from .cli import Emulate, copy_preview_assets, prepare
+from .layout import EmulatorLayout
 
 
-class WebDemo(BaseModel, frozen=True):
-    setup: Path
+class WebPage(BaseModel, frozen=True):
     output: Path
     title: str
-    demo: str = Field(default='', pattern=r'^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$')
     input_label: str = 'Simulated MIDI input'
     emcc: str = 'em++'
     source_root: Path = Path(__file__).resolve().parents[2]
+
+
+class WebDemo(WebPage, frozen=True):
+    setup: Path
+    demo: str = Field(default='', pattern=r'^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$')
 
 
 def build(options: WebDemo) -> None:
@@ -47,32 +51,63 @@ def build(options: WebDemo) -> None:
         )
         copy_preview_assets(setup, storage)
 
-        common = {
-            f'/demo/session/cntrl/languages/{tag}.bin': languages.pack(tag)
-            for tag in catalogue.locales()
-        }
         files = {'/demo/setup.bin': setup.read_bytes()}
         for path in sorted((storage / 'cntrl').rglob('*')):
             if path.is_file():
                 name = '/demo/session/' + path.relative_to(storage).as_posix()
-                data = path.read_bytes()
-                if data != common.get(name):
-                    files[name] = data
+                files[name] = path.read_bytes()
+        document = tomlkit.parse(options.setup.read_text())
+        scenes = [
+            ProgramScene.model_validate(s) for s in document.get('program_scenes', [])
+        ]
+        guide = '../../../emulator/' if options.demo else '../emulator/'
+        write_page(options, page, layout, target, files, scenes, guide)
+
+
+def write_page(
+    options: WebPage,
+    page: Path,
+    layout: EmulatorLayout,
+    target: Target,
+    files: dict[str, bytes],
+    scenes: list[ProgramScene],
+    guide: str,
+    *,
+    cache: Path | None = None,
+) -> None:
+    source = options.source_root.resolve()
+    site = options.output.resolve()
+    page = page.resolve()
+    site.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=site) as temporary:
+        work = Path(temporary)
+        common = {
+            f'/demo/session/cntrl/languages/{tag}.bin': languages.pack(tag)
+            for tag in catalogue.locales()
+        }
+        files = {k: v for k, v in files.items() if v != common.get(k)}
         arguments = ['/demo/session', '/demo/setup.bin', '1']
         for name, font in target.font_sources.items():
             path = Path(font)
             font_path = f'/demo/fonts/{path.name}'
             common[font_path] = path.read_bytes()
             arguments.extend([str(FONT_IDS[name]), font_path])
-        runtime = build_runtime(
-            options, site, work, header(target), common, layout.faceplate
-        )
+        runtime_site = cache or site
+        runtime_site.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=runtime_site) as build_dir:
+            built = build_runtime(
+                options,
+                runtime_site,
+                Path(build_dir),
+                header(target),
+                common,
+                layout.faceplate,
+            )
+        runtime = site / 'assets' / built.name
+        if built != runtime:
+            copytree(built, runtime)
 
         endpoints = {e.name: e.route for e in target.midi_endpoints}
-        document = tomlkit.parse(options.setup.read_text())
-        scenes = [
-            ProgramScene.model_validate(s) for s in document.get('program_scenes', [])
-        ]
         dimensions: dict[str, float | str] = {
             'width': layout.width,
             'height': layout.height,
@@ -141,7 +176,6 @@ def build(options: WebDemo) -> None:
                 + '};\n'
             )
             publish_directory(staged, output)
-        guide = '../../../emulator/' if options.demo else '../emulator/'
         with atomic_output(page / 'index.html') as index:
             index.write_text(
                 (web / 'index.html')
@@ -153,7 +187,7 @@ def build(options: WebDemo) -> None:
 
 
 def build_runtime(
-    options: WebDemo,
+    options: WebPage,
     site: Path,
     work: Path,
     capabilities: str,
@@ -181,6 +215,8 @@ def build_runtime(
     if output.is_dir():
         return output
 
+    if not which(options.emcc):
+        raise FileNotFoundError('Activate Emscripten so em++ is on PATH.')
     staged = work / 'runtime'
     staged.mkdir()
     assets = work / 'common'

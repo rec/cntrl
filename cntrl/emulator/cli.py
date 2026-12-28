@@ -158,17 +158,12 @@ def prepare(
     assert command.setup is not None
     storage = preview_storage(command)
     if (controller := command.preview_controller) is not None:
-        bundled = bundled_profile(controller, mirror=mirroring)
-        if bundled is not None:
-            layout = EmulatorLayout.load(profile_layouts()[controller])
-            target_path = bundled / 'target.toml'
-        else:
-            layout, target_path = export_profile(
-                controller,
-                storage / '.emulator-build' / 'profile',
-                mirror=mirroring,
-                doom_host=command.playable_doom_host,
-            )
+        layout, target_path = resolve_profile(
+            controller,
+            storage / '.emulator-build' / 'profile',
+            mirror=mirroring,
+            doom_host=command.playable_doom_host,
+        )
     else:
         assert command.layout is not None and command.target is not None
         layout = EmulatorLayout.load(command.layout)
@@ -291,6 +286,19 @@ def profile_layouts() -> dict[str, Path]:
             raise EmulatorError(f'ambiguous emulator controller: {path.stem}')
         result[path.stem] = path
     return result
+
+
+def resolve_profile(
+    controller: str,
+    output: Path,
+    *,
+    mirror: bool = False,
+    doom_host: Path | None = None,
+) -> tuple[EmulatorLayout, Path]:
+    if (bundled := bundled_profile(controller, mirror=mirror)) is not None:
+        layout = EmulatorLayout.load(profile_layouts()[controller])
+        return layout, bundled / 'target.toml'
+    return export_profile(controller, output, mirror=mirror, doom_host=doom_host)
 
 
 def export_profile(

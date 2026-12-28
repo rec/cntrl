@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 
 import tyro
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..firmware.distribution import controller_directory
 from ..target_process import TargetAdapterError
@@ -26,6 +26,22 @@ class Copy(BaseModel, frozen=True):
 
     port: Path | None = None
     folder: Path = Path('.')
+
+
+class WebState(BaseModel, frozen=True):
+    state: Annotated[Path | None, tyro.conf.Positional] = Field(
+        default=None,
+        description='State file relative to the project. Omit for the current State.',
+    )
+    folder: Path = Path('.')
+
+
+class Preview(WebState, frozen=True):
+    """Open the current or named State in a local browser until Ctrl-C."""
+
+
+class Publish(WebState, frozen=True):
+    """Publish publicly on CNTRL's website, replacing the page with this filename."""
 
 
 class Sync(BaseModel, frozen=True):
@@ -50,15 +66,30 @@ class ProjectCLI(BaseModel, frozen=True):
     command: (
         Annotated[Create, tyro.conf.subcommand(name='create')]
         | Annotated[Copy, tyro.conf.subcommand(name='copy')]
+        | Annotated[Preview, tyro.conf.subcommand(name='preview')]
+        | Annotated[Publish, tyro.conf.subcommand(name='publish')]
         | Annotated[Sync, tyro.conf.subcommand(name='sync')]
         | Annotated[SaveChanges, tyro.conf.subcommand(name='save-changes')]
     )
 
 
 def run(
-    command: Create | Copy | Sync | SaveChanges,
+    command: Create | Copy | Sync | SaveChanges | Preview | Publish,
 ) -> None:
     folder = command.folder.resolve()
+    if isinstance(command, (Preview, Publish)):
+        from ..emulator import web_state
+
+        path = (
+            project.state_file(folder)
+            if command.state is None
+            else folder / command.state
+        )
+        try:
+            web_state.run(folder, path, publish=isinstance(command, Publish))
+        except OSError as error:
+            raise project.ProjectError(str(error)) from error
+        return
     if isinstance(command, Create):
         from ..emulator.cli import profile_layouts
 

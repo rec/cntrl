@@ -196,7 +196,11 @@ def prepare(folder: Path, target: models.Target, storage: Path) -> bytes | None:
                 save_asset(path, data)
             elif path.read_bytes() != data:
                 replace(path, data)
-    # Use the same committed song journal record the native firmware boots.
+    return journal(library)
+
+
+def journal(library: bytes) -> bytes:
+    """Create the committed song journal record the native firmware boots."""
     prefix = struct.pack('<4sIIII', b'CSG8', 1, len(library), crc32(library), 0)
     return prefix + struct.pack('<I', crc32(prefix)) + library + b'DONE'
 

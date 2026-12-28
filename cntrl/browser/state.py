@@ -170,8 +170,9 @@ def snapshot_file(folder: Path, data: bytes) -> Path:
     return folder / '.cntrl' / 'state' / f'{digest(data)}.toml'
 
 
-def read(folder: Path) -> State:
-    path = state_file(folder)
+def read(folder: Path, path: Path | None = None) -> State:
+    if path is None:
+        path = state_file(folder)
     try:
         data = path.read_bytes()
         document = tomlkit.parse(data.decode()).unwrap()

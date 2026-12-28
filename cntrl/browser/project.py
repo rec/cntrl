@@ -36,7 +36,7 @@ class Project(State, Metadata, frozen=True):
         return self.setup[self.current]
 
 
-def load(folder: Path) -> Project:
+def load(folder: Path, *, state_path: Path | None = None) -> Project:
     path = folder / PROJECT_FILE
     try:
         document = tomlkit.parse(path.read_text())
@@ -48,7 +48,7 @@ def load(folder: Path) -> Project:
         metadata = Metadata.model_validate(document)
     except (OSError, UnicodeError, ParseError) as error:
         raise ProjectError(f'{path}: {error}') from error
-    saved = state.read(folder)
+    saved = state.read(folder, state_path)
     return Project(**metadata.model_dump(), **saved.model_dump())
 
 

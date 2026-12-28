@@ -10,9 +10,10 @@ from shutil import which
 
 import pytest
 
+from cntrl.browser import project
 from cntrl.browser.cli import compile_to_file
 from cntrl.browser.layout import PAGE_TYPES
-from cntrl.emulator import backend, cli, web_demo
+from cntrl.emulator import backend, cli, web_demo, web_state
 from cntrl.emulator.replay import Scenario
 
 
@@ -136,6 +137,27 @@ def test_web_gui_replays_the_desktop_scene_arp_inputs(
         'pages': pages,
         'midi': [list(m) for m in midi],
     }
+
+
+def test_web_state_boots_selected_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    node = which('node')
+    if node is None or which('em++') is None:
+        pytest.skip('Web replay requires Emscripten and Node.js')
+    project.create(tmp_path, 'Concert', 'mc6-pro')
+    project.add_setup(tmp_path, 'Acoustic')
+    project.add_setup(tmp_path, 'Keyboard', sources=[REHEARSAL / 'browser-demo.toml'])
+
+    def replay(site: Path, name: str) -> None:
+        subprocess.run(
+            [node, str(REHEARSAL / 'check-web.mjs'), str(site / name)],
+            check=True,
+            timeout=120,
+        )
+
+    monkeypatch.setattr(web_state, 'preview', replay)
+    web_state.run(tmp_path, project.state_file(tmp_path), publish=False)
 
 
 type ReplayResult = tuple[list[str], list[int], list[tuple[int, int, str]]]

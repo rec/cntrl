@@ -126,7 +126,9 @@ class Prepared(BaseModel, frozen=True):
     archive: bytes
 
 
-def prepare(folder: Path, value: project.Project, target: Path) -> Prepared:
+def prepare(
+    folder: Path, value: project.Project, target: Path, *, include_sources: bool = True
+) -> Prepared:
     inputs, overrides = project.state_inputs(folder, value, target)
     trace = data_files.Trace()
     fonts: dict[int, bytes] = {}
@@ -166,7 +168,7 @@ def prepare(folder: Path, value: project.Project, target: Path) -> Prepared:
         setups | {f'@{i}': d for i, d in enumerate(songs.captured_setups(data))},
         sources,
     )
-    if bundle is not None:
+    if bundle is not None and include_sources:
         for path, content in sources.items():
             if path.name in midi:
                 trace.files[path] = content
@@ -174,6 +176,7 @@ def prepare(folder: Path, value: project.Project, target: Path) -> Prepared:
         setups = {
             n: source_archive.attach(d, archive) for n, d in bundle.setups.items()
         }
+    if bundle is not None:
         payload = bundle.model_copy(update={'setups': setups}).pack()
     image = Image(
         setups=setups,
