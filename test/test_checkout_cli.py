@@ -2,6 +2,7 @@
 
 import os
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -123,21 +124,35 @@ def test_version_reports_each_pedal_even_if_one_disconnects(
 ) -> None:
     pedals = [devices.Device(name='CNTRL', port=Path(f'COM{i}')) for i in range(1, 4)]
     monkeypatch.setattr(devices, 'connected', lambda: pedals)
-    status = Mock(
+    connection = Mock()
+    connection.line.side_effect = [
+        'CNTRL READY 48 10 deadbeef model=example git=123abcd '
+        'device_globals=1 language=1 name_and_contact=1',
+        'CNTRL FORMAT 32814 1 2 3',
+        'CNTRL READY 47 10 deadbeef',
+        'CNTRL FORMAT 32814 1 2 3',
+    ]
+    connect = Mock(
         side_effect=[
             transport.UsbConnectionError('unplugged'),
-            'CNTRL READY 48 10 deadbeef model=example git=123abcd',
-            'CNTRL READY 48 10 deadbeef',
+            nullcontext(connection),
+            nullcontext(connection),
         ]
     )
-    monkeypatch.setattr(transport, 'device_status', status)
+    monkeypatch.setattr(transport, 'SerialConnection', connect)
     monkeypatch.setattr(sys, 'argv', ['cntrl', 'version'])
     cli.main()
     output = capsys.readouterr().out
     assert 'COM1]: unavailable (unplugged)' in output
     assert 'COM2]: 123abcd' in output
     assert 'COM3]: unknown' in output
-    assert status.call_args_list == [call(p.port) for p in pedals]
+    assert 'State transfer formats: compatible' in output
+    assert 'incompatible (setup schema 47, expected 48' in output
+    assert connect.call_args_list == [call(p.port, timeout=3) for p in pedals]
+    assert (
+        connection.write.call_args_list
+        == [call(b'CNTRL STATUS\n'), call(b'CNTRL FORMAT\n')] * 2
+    )
 
 
 def test_version_without_pedal_or_checkout(

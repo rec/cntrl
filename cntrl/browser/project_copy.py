@@ -13,6 +13,7 @@ from ..firmware.distribution import controller_directory
 from . import (
     backups,
     binary_format,
+    compatibility,
     data_files,
     device_globals,
     device_settings,
@@ -305,7 +306,7 @@ def copy(
             value = assignment[1]
         with transport.SerialConnection(port) as connection:
             client = transport.SetupClient(connection)
-            project_sync.check_controller(value, client)
+            status = project_sync.check_controller(value, client)
             if pending.exists():
                 previous = PendingCopy.model_validate(
                     tomlkit.parse(pending.read_text()).unwrap()
@@ -320,6 +321,11 @@ def copy(
                 result = previous.finish(client)
                 return verified_message(result, previous.backup)
             check_pending(root)
+            client.require_transfer(
+                *binary_format.Kind,
+                features=compatibility.STATE_FEATURES,
+                status=status,
+            )
             prepared = prepare(folder, value, target)
             before = Image.read(client)
             undo = songs.download(client, undo=True)

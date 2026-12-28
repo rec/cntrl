@@ -1956,6 +1956,45 @@ def test_get_changes_from_pedal_reviews_all_setups_and_selection(
     window.close()
 
 
+def test_desktop_pedal_menu_shows_cli_compatibility(
+    application: QtWidgets.QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    from cntrl.browser import transport
+
+    device = devices.Device(port=Path('test'), name='CNTRL')
+    monkeypatch.setattr(devices, 'connected', lambda: [device])
+    connection = Mock()
+    connection.line.side_effect = [
+        'CNTRL READY 47 0 00000000 git=123abcd model=mc6-pro',
+        'CNTRL FORMAT 32814 1 2 3',
+    ] * 3
+    monkeypatch.setattr(
+        transport, 'SerialConnection', lambda port, **kwargs: nullcontext(connection)
+    )
+    expected = cli.Version().report()
+    shown = []
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, 'exec', lambda box: shown.append(box.text())
+    )
+    window = DesktopWindow(tmp_path / 'preferences.toml', tmp_path)
+    menu = next(a.menu() for a in window.menuBar().actions() if a.text() == 'Pedal')
+    next(a for a in menu.actions() if a.text() == 'Check Compatibility…').trigger()
+    assert shown == [expected]
+    assert 'incompatible (setup schema 47' in expected
+    folder = tmp_path / 'show'
+    project.create(folder, 'Show', 'mc6-pro')
+    window.open_project(folder)
+    window.copy_to_pedal()
+    assert 'setup schema 47' in window.statusBar().currentMessage()
+    assert window.preferences.pedal_copy is None
+    window.close()
+
+
 def test_copy_empty_state_from_desktop_confirms_and_verifies_removals(
     application: QtWidgets.QApplication,
     tmp_path: Path,

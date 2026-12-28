@@ -45,6 +45,7 @@ def run(command: Install | build.Build) -> None:
     packs = {tag: pack(tag) for tag in dict.fromkeys(['en', command.language])}
     with transport.SerialConnection(devices.select_port(command.port)) as connection:
         client = transport.SetupClient(connection)
+        client.require_transfer(features=('device_globals', 'language'))
         # Install the matching English catalogue alongside the selected locale.
         for tag, data in packs.items():
             client.copy_language(tag, data)

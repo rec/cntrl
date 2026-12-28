@@ -55,9 +55,10 @@ you activated. If you have several worktrees, activate the one you want
 in each terminal. You can change to a project folder and run `cntrl` there.
 Run `cntrl-desktop` to reopen your previous desktop session.
 
-Run `cntrl version` to see the installed package version, its Git revision,
-the checkout path and revision, and the firmware revision reported by each
-connected pedal. Use `cntrl version --local` to skip USB entirely.
+Run `cntrl version` or choose **Pedal → Check Compatibility…** in the
+desktop app. Both show the installed version, the checkout path and
+revision, and the firmware revision and State transfer compatibility of
+each connected pedal. Use `cntrl version --local` to skip USB entirely.
 
 The version command skips the automatic refresh so you can see a mismatch.
 Run `cntrl --help` to refresh, then check again. Matching Git revisions
@@ -65,3 +66,20 @@ don’t tell you whether there are uncommitted edits.
 
 Standalone installations work independently of a checkout. When installing
 CNTRL as a standalone tool, select the `emulator` extra for the desktop app.
+
+## Can I copy this State?
+
+Different Git revisions can work together. The check compares the setup
+schema and storage format and checks support for setups, bundles, songs
+and device preferences. A compatible result still leaves project-specific
+checks such as controller model and available space to the copy operation.
+
+If a pedal reports an older setup schema, back it up before updating its
+firmware. If the pedal is newer, update your checkout and refresh the
+installation. An unavailable result means the app couldn't verify
+compatibility. Check the USB connection and close other programs using
+the pedal, then check again.
+
+Copy to Pedal checks again before sending files. A narrower transfer
+can still work if the missing feature isn't needed. You can still
+[back up the pedal](backup.md) or read its data with the usual file checks.

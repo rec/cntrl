@@ -1002,6 +1002,17 @@ def restore_setups(
                 lengths.extend([len(device_globals.journal(restored_globals))] * 2)
                 directories += 1
             check_deployment_space(report, lengths + [96, 96, 24, 24], directories)
+        features = []
+        if restored_globals is not None:
+            features.append('device_globals')
+            if restored_globals.name_and_contact is not None:
+                features.append('name_and_contact')
+        if language_packs or (restored_globals and restored_globals.language):
+            features.append('language')
+        kinds = list(binary_format.Kind) if bundle_data else [binary_format.Kind.songs]
+        client.require_transfer(
+            *kinds, features=tuple(features), recovery=not active_ready
+        )
         for key, data in fonts.items():
             client.copy_font(key, data)
         for p in _glob(folder / 'movies', '*.cnsa'):

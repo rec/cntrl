@@ -407,10 +407,12 @@ def apply_setup(
     return candidate
 
 
-def check_controller(value: project.Project, client: transport.SetupClient) -> None:
-    live = zip_backup.controller(client.request('CNTRL STATUS'))
+def check_controller(value: project.Project, client: transport.SetupClient) -> str:
+    status = client.request('CNTRL STATUS')
+    live = zip_backup.controller(status)
     if live != value.controller:
         raise SyncError(f'This project is for {value.controller}. The pedal is {live}.')
+    return status
 
 
 def check_pedal(

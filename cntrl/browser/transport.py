@@ -11,9 +11,10 @@ from pydantic import BaseModel, ValidationError
 from serial import Serial, SerialTimeoutException
 
 from . import binary_format, device_settings, global_overlay
+from .compatibility import Compatibility, parse_formats
 from .data_files import InvalidSetupName, validate_name
 from .models import PlayMidiFile, TargetMemory
-from .usb_frames import HEADER, MAGIC, Frame, Kind, Status
+from .usb_frames import HEADER, MAGIC, VERSION, Frame, Kind, Status
 
 
 class UsbProtocolError(ValueError):
@@ -246,7 +247,7 @@ class SerialConnection:
             f'ERROR: {reason}\n'
             f'Port: {self.port}\n'
             f'Host transport: {__file__}\n'
-            'Expected reply: binary CNTRL version 1, '
+            f'Expected reply: binary CNTRL version {VERSION}, '
             '40-byte CRC-protected header and raw payload\n'
             f'Host state: session={self.session:x}, sequence={self.sequence}, '
             f'acknowledged_reply={self.acknowledged}, '
@@ -306,7 +307,7 @@ class SerialConnection:
                     discarded.extend(self.frame_received[:1])
                     del self.frame_received[:1]
                     continue
-                if fields[1] != 1 or not 1 <= fields[7] <= 65535:
+                if fields[1] != VERSION or not 1 <= fields[7] <= 65535:
                     raise self.protocol_error(
                         f'unsupported USB version={fields[1]} '
                         f'or block_size={fields[7]}',
@@ -426,6 +427,7 @@ class SetupEntry(BaseModel, frozen=True):
 class SetupClient:
     def __init__(self, connection: SerialConnection) -> None:
         self.connection = connection
+        self._staging = False
 
     def request(self, command: str) -> str:
         self.connection.write((command + '\n').encode('ascii'))
@@ -596,7 +598,7 @@ class SetupClient:
     def copy(self, name: str, data: bytes, overwrite: bool) -> None:
         if data.startswith(binary_format.MAGIC):
             binary_format.unpack(data, binary_format.Kind.setup)
-            self.require_format(binary_format.Kind.setup)
+        self.require_transfer(binary_format.Kind.setup)
         hex_name = validate_name(name).encode('ascii').hex()
         command = (
             f'CNTRL SETUP PUT {hex_name} {len(data)} {crc32(data):08x} {int(overwrite)}'
@@ -613,10 +615,8 @@ class SetupClient:
     def copy_bundle(self, data: bytes, overwrite: bool) -> None:
         from .setup_bundle import unpack
 
-        if data.startswith(binary_format.MAGIC):
-            self.require_format(binary_format.Kind.bundle)
-        if any(d.startswith(binary_format.MAGIC) for d in unpack(data).values()):
-            self.require_format(binary_format.Kind.setup)
+        unpack(data)
+        self.require_transfer(binary_format.Kind.setup, binary_format.Kind.bundle)
         response = self.request(
             f'CNTRL BUNDLE BEGIN {len(data)} {crc32(data):08x} {int(overwrite)}'
         )
@@ -628,16 +628,53 @@ class SetupClient:
         if self.download_bundle() != data:
             raise UsbReplyError('bundle read-back verification failed')
 
-    def require_format(self, kind: binary_format.Kind) -> None:
-        response = self.request('CNTRL FORMAT').split()
-        if (
-            len(response) < 4
-            or response[:3]
-            != ['CNTRL', 'FORMAT', str(binary_format.DEVELOPMENT_FORMAT)]
-            or str(int(kind)) not in response[3:]
-        ):
+    def compatibility(self, status: str | None = None) -> Compatibility:
+        if status is None:
+            status = self.request('CNTRL STATUS')
+        try:
+            formats = self.request('CNTRL FORMAT')
+        except UsbReplyError as error:
             raise UsbReplyError(
-                'firmware does not support the persistent document format'
+                f'Cannot verify CNTRL FORMAT ({error}). Pedal status: {status}'
+            ) from error
+        try:
+            return Compatibility.assess(status, formats)
+        except ValueError as error:
+            raise UsbReplyError(str(error)) from error
+
+    def require_transfer(
+        self,
+        *kinds: binary_format.Kind,
+        features: tuple[str, ...] = (),
+        status: str | None = None,
+        recovery: bool = False,
+    ) -> None:
+        if recovery:
+            try:
+                status = self.request('CNTRL STATUS')
+            except UsbReplyError as error:
+                if not str(error).startswith('CNTRL ERROR '):
+                    raise
+        if self._staging or (recovery and status is None):
+            # STATUS needs a valid selection. The old selection may be absent
+            # between replacing a bundle and selecting its new setup, or the
+            # active collection may be unreadable during converted recovery.
+            response = self.request('CNTRL FORMAT')
+            try:
+                storage, supported = parse_formats(response)
+            except ValueError as error:
+                raise UsbReplyError(str(error)) from error
+            if storage != binary_format.DEVELOPMENT_FORMAT or any(
+                k not in supported for k in kinds
+            ):
+                raise UsbReplyError('unsupported deployment document format')
+            return
+        issues = self.compatibility(status).problems(*kinds, features=features)
+        if issues:
+            raise UsbReplyError(
+                'Incompatible pedal firmware: '
+                + ', '.join(issues)
+                + '. Check cntrl version and update cntrl or the pedal firmware.'
             )
 
     def require_deployment_ready(self, *, recovery: bool = False) -> None:
@@ -656,6 +693,7 @@ class SetupClient:
         self.require_deployment_ready(recovery=recovery)
         root = secrets.randbelow(0xFFFFFFFF) + 1
         self.ok(f'CNTRL DEPLOY BEGIN {root:08x}')
+        self._staging = True
         return root
 
     def recover_deployment(self) -> bool:
@@ -679,10 +717,12 @@ class SetupClient:
                 or state[4] not in ('0', '1')
             ):
                 raise UsbReplyError('deployment remains unresolved after abort')
+        self._staging = False
         return state[4] == '1'
 
     def commit_deployment(self, bundle: bytes, library: bytes) -> None:
         self.ok(f'CNTRL DEPLOY COMMIT {crc32(bundle):08x} {crc32(library):08x}')
+        self._staging = False
 
     def download_starts(self) -> bytes:
         response = self.request('CNTRL STARTS SIZE').split()

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from ....browser import (
     backups,
+    binary_format,
     data_files,
     devices,
     models,
@@ -565,6 +566,9 @@ def install_starter(directory: Path, port: Path) -> None:
         client = transport.SetupClient(connection)
         if not client.recover_deployment() or client.catalogue():
             raise ValueError('starter requires an empty, ready collection')
+        client.require_transfer(
+            *binary_format.Kind, features=('language',) if language_packs else ()
+        )
         for path in fonts:
             client.copy_font(int(path.stem, 16), path.read_bytes())
         client.begin_deployment()

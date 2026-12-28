@@ -1210,8 +1210,7 @@ def upload(client: transport.SetupClient, data: bytes, overwrite: bool) -> None:
     """Upload an exact current-format library and verify the stored bytes."""
     decode(data)
     data = binary_format.wrap(data, binary_format.Kind.songs)
-    if data.startswith(binary_format.MAGIC):
-        client.require_format(binary_format.Kind.songs)
+    client.require_transfer(binary_format.Kind.songs)
     client.ok(f'CNTRL SONGS BEGIN {len(data)} {crc32(data):08x} {int(overwrite)}')
     for offset in range(0, len(data), client.connection.usb_block_size):
         client.send_data(
@@ -1353,8 +1352,15 @@ def run(command: New | Copy | Download) -> None:
             devices.select_port(command.port)
         ) as connection:
             client = transport.SetupClient(connection)
-            if current is not None:
+            status = (
                 project_sync.check_controller(current, client)
+                if current is not None
+                else None
+            )
+            if companion_names:
+                client.require_transfer(*binary_format.Kind, status=status)
+            else:
+                client.require_transfer(binary_format.Kind.songs, status=status)
             if not command.overwrite:
                 existing = decode(download(client))
                 if existing.songs or existing.setlists:

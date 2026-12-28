@@ -470,12 +470,20 @@ All three can change independently. The Git revision reported by
 | [Live mirror](../cntrl/emulator/mirror.py) | The pedal must identify its model, match any requested controller and report exactly d46 in `persistent_format`. |
 | [Verification after flashing](../cntrl/browser/backups.py) | `setup verify` requires `READY` with the compiler's setup version and compares the saved data against the backup. |
 
-Copy to Pedal and `cntrl project copy` use the same [staging code](../cntrl/browser/project_copy.py).
-It checks deployment readiness before staging. The bundle and song checks
-run during their respective transfers. Even a matching `CNTRL FORMAT`
-reply leaves one important question open. Firmware at `9c1bf4d7` also
-advertised d46, but expected setup schema 47. Check the schema in
-`CNTRL STATUS` to distinguish those builds before sending a setup.
+Copy to Pedal and `cntrl project copy` use the same [compatibility check](../cntrl/browser/compatibility.py)
+as `cntrl version` and **Pedal → Check Compatibility…**. They check
+both responses before uploading assets or staging State. Firmware at
+`9c1bf4d7` also advertised d46, but expected setup schema 47. Only
+`CNTRL STATUS` distinguishes those builds in this pair of replies.
+
+Setup and song transfers check the document kinds they send. Songs can
+contain compiled setups, so they also need the current setup schema.
+During staging, the old selection can be absent until the new selection
+is installed. The host rechecks `CNTRL FORMAT` for each document without
+requiring `READY` in the middle of that change.
+Reads, backup and interrupted copy verification keep their own checks.
+When the active collection is unreadable, a converted recovery installation
+can still use `CNTRL FORMAT` without a successful `CNTRL STATUS`.
 
 The [native emulator protocol](emulator/protocol.h) uses length-prefixed
 messages with no version handshake. The [host](../cntrl/emulator/backend.py)

@@ -856,6 +856,11 @@ def test_restore_uploads_saved_data_before_restoring_selection(
             self.bundle = data
 
         def request(self, command: str) -> str:
+            if command == 'CNTRL STATUS':
+                return (
+                    f'CNTRL READY {compiler_wire.DOCUMENT_VERSION} 0 00000000 '
+                    'device_globals=1 language=1 name_and_contact=1'
+                )
             if command == 'CNTRL FORMAT':
                 return f'CNTRL FORMAT {binary_format.DEVELOPMENT_FORMAT} 1 2 3'
             if command == 'CNTRL SONGS END':
@@ -986,6 +991,12 @@ def test_installing_a_converted_collection_retains_an_unreadable_active_root(
 
         def recover_deployment(self) -> bool:
             return journal_ready
+
+        def request(self, command: str) -> str:
+            if command == 'CNTRL STATUS':
+                raise transport.UsbReplyError('CNTRL ERROR invalid-setups')
+            assert command == 'CNTRL FORMAT'
+            return f'CNTRL FORMAT {binary_format.DEVELOPMENT_FORMAT} 1 2 3'
 
         def download_bundle(self) -> bytes:
             pytest.fail('an unreadable active bundle must not be merged')

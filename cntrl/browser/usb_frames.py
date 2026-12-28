@@ -47,7 +47,7 @@ class Frame(BaseModel, frozen=True):
     def encode(self) -> bytes:
         header = HEADER.pack(
             MAGIC,
-            1,
+            VERSION,
             self.kind,
             self.status,
             self.session,
@@ -79,8 +79,10 @@ class Frame(BaseModel, frozen=True):
         ) = HEADER.unpack_from(data)
         if magic != MAGIC or crc32(data[: HEADER.size - 4]) != header_crc:
             raise ValueError('invalid binary USB header or header CRC')
-        if version != 1:
-            raise ValueError(f'unsupported binary USB version {version}; expected 1')
+        if version != VERSION:
+            raise ValueError(
+                f'unsupported binary USB version {version}; expected {VERSION}'
+            )
         payload = data[HEADER.size :]
         if len(payload) != length or crc32(payload) != checksum:
             raise ValueError('invalid binary USB payload length or CRC')
@@ -96,4 +98,5 @@ class Frame(BaseModel, frozen=True):
 
 
 MAGIC = b'\x89CNTRL\r\n'
+VERSION = 1
 HEADER = struct.Struct('<8sBBH7I')

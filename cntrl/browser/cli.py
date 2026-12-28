@@ -1,6 +1,5 @@
 """Compile data files and manage named performance setups on the pedal."""
 
-import re
 import subprocess
 import sys
 import time
@@ -55,6 +54,7 @@ from . import (
     songs,
     source_archive,
     transport,
+    usb_frames,
     zip_backup,
 )
 from .setup_compiler import (
@@ -154,37 +154,40 @@ class Songs(BaseModel, frozen=True):
 
 
 class Version(BaseModel, frozen=True):
-    """Report the installed version, checkout revision and pedal firmware."""
+    """Report local versions and check connected pedals for State transfers."""
 
     local: bool = False
     """Skip USB discovery and read only local revisions."""
 
-    def run(self) -> None:
+    def report(self) -> str:
         installed = crashes.installed_ref()
-        print(f'cntrl {version("cntrl")}')
-        print(f'Installed: {installed}')
+        lines = [f'cntrl {version("cntrl")}', f'Installed: {installed}']
+        lines.append(
+            f'Host: USB {usb_frames.VERSION}, setup {compiler_wire.DOCUMENT_VERSION}, '
+            f'storage {binary_format.format_name(binary_format.DEVELOPMENT_FORMAT)}'
+        )
         if (root := entrypoint.checkout()) is None:
-            print('Checkout: none')
+            lines.append('Checkout: none')
         else:
             current = crashes.checkout_ref(root)
-            print(f'Checkout: {current} ({root})')
+            lines.append(f'Checkout: {current} ({root})')
             if 'unknown' not in (installed, current) and installed != current:
-                print('Installed revision differs from checkout HEAD.')
+                lines.append('Installed revision differs from checkout HEAD.')
         if self.local:
-            return
+            return '\n'.join(lines)
         attached = devices.connected()
         if not attached:
-            print('Pedal: none connected')
+            lines.append('Pedal: none connected')
         for device in attached:
             label = f'Pedal {device.label} [{device.port}]'
             try:
-                status = transport.device_status(device.port)
+                with transport.SerialConnection(device.port, timeout=3) as connection:
+                    check = transport.SetupClient(connection).compatibility()
             except transport.USB_ERRORS as error:
-                print(f'{label}: unavailable ({error})')
+                lines.append(f'{label}: unavailable ({error})')
                 continue
-            match = re.search(r'(?:^| )git=([0-9a-f]{7})(?: |$)', status)
-            revision = match[1] if match and match[1] != '0000000' else 'unknown'
-            print(f'{label}: {revision}')
+            lines.append(f'{label}: {check.summary()}')
+        return '\n'.join(lines)
 
 
 class DiskSpeed(BaseModel, frozen=True):
@@ -427,13 +430,17 @@ def setup_transfer(
             )
         elif isinstance(command, SetupCopy):
             assert bundle is not None
+            status = client.request('CNTRL STATUS')
             if controller is not None:
-                live = zip_backup.controller(client.request('CNTRL STATUS'))
+                live = zip_backup.controller(status)
                 if live != controller:
                     raise project.ProjectError(
                         f'This project is for {controller}. '
                         f'The connected pedal is {live}.'
                     )
+            client.require_transfer(
+                binary_format.Kind.setup, binary_format.Kind.bundle, status=status
+            )
             compiled = bundle.setups
             existing = {e.name.lower(): e.name for e in client.catalogue()}
             errors = [
@@ -801,7 +808,7 @@ def main() -> None:
             )
         command = options.command
         if isinstance(command, Version):
-            command.run()
+            print(command.report())
         elif isinstance(command, importing.Import):
             importing.run(command)
         elif isinstance(command, Emulate):

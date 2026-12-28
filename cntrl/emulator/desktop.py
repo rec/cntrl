@@ -29,7 +29,7 @@ from ..browser import (
     transport,
     zip_backup,
 )
-from ..browser.cli import SetupDownload, compile_to_file, run_setup
+from ..browser.cli import SetupDownload, Version, compile_to_file, run_setup
 from ..browser.models import ControlChange, PageRegion, Setup
 from ..browser.setup_sync_store import read_review, write_record
 from ..browser.state import Section
@@ -138,6 +138,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
         menu.addSeparator()
         menu.addAction('Quit', self.close)
         pedal = self.menuBar().addMenu('Pedal')
+        pedal.addAction('Check Compatibility…', self.check_compatibility)
         pedal.addAction('Preview Pedal…', self.preview_pedal)
         pedal.addAction('Preview Project', self.preview_project)
         pedal.addAction('Import Pedal Setup…', self.import_pedal_setup)
@@ -1040,6 +1041,18 @@ class DesktopWindow(QtWidgets.QMainWindow):
                     update={'authoring_draft': None}
                 )
                 self.save_preferences()
+
+    def check_compatibility(self) -> None:
+        try:
+            report = Version().report()
+        except devices.DeviceSelectionError as error:
+            self.report(error)
+            return
+        dialog = QtWidgets.QMessageBox(self)
+        dialog.setWindowTitle('Pedal Compatibility')
+        dialog.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        dialog.setText(report)
+        dialog.exec()
 
     def preview_pedal(self) -> None:
         if self.folder is None:
