@@ -6,6 +6,7 @@ import sys
 from importlib.metadata import distribution
 from pathlib import Path
 from shutil import which
+from typing import Never
 
 from .crashes import install
 
@@ -27,9 +28,20 @@ def launch() -> None:
     """Let uv refresh a local installation before importing the command."""
     root = checkout()
     # Version must be able to diagnose a stale installation without changing it.
-    if root is None or command_name() == 'version':
-        main()
-        return
+    if root is not None and command_name() != 'version':
+        refresh(root, 'cntrl.entrypoint')
+    main()
+
+
+def launch_desktop() -> None:
+    if (root := checkout()) is not None:
+        refresh(root, 'cntrl.emulator.desktop')
+    from .emulator.desktop import main
+
+    main()
+
+
+def refresh(root: Path, module: str) -> Never:
     uv = os.environ.get('UV') or which('uv')
     if not uv:
         sys.exit(f'Install uv to run cntrl from {root}.')
@@ -43,7 +55,7 @@ def launch() -> None:
         'python',
         '-I',
         '-m',
-        'cntrl.entrypoint',
+        module,
         *sys.argv[1:],
     ]
     env = os.environ | {'UV_PROJECT_ENVIRONMENT': sys.prefix}

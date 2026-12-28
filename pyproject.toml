@@ -23,7 +23,7 @@ dependencies = [
 cntrl = "cntrl.entrypoint:launch"
 
 [project.gui-scripts]
-cntrl-desktop = "cntrl.emulator.desktop:main"
+cntrl-desktop = "cntrl.entrypoint:launch_desktop"
 
 [project.optional-dependencies]
 emulator = [

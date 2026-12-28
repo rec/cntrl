@@ -1722,3 +1722,7 @@ def main(*, from_cli: bool = False) -> None:
     directory = Path.cwd() if from_cli else None
     QtCore.QTimer.singleShot(0, lambda: window.resume(directory))
     sys.exit(application.exec())
+
+
+if __name__ == '__main__':
+    main()

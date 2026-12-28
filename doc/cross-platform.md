@@ -50,10 +50,10 @@ Stay in the `cntrl` directory for the examples. Next, [make your own list of sou
 
 ## Which version am I running?
 
-You can change to a project folder and keep using `cntrl`. The command
-uses uv to pick up changes in the checkout you activated. It resolves
-project files relative to the directory you’re in. If you have several
-worktrees, activate the one you want in each terminal.
+Both `cntrl` and `cntrl-desktop` use uv to pick up changes in the checkout
+you activated. If you have several worktrees, activate the one you want
+in each terminal. You can change to a project folder and run `cntrl` there.
+Run `cntrl-desktop` to reopen your previous desktop session.
 
 Run `cntrl version` to see the installed package version, its Git revision,
 the checkout path and revision, and the firmware revision reported by each

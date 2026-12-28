@@ -29,14 +29,24 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-@pytest.mark.parametrize('arguments', [[], ['project'], ['emulate', 'My Setup.toml']])
+@pytest.mark.parametrize(
+    ('command', 'module', 'arguments'),
+    [
+        ('cntrl', 'cntrl.entrypoint', []),
+        ('cntrl', 'cntrl.entrypoint', ['project']),
+        ('cntrl', 'cntrl.entrypoint', ['emulate', 'My Setup.toml']),
+        ('cntrl-desktop', 'cntrl.emulator.desktop', ['-style', 'Fusion']),
+    ],
+)
 def test_bare_command_uses_installed_checkout_and_keeps_project_directory(
     checkout: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    module: str,
     arguments: list[str],
 ) -> None:
-    monkeypatch.setattr(sys, 'argv', ['cntrl', *arguments])
+    monkeypatch.setattr(sys, 'argv', [command, *arguments])
     monkeypatch.setenv('UV', 'my-uv')
     monkeypatch.setenv('UV_PROJECT_ENVIRONMENT', str(tmp_path / 'other'))
     launch = Mock(side_effect=SystemExit(3))
@@ -45,7 +55,10 @@ def test_bare_command_uses_installed_checkout_and_keeps_project_directory(
     else:
         monkeypatch.setattr(entrypoint.os, 'execve', launch)
     with pytest.raises(SystemExit) as stopped:
-        entrypoint.launch()
+        if command == 'cntrl-desktop':
+            entrypoint.launch_desktop()
+        else:
+            entrypoint.launch()
     assert stopped.value.code == 3
     assert Path.cwd() == tmp_path
     args = launch.call_args.args[0 if os.name == 'nt' else 1]
@@ -55,7 +68,7 @@ def test_bare_command_uses_installed_checkout_and_keeps_project_directory(
         'python',
         '-I',
         '-m',
-        'cntrl.entrypoint',
+        module,
         *arguments,
     ]
     env = (
@@ -77,6 +90,14 @@ def test_standalone_install_ignores_checkout_in_working_directory(
     monkeypatch.setattr(sys, 'argv', ['cntrl', 'project'])
     entrypoint.launch()
     run.assert_called_once_with()
+
+
+def test_standalone_desktop_resumes_without_uv(monkeypatch: pytest.MonkeyPatch) -> None:
+    desktop = Mock()
+    monkeypatch.setitem(sys.modules, 'cntrl.emulator.desktop', desktop)
+    monkeypatch.setattr(entrypoint, 'checkout', lambda: None)
+    entrypoint.launch_desktop()
+    desktop.main.assert_called_once_with()
 
 
 def test_version_diagnoses_mismatch_without_refresh_or_usb(
