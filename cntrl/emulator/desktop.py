@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, JsonValue
 from PySide6 import QtCore, QtGui, QtWidgets
 from tomlkit.exceptions import ParseError
 
-from .. import flash
+from .. import crashes, flash
 from ..browser import (
     data_files,
     devices,
@@ -35,7 +35,7 @@ from ..browser.setup_sync_store import read_review, write_record
 from ..browser.state import Section
 from ..file_lock import writer_lock
 from ..models import Button
-from . import checkpoint, installation, mirror
+from . import checkpoint, installation, mirror, native_revision
 from .backend import Session
 from .cli import Emulate, profile_layouts, session_inputs
 from .controller_picker import ControllerPicker
@@ -81,10 +81,10 @@ class Preferences(BaseModel, frozen=True):
 
 
 class DesktopWindow(QtWidgets.QMainWindow):
-    def __init__(self, preferences_path: Path, source_root: Path) -> None:
+    def __init__(self, preferences_path: Path, source_root: Path | None = None) -> None:
         super().__init__()
         self.preferences_path = preferences_path
-        self.source_root = source_root
+        self.source_root = source_root or native_revision.source_root()
         self.folder: Path | None = None
         self.preview: EmulatorWindow | None = None
         self.preview_bundle: Path | None = None
@@ -982,6 +982,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             self.preview_files.close()
             raise
         self.preview = preview
+        self.preview_revision = crashes.native_emulator_ref
         self.preview_bundle = setup
         preview.session_finished.connect(self.preview_closed)
         self.preview_area.addWidget(preview)
@@ -1045,6 +1046,8 @@ class DesktopWindow(QtWidgets.QMainWindow):
     def check_compatibility(self) -> None:
         try:
             report = Version().report()
+            if self.preview is not None:
+                report += f'\nActive native preview: {self.preview_revision}'
         except devices.DeviceSelectionError as error:
             self.report(error)
             return
@@ -1727,10 +1730,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
 def main(*, from_cli: bool = False) -> None:
     application = QtWidgets.QApplication(sys.argv)
     application.setApplicationName('CNTRL')
-    window = DesktopWindow(
-        global_config.user_path().with_name('desktop.toml'),
-        Path(__file__).resolve().parents[2],
-    )
+    window = DesktopWindow(global_config.user_path().with_name('desktop.toml'))
     window.show()
     directory = Path.cwd() if from_cli else None
     QtCore.QTimer.singleShot(0, lambda: window.resume(directory))

@@ -1,12 +1,14 @@
 """The short emulator invocation selects one source of controller geometry."""
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 import tyro
 
+from cntrl import crashes
 from cntrl.browser import cli, transport
 from cntrl.browser.cli import compile_to_file
 from cntrl.emulator import mirror
@@ -22,6 +24,36 @@ def test_short_invocation_parses_the_setup_as_a_positional_argument() -> None:
     assert command.controller == 'example'
     assert command.storage is None
     assert command.caret_blink_interval == 500
+
+
+def test_packaged_emulator_must_match_installed_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = Emulate(setup=tmp_path / 'show.toml', storage=tmp_path)
+    (tmp_path / 'target_capabilities.h').write_text('profile')
+    executable = tmp_path / 'emulator'
+    executable.touch()
+    monkeypatch.setattr(
+        'cntrl.emulator.cli.prepare',
+        Mock(return_value=(None, None, tmp_path / 'setup.bin', tmp_path)),
+    )
+    monkeypatch.setattr(
+        'cntrl.emulator.cli.bundled_profile', Mock(return_value=tmp_path)
+    )
+    monkeypatch.setattr('cntrl.emulator.cli.header', Mock(return_value='profile'))
+    monkeypatch.setattr(crashes, 'installed_ref', lambda: 'a' * 40)
+    monkeypatch.setattr(crashes, 'native_emulator_ref', '')
+    probe = Mock(side_effect=[Mock(stdout=b'aaaaaaa\n'), Mock(stdout=b'bbbbbbb\n')])
+    monkeypatch.setattr('cntrl.emulator.native_revision.subprocess.run', probe)
+    session = Mock(return_value=nullcontext(Mock()))
+    monkeypatch.setattr('cntrl.emulator.cli.Session', session)
+    monkeypatch.setattr(
+        'cntrl.emulator.gui.run_window', Mock(side_effect=[True, False])
+    )
+    with pytest.raises(EmulatorError, match='bbbbbbb.*expected aaaaaaa'):
+        emulate(command, compile_to_file)
+    assert probe.call_args.args[0] == [str(executable.resolve()), '--build-gitref']
+    session.assert_called_once()
 
 
 def test_caret_period_accepts_a_duration_with_units() -> None:

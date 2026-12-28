@@ -16,7 +16,7 @@ pytest.importorskip('PySide6')
 pytest.importorskip('middy')
 from PySide6 import QtCore, QtGui, QtTest, QtWidgets
 
-from cntrl import crashes
+from cntrl import crashes, entrypoint
 from cntrl.browser import cli, devices, project, project_history, resolved, setup_bundle
 from cntrl.browser.models import MidiEndpoint, ProgramChange, Target, TargetDisplay
 from cntrl.emulator import gui
@@ -226,9 +226,9 @@ def test_desktop_starter_plays_midi_and_gives_way_to_an_open_project(
     launch = tmp_path / 'empty folder'
     launch.mkdir()
     monkeypatch.chdir(launch)
-    window = DesktopWindow(
-        tmp_path / 'preferences.toml', Path(__file__).resolve().parents[1]
-    )
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setattr(entrypoint, 'checkout', lambda: root)
+    window = DesktopWindow(tmp_path / 'preferences.toml')
     window.show()
     try:
         window.resume(launch)
@@ -240,6 +240,17 @@ def test_desktop_starter_plays_midi_and_gives_way_to_an_open_project(
         assert window.folder is None and not window.preferences.recent
         assert window.centralWidget().findChild(QtWidgets.QSplitter) is None
         assert list(launch.iterdir()) == []
+        with monkeypatch.context() as patch:
+            reports = []
+            patch.setattr(devices, 'connected', lambda: [])
+            patch.setattr(
+                QtWidgets.QMessageBox, 'exec', lambda box: reports.append(box.text())
+            )
+            revision = crashes.checkout_ref(root)[:7]
+            patch.setattr(crashes, 'native_emulator_ref', 'another build')
+            window.check_compatibility()
+            assert f'Active native preview: {revision}' in reports[0]
+            assert f'Last verified native emulator: {revision}' in reports[0]
         assert all(
             b.text() != preview.text('host')
             for b in preview.findChildren(QtWidgets.QPushButton)

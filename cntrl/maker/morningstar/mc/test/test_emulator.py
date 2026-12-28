@@ -8,6 +8,7 @@ import pytest
 import tomlkit
 from PIL import Image
 
+from cntrl import entrypoint
 from cntrl.animation import asset
 from cntrl.browser import (
     compiler,
@@ -128,7 +129,9 @@ def test_short_command_compiles_a_setup_and_preserves_session_data(
     monkeypatch.chdir(tmp_path)
     defaults = tmp_path / 'global.toml'
     monkeypatch.setattr(global_config, 'user_path', lambda: defaults)
-    build = tmp_path / 'cntrl/maker/morningstar/mc/doom/build'
+    checkout = tmp_path / 'activated checkout'
+    monkeypatch.setattr(entrypoint, 'checkout', lambda: checkout)
+    build = checkout / 'cntrl/maker/morningstar/mc/doom/build'
     build.mkdir(parents=True)
     host = build / ('doom-host.exe' if os.name == 'nt' else 'doom-host')
     host.touch()

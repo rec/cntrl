@@ -27,6 +27,25 @@ The emulator lets you rehearse changes before copying anything to a pedal. Start
 cntrl emulate show.toml
 ```
 
+## Which firmware am I previewing?
+
+The desktop app and `cntrl emulate` build the native emulator from the
+checkout you activated. You can keep your project in a different folder.
+To try another checkout explicitly, use
+`cntrl emulate show.toml --source-root ../cntrl`.
+
+Each launch checks for source changes, including uncommitted edits, then
+asks the executable for its Git revision. A mismatch stops the launch.
+The packaged desktop app checks its bundled executable against the
+installed package revision. Updating a checkout leaves a running preview
+alone.
+
+`cntrl version --local` shows the last verified native build for the
+activated checkout, including its path. It flags a changed or missing
+executable without running it. Matching revisions alone can't tell you
+whether you've edited the sources since the build. Open **Pedal → Check
+Compatibility…** to see the running preview's revision as well.
+
 ## Play the switches
 
 Click a switch or press its letter on the keyboard. Right-click or Shift-click to hold it while you press another switch. Leaving the window releases held controls.

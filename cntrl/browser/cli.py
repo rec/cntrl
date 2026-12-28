@@ -16,6 +16,7 @@ from tyro import _errors, _fmtlib
 
 from .. import build, crashes, entrypoint, flash, importing, qualify, target_process
 from ..animation.asset import AnimationFormatError
+from ..emulator import native_revision
 from ..emulator.cli import Emulate, emulate
 from ..emulator.errors import EmulatorError, EmulatorFileError
 from ..file_lock import WriterLockError, WriterLockHeld, writer_lock
@@ -173,6 +174,7 @@ class Version(BaseModel, frozen=True):
             lines.append(f'Checkout: {current} ({root})')
             if 'unknown' not in (installed, current) and installed != current:
                 lines.append('Installed revision differs from checkout HEAD.')
+            lines.append(native_revision.report(root, current))
         if self.local:
             return '\n'.join(lines)
         attached = devices.connected()

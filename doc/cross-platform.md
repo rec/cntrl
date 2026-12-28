@@ -59,6 +59,8 @@ Run `cntrl version` or choose **Pedal → Check Compatibility…** in the
 desktop app. Both show the installed version, the checkout path and
 revision, and the firmware revision and State transfer compatibility of
 each connected pedal. Use `cntrl version --local` to skip USB entirely.
+The report also shows the [last verified native emulator](emulator.md#which-firmware-am-i-previewing)
+for the activated checkout.
 
 The version command skips the automatic refresh so you can see a mismatch.
 Run `cntrl --help` to refresh, then check again. Matching Git revisions

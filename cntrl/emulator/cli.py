@@ -15,6 +15,7 @@ from PIL import Image
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from tomlkit.exceptions import ParseError
 
+from .. import crashes
 from ..browser import (
     data_files,
     device_globals,
@@ -33,6 +34,7 @@ from ..firmware.capabilities import header
 from ..fonts.assets import FontDecodeError
 from ..localization import catalogue
 from ..maker.morningstar.mc.emulator.profiles import built_doom_host
+from . import native_revision
 from .backend import Session, bind_target, build, swap_rgb565
 from .errors import EmulatorError, emulator_files
 from .layout import EmulatorLayout
@@ -71,7 +73,7 @@ class Emulate(BaseModel, frozen=True):
         default=None,
         description='Session directory; defaults to .cntrl-emulator/<controller>',
     )
-    source_root: Path = Field(default_factory=Path.cwd)
+    source_root: Path = Field(default_factory=native_revision.source_root)
     scenario: Path | None = None
     output: Path | None = None
     doom_host: Path | None = Field(
@@ -450,6 +452,10 @@ def emulate_locked(command: Emulate, compile_setup: CompileSetup) -> None:
                 doom_host=command.playable_doom_host,
             ):
                 return
+        # A pedal restart launches a new process against the same captured State.
+        executable = native_executable(
+            command, layout, target, storage, mirroring=command.setup is None
+        )
 
 
 def session_inputs(
@@ -465,6 +471,21 @@ def session_inputs(
     mirroring = command.setup is None or saved_mirror
     if not mirroring:
         copy_preview_assets(setup, storage)
+    executable = native_executable(
+        command, layout, target, storage, mirroring=mirroring, native_cache=native_cache
+    )
+    return layout, target, executable, storage, setup
+
+
+def native_executable(
+    command: Emulate,
+    layout: EmulatorLayout,
+    target: Target,
+    storage: Path,
+    *,
+    mirroring: bool,
+    native_cache: Path | None = None,
+) -> Path:
     controller = (
         layout.controller.replace('_', '-') if mirroring else command.preview_controller
     )
@@ -473,6 +494,7 @@ def session_inputs(
         executable = build(
             target, storage / '.emulator-build', command.source_root, cache=native_cache
         )
+        native_revision.remember(command.source_root, executable)
     else:
         if (bundled / 'target_capabilities.h').read_text() != header(target):
             raise EmulatorError(
@@ -482,7 +504,8 @@ def session_inputs(
         if len(executables) != 1:
             raise EmulatorError('packaged native emulator is missing')
         executable = executables[0]
-    return layout, target, executable, storage, setup
+        native_revision.verify(executable, crashes.installed_ref()[:7])
+    return executable
 
 
 def copy_preview_assets(setup: Path, storage: Path) -> None:

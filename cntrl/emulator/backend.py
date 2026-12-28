@@ -21,7 +21,7 @@ from typing import Literal
 import tomlkit
 from pydantic import BaseModel
 
-from .. import crashes, models
+from .. import models
 from ..browser.models import Target
 from ..browser.setup_sync_store import atomic_output
 from ..firmware.build_info import commit_id
@@ -30,7 +30,7 @@ from ..firmware.native_build import build_native
 from ..fonts.catalogue import FONT_IDS
 from ..localization import catalogue
 from ..source_files import file_sha256
-from . import font_comparison
+from . import font_comparison, native_revision
 from .corrections import TranslationRegion
 from .errors import EmulatorError, emulator_files
 from .layout import EmulatorLayout
@@ -119,6 +119,12 @@ def build(
             'the emulator requires a cntrl source checkout; specify --source-root'
         )
     executable = directory / ('emulator.exe' if sys.platform == 'win32' else 'emulator')
+    revision = commit_id(source_root)
+    if not revision:
+        raise EmulatorError(
+            f'Cannot determine Git revision for {source_root}. '
+            'Specify a cntrl checkout with --source-root.'
+        )
     with emulator_files():
         capabilities = directory / 'target_capabilities.h'
         generated = header(target)
@@ -130,17 +136,10 @@ def build(
             includes=[include, directory],
             options=['-Wall', '-Wextra', '-Werror', '-pedantic'],
             definitions=['CNTRL_EMULATOR=1'],
-            revision=commit_id(source_root) or 'unknown',
+            revision=revision,
             cache=cache,
         )
-    revision = subprocess.run(
-        [str(executable), '--build-gitref'], check=False, capture_output=True
-    )
-    crashes.native_emulator_ref = (
-        revision.stdout.decode('ascii').strip().removeprefix('0x')
-        if revision.returncode == 0
-        else ''
-    )
+    native_revision.verify(executable, commit_id(source_root))
     return executable
 
 
