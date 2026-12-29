@@ -99,9 +99,8 @@ def test_scene_arp_replay_on_desktop(native_replay: ReplayResult) -> None:
 def test_web_gui_replays_the_desktop_scene_arp_inputs(
     native_replay: ReplayResult, tmp_path: Path
 ) -> None:
-    emcc, node = which('em++'), which('node')
-    if emcc is None or node is None:
-        pytest.skip('Web replay requires Emscripten and Node.js')
+    if (node := which('node')) is None:
+        pytest.skip('Web replay requires Node.js')
     requests, pages, midi = native_replay
     output = tmp_path / 'web'
     web_demo.build(
@@ -109,7 +108,6 @@ def test_web_gui_replays_the_desktop_scene_arp_inputs(
             setup=REHEARSAL / 'browser-demo.toml',
             output=output,
             title='CNTRL scene replay',
-            emcc=emcc,
         )
     )
     web_demo.build(
@@ -118,7 +116,6 @@ def test_web_gui_replays_the_desktop_scene_arp_inputs(
             output=output,
             demo='rehearsal',
             title='CNTRL rehearsal',
-            emcc=str(tmp_path / 'unused-compiler'),
         )
     )
     assert len(list(output.rglob('emulator.wasm'))) == 1
@@ -142,9 +139,8 @@ def test_web_gui_replays_the_desktop_scene_arp_inputs(
 def test_web_state_boots_selected_setup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    node = which('node')
-    if node is None or which('em++') is None:
-        pytest.skip('Web replay requires Emscripten and Node.js')
+    if (node := which('node')) is None:
+        pytest.skip('Web replay requires Node.js')
     project.create(tmp_path, 'Concert', 'mc6-pro')
     project.add_setup(tmp_path, 'Acoustic')
     project.add_setup(tmp_path, 'Keyboard', sources=[REHEARSAL / 'browser-demo.toml'])

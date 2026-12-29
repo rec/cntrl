@@ -1,6 +1,5 @@
 """Build the same playable State for localhost and CNTRL's Pages branch."""
 
-import os
 import re
 import struct
 import subprocess
@@ -8,12 +7,10 @@ import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from shutil import which
 from tempfile import TemporaryDirectory
 from zlib import crc32
 
 from ..browser import device_globals, project, project_copy, project_songs
-from ..entrypoint import checkout
 from . import cli, web_demo
 from .backend import bind_target
 
@@ -32,20 +29,10 @@ def run(folder: Path, path: Path, *, publish: bool) -> None:
         )
     value = project.load(folder, state_path=path)
     settings = project.current_settings(folder, value)
-    root = checkout() or Path(__file__).resolve().parents[2]
-    if not (root / 'firmware/emulator/web/index.html').is_file():
-        raise project.ProjectError('Run this command from a CNTRL source installation.')
-    compiler = which('em++') or str(
-        root
-        / 'build/emsdk/upstream/emscripten'
-        / ('em++.bat' if os.name == 'nt' else 'em++')
-    )
     with TemporaryDirectory() as temporary:
         work = Path(temporary)
         site = work / 'site/try'
-        options = web_demo.WebPage(
-            output=site, title=f'CNTRL: {name}', source_root=root, emcc=compiler
-        )
+        options = web_demo.WebPage(output=site, title=f'CNTRL: {name}')
         layout, target_path = cli.resolve_profile(value.controller, work / 'profile')
         target = cli.load_target(target_path)
         bind_target(layout, target)
@@ -60,7 +47,6 @@ def run(folder: Path, path: Path, *, publish: bool) -> None:
             session_files(prepared),
             settings.program_scenes,
             'https://rec.github.io/cntrl/emulator/',
-            cache=root / 'build/web-runtime',
         )
         if publish:
             publish_page(site, name)

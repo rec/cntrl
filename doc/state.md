@@ -180,9 +180,8 @@ To try a different State without changing your selection, run
 `cntrl project preview state/some-name.toml`. Relative paths start at the
 project folder. Both web commands accept `--folder PATH`.
 
-These commands require a CNTRL source checkout and Emscripten to build
-the web emulator. Activate Emscripten 5.0.5 so `em++` is on your path.
-CNTRL reuses the built emulator when only your State changes.
+CNTRL includes the web emulator for each supported controller. Preview and
+publish work from an installed copy of CNTRL without a compiler.
 
 ## Publish a State on CNTRL’s website
 

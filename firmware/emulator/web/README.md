@@ -6,8 +6,9 @@ to the WebAssembly build. CNTRL's setup compiler prepares the setup, fonts,
 language packs and MIDI files ahead of time. Each visit opens a fresh session
 in the browser.
 
-With the project's Python environment and Emscripten 5.0.5 active, run these
-commands from the repository root.
+CNTRL ships the WebAssembly runtime for each controller. For a project, use
+[preview or publish](../../../doc/state.md#try-a-state-in-a-browser).
+To build the standalone demos, run these commands from the repository root.
 
 ```sh
 uv run --frozen python -m cntrl.emulator.web_demo \
@@ -36,7 +37,7 @@ screen pixel per firmware pixel. On narrower windows, the faceplate scrolls
 horizontally. The check runs the same Wasm and frame decoder, selects both
 scenes and verifies the outgoing MIDI.
 
-With Emscripten and Node.js on your path, run the shared scene replay from
+With Node.js on your path, run the shared scene replay from
 the repository root.
 
 ```sh
@@ -56,3 +57,18 @@ to the port. The MIDI log stays active in either mode.
 The public copy lives under `try/` on the existing GitHub Pages branch.
 Publish the contents of the build output there. The FANTOM-07 demo stays at
 `/try/` and the rehearsal setup is at `/try/demos/rehearsal/`.
+
+## Rebuild the packaged runtimes
+
+After changing firmware, controller capabilities, firmware fonts or language
+packs, activate Emscripten 5.0.5 and run this from the repository root.
+
+```sh
+uv run --frozen --no-editable python -m cntrl.emulator.web_runtime
+uv run --frozen --no-editable pytest test/test_web_state.py cntrl/maker/roland/fantom-07/test_web_replay.py
+```
+
+Commit the generated `.web.zip` files beside their controller profiles.
+Each archive contains the emulator, loader, preloaded data, license notices
+and a manifest identifying the build. The HTML, CSS and browser modules live
+in `cntrl/emulator/web/` and can be edited without recompiling the firmware.
