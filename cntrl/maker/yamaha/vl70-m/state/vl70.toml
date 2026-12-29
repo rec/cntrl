@@ -1,0 +1,4 @@
+current = "simple-setup"
+
+[setup.simple-setup]
+configs = ["../../../../simple-setup.toml"]
