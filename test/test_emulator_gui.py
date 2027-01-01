@@ -1860,11 +1860,14 @@ def test_empty_project_add_config_and_cli_edit_round_trip(
     )
     window.add_config()
     assert window.setup_key == 'Live'
+    monkeypatch.setattr('sys.argv', ['cntrl', '--offline', 'setup.Encore={}'])
+    cli.main()
     monkeypatch.setattr(
         'sys.argv', ['cntrl', '--offline', 'setup.current.brightness=100']
     )
     cli.main()
     window.open_project(folder)
+    assert window.setup_key == 'Encore'
     assert project.current_settings(folder, project.load(folder)).brightness == 100
     monkeypatch.setattr(
         QtWidgets.QInputDialog, 'getItem', lambda *args: ('device', True)

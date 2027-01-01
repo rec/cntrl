@@ -2,13 +2,11 @@
 
 import sys
 from collections.abc import Mapping
-from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 import tomlkit
-import tyro
 
 from cntrl.browser import (
     backups,
@@ -138,10 +136,13 @@ def test_provenance_retains_nested_composed_list_indices_and_last_scalar(
     assert first.read_text().startswith('brightness=10')
 
 
+@pytest.mark.parametrize('storage', ['setup-sync', '.cntrl/setup-sync'])
 def test_recovery_restores_sources_and_base_after_partial_publication(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    storage: str,
 ) -> None:
-    root = tmp_path / 'setup-sync'
+    root = tmp_path / storage
     folder = root / 'review-one'
     folder.mkdir(parents=True)
     source = tmp_path / 'setup.toml'
@@ -164,7 +165,13 @@ def test_recovery_restores_sources_and_base_after_partial_publication(
             setup_sync_store.recover(root / 'pending.toml')
         assert source.read_bytes() == b'brightness=20\n'
         assert (root / 'pending.toml').exists()
-    setup_sync_store.recover(root / 'pending.toml')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        ['cntrl', 'project', 'sync', '--recover', f'{storage}/pending.toml'],
+    )
+    cli.main()
     assert source.read_bytes() == b'brightness=10\n'
     assert (root / 'base.toml').read_bytes() == b'old-base'
     setup_sync_store.check_pending(root)
@@ -179,30 +186,9 @@ def test_targeted_toml_change_keeps_comments_and_relative_paths() -> None:
     assert tomlkit.dumps(document) == original.replace('10 # dim', '20 # dim')
 
 
-def test_sync_cli_uses_one_preview_or_stored_review() -> None:
-    preview = tyro.cli(
-        setup_sync.Sync,
-        args=[
-            'Show=show.toml',
-            '+',
-            'shared.toml',
-            '--target',
-            'target.toml',
-            '--port',
-            '/unused',
-        ],
-    )
-    assert preview.document == ['Show=show.toml', '+', 'shared.toml']
-    apply = tyro.cli(
-        setup_sync.Sync, args=['--apply', 'setup-sync/review-one/review.toml']
-    )
-    assert apply.apply == Path('setup-sync/review-one/review.toml')
-    assert apply.document == [] and apply.port is None
-
-
 @pytest.mark.parametrize(
     'option,content',
-    [('--apply', None), ('--apply', '[invalid'), ('--recover', 'sources = 17')],
+    [('--recover', None), ('--recover', '[invalid'), ('--recover', 'sources = 17')],
 )
 def test_sync_cli_reports_invalid_saved_records_concisely(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str, content: str | None
@@ -210,7 +196,7 @@ def test_sync_cli_reports_invalid_saved_records_concisely(
     record = tmp_path / 'record.toml'
     if content is not None:
         record.write_text(content)
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'setup', 'sync', option, str(record)])
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'project', 'sync', option, str(record)])
     with pytest.raises(SystemExit) as caught:
         cli.main()
     assert str(record.resolve()) in str(caught.value)
@@ -241,9 +227,8 @@ def test_sync_apply_preserves_unexpected_compilation_failures(
         raise failure
 
     monkeypatch.setattr(setup_sync, 'compile_inputs', fail)
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'setup', 'sync', '--apply', str(path)])
     with pytest.raises(error_type) as caught:
-        cli.main()
+        setup_sync.apply_review(path)
     assert caught.value is failure
     assert not (root / 'pending.toml').exists()
 
@@ -277,13 +262,12 @@ def test_sync_preview_preserves_unexpected_failures(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error_type: type[Exception]
 ) -> None:
     failure = error_type('unexpected preview failure')
-    monkeypatch.setattr(transport, 'SerialConnection', Mock(return_value=nullcontext()))
-    monkeypatch.setattr(setup_sync, 'preview', Mock(side_effect=failure))
-    monkeypatch.setattr(
-        sys,
-        'argv',
-        ['cntrl', 'setup', 'sync', str(tmp_path / 'show.toml'), '--port', '/unused'],
-    )
+    from cntrl.browser import project, project_sync
+
+    project.create(tmp_path, 'Show', 'mc6-pro')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(project_sync, 'preview', Mock(side_effect=failure))
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'project', 'sync', '--port', '/unused'])
     with pytest.raises(error_type) as caught:
         cli.main()
     assert caught.value is failure

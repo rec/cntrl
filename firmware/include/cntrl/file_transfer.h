@@ -67,6 +67,16 @@ public:
             replies_.reply(cleanup_pending ? "CNTRL OK CLEANUP_PENDING" : "CNTRL OK"); return true;
         }
         char hex[191] = {}, name[96] = {}; unsigned length = 0, overwrite = 0; unsigned long crc = 0; int end = 0;
+        if (space_ == Namespace::source && !std::strcmp(line, "REVISIONS")) {
+            replies_.reply("CNTRL OK"); return true;
+        }
+        if (space_ == Namespace::source && std::sscanf(line, "DELETE %190s%n", hex, &end) == 1 && end && !line[end]) {
+            if (uploading_ || !decode(hex, name) || !revision_name(name)) return error("midi-file-revision");
+            paths(name);
+            if (!filesystem_.available() || !filesystem_.remove(path_)) return error("midi-file-delete");
+            replies_.reply("CNTRL OK"); return true;
+        }
+        end = 0;
         if (std::sscanf(line, "BEGIN %190s %u %lx %u%n", hex, &length, &crc, &overwrite, &end) == 4
             && end && !line[end] && length && crc <= 0xfffffffful && overwrite <= 1) {
             cancel();
@@ -76,7 +86,7 @@ public:
             paths(name);
             if (!filesystem_.available() || !recover()) return error("midi-file-storage");
             if (filesystem_.exists(path_) && !overwrite) return error("midi-file-exists");
-            const char *directory = folder();
+            const char *directory = folder(name);
             if (!filesystem_.exists(directory) && !filesystem_.make_directory(directory)) return error("midi-file-directory");
             if (!writer_.open(temporary_, files::Mode::truncate)) return error("midi-file-create");
             expected_ = length; received_ = 0; checksum_ = uint32_t(crc); crc_ = 0xffffffff; overwrite_ = overwrite; uploading_ = true;
@@ -116,7 +126,14 @@ private:
     uint32_t last_ = 0, expected_ = 0, received_ = 0, checksum_ = 0, crc_ = 0;
     bool uploading_ = false, overwrite_ = false;
     Namespace space_;
-    const char *folder() const { return space_ == Namespace::source ? "/cntrl/source" : space_ == Namespace::language ? "/cntrl/languages" : space_ == Namespace::doom ? "/cntrl/doom" : "/cntrl/midi"; }
+    const char *folder(const char *name) const {
+        if (space_ == Namespace::source) return revision_name(name) ? "/cntrl/revisions" : "/cntrl/source";
+        return space_ == Namespace::language ? "/cntrl/languages" : space_ == Namespace::doom ? "/cntrl/doom" : "/cntrl/midi";
+    }
+    static bool revision_name(const char *name) {
+        return std::strlen(name) == 20 && !std::strcmp(name + 16, ".rev")
+            && std::strspn(name, "0123456789abcdef") == 16;
+    }
     static bool language_name(const char *name) {
         const unsigned length = unsigned(std::strlen(name));
         if (length < 5 || length > 19 || std::strcmp(name + length - 4, ".bin")) return false;
@@ -124,6 +141,7 @@ private:
         return GlobalSettings::language_valid(tag);
     }
     static bool source_name(const char *name) {
+        if (revision_name(name)) return true;
         if (std::strlen(name) != 68 || std::strcmp(name + 64, ".bin")) return false;
         for (unsigned i = 0; i < 64; ++i)
             if (!(name[i] >= '0' && name[i] <= '9') && !(name[i] >= 'a' && name[i] <= 'f')) return false;
@@ -160,7 +178,7 @@ private:
     CNTRL_FLASH_ROUTINE(midi_file_paths)
 #endif
     void paths(const char *name) {
-        const char *directory = folder();
+        const char *directory = folder(name);
         std::snprintf(path_, sizeof(path_), "%s/%s", directory, name);
         std::snprintf(temporary_, sizeof(temporary_), "%s/.cntrl-upload-%s", directory, name);
         std::snprintf(previous_, sizeof(previous_), "%s/.cntrl-previous-%s", directory, name);

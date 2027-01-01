@@ -106,7 +106,7 @@ gesture actions remain inactive. Original binaries, history metadata, assets
 and songs remain in `before/`; restoration and read-back verification use `restore/`.
 An unsupported or corrupt setup stops the operation before uploading firmware.
 The restore copy receives current RAM estimates from the target description and
-saved font assets. Standalone `cntrl setup restore` and `cntrl setup verify`
+saved font assets. Standalone `cntrl backup restore` and `cntrl backup verify`
 require `--target PATH`, pointing to the current build's `target.toml`.
 
 List the connected MIDI endpoints with the selected target's qualification tool:

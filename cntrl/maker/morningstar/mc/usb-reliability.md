@@ -106,7 +106,7 @@ MIDI/file mismatch. The sole startup exception is an exact `F0 F7` during the
 initial one-second capture; later payload bytes are never stripped.
 
 On the first failure, no next test, reset, retry or automatic restoration occurs.
-The top-level report identifies the failed stage and offers existing `cntrl setup`
+The top-level report identifies the failed stage and offers `cntrl backup`
 commands for restoration when a complete backup exists. Review evidence first;
 ensure any retained worker has stopped before using the serial port. Successful
 runtime runs restore and verify automatically. A clean report qualifies that

@@ -1,6 +1,6 @@
 # Install or update pedal firmware
 
-Firmware is the software that runs inside the pedal. Install CNTRL once to use the setups you tried in the [emulator](cross-platform.md). Later, use [setup copy](setup-sync.md) to change sounds or controls without reinstalling.
+Firmware is the software that runs inside the pedal. Install CNTRL once to use the setups you tried in the [emulator](cross-platform.md). Later, [copy your project’s State](setup-sync.md) to change sounds or controls without reinstalling.
 
 Check the controller model and back up the manufacturer’s settings first. Close the editor and other applications using the USB serial port. Keep the pedal powered and connected until the installer finishes.
 

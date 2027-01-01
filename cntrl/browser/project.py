@@ -152,6 +152,34 @@ def add_setup(
         return changed
 
 
+def new_state_setup(
+    folder: Path, value: Project, name: str, fields: dict[str, JsonValue]
+) -> Project:
+    check_setup_name(name)
+    data_files.validate_name(name)
+    if name.casefold() in {k.casefold() for k in value.setup}:
+        raise ProjectError(
+            f'A setup named {name} already exists. Edit one of its fields.'
+        )
+    changed = value.model_copy(
+        update={'current': name, 'setup': value.setup | {name: Layer(edits=fields)}}
+    )
+    return validate_state(folder, changed)
+
+
+def without_setup(folder: Path, value: Project, name: str) -> Project:
+    if name not in value.setup:
+        raise ProjectError('The setup is no longer in the project.')
+    remaining = {k: v for k, v in value.setup.items() if k != name}
+    selection = (
+        min(remaining, key=str.casefold, default='')
+        if value.current == name
+        else value.current
+    )
+    changed = value.model_copy(update={'setup': remaining, 'current': selection})
+    return validate_state(folder, changed)
+
+
 def instruments(
     folder: Path, value: Project, files: dict[Path, bytes] | None = None
 ) -> dict[str, object]:
@@ -262,8 +290,6 @@ def updated_state(
     removed: list[str] | None = None,
     name: str = '',
 ) -> Project:
-    from . import project_songs
-
     key = name or value.current
     if section == Section.setup:
         if not key and configs:
@@ -295,7 +321,7 @@ def updated_state(
     fields = edits or {}
     clear = removed or []
     if section == Section.setup:
-        if not paths:
+        if not paths and key not in value.setup:
             raise ProjectError('Add a setup config first.')
         value = value.model_copy(
             update={
@@ -310,6 +336,12 @@ def updated_state(
             )
     else:
         value = value.model_copy(update={section.value: layer.edit(fields, clear)})
+    return validate_state(folder, value)
+
+
+def validate_state(folder: Path, value: Project) -> Project:
+    from . import project_songs
+
     Project.model_validate(value.model_dump())
     device_document(folder, value)
     for name, instrument in instruments(folder, value).items():
@@ -760,7 +792,7 @@ def source_inputs(
             update={'edits': setup.edits | {'instruments': shared}}
         )
     overrides: dict[Path, bytes] = {}
-    if setup.edits or setup.removed:
+    if setup.edits or setup.removed or not paths:
         edit_source = (folder / '.cntrl' / project.current / 'edits.toml').resolve()
         overrides[edit_source] = change_document(setup)
         paths.append(edit_source)

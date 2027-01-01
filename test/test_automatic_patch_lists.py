@@ -5,12 +5,10 @@ import pytest
 import tomlkit
 
 from cntrl.browser import (
-    automatic_patch_lists,
     binary_format,
     compiler,
     compiler_errors,
     compiler_inputs,
-    global_config,
     models,
     resolved,
 )
@@ -63,21 +61,3 @@ def test_automatic_patch_lists_preserve_program_addresses_and_export_selectors()
     source['patch_lists']['Brass']['tag'] = 'missing'
     with pytest.raises(compiler_errors.CompilationError, match='patch list is empty'):
         compiler.compile_show(source, {}, [], target)
-
-
-def test_add_patch_list_accepts_default_selection_without_typing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    setup = tmp_path / 'show.toml'
-    instruments = tmp_path / 'synth.toml'
-    instruments.write_text(
-        "[instruments.synth]\noutput = 'din'\nchannel = 1\nprograms = ['Piano']\n"
-    )
-    setup.write_text("instrument_files = ['synth.toml']\n# Keep this comment\n")
-    monkeypatch.setattr(global_config, 'user_path', lambda: tmp_path / 'global.toml')
-    replies = iter(['', '', ''])
-    monkeypatch.setattr('builtins.input', lambda _: next(replies))
-    automatic_patch_lists.run(automatic_patch_lists.AddPatchList(setup=setup))
-    result = setup.read_text()
-    assert '# Keep this comment' in result
-    assert tomlkit.parse(result)['patch_lists'] == {'synth': {'instrument': 'synth'}}

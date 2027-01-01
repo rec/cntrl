@@ -202,13 +202,27 @@ def test_backup_reader_rejects_an_old_document_format(tmp_path: Path) -> None:
 
 def test_backup_command_accepts_a_destination_and_port() -> None:
     options = tyro.cli(
-        cli.SetupCLI,
-        args=['backup', 'backups/before-flash', '--port', '/unused'],
+        cli.CommandLine,
+        args=['backup', '--directory', 'backups/before-flash', '--port', '/unused'],
         config=(tyro.conf.OmitSubcommandPrefixes,),
     )
-    assert isinstance(options.command, backups.Backup)
+    assert isinstance(options.command, zip_backup.Backup)
     assert options.command.directory == Path('backups/before-flash')
     assert options.command.port == Path('/unused')
+
+
+@pytest.mark.parametrize('restore', [False, True])
+def test_backup_keeps_the_zip_command(
+    restore: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Mock()
+    monkeypatch.setattr(zip_backup, 'run', run)
+    flags = ['--restore'] if restore else []
+    monkeypatch.setattr(sys, 'argv', ['cntrl', 'backup', *flags, 'show.zip'])
+    cli.main()
+    run.assert_called_once()
+    assert run.call_args.args[0].file == Path('show.zip')
+    assert run.call_args.args[0].restore is restore
 
 
 @pytest.mark.parametrize('command', ['restore', 'verify'])
@@ -216,8 +230,9 @@ def test_same_firmware_recovery_accepts_preserved_memory_estimates(
     command: str,
 ) -> None:
     options = tyro.cli(
-        cli.SetupCLI,
+        cli.CommandLine,
         args=[
+            'backup',
             command,
             'backups/before-test',
             '--port',
@@ -228,8 +243,9 @@ def test_same_firmware_recovery_accepts_preserved_memory_estimates(
         ],
         config=(tyro.conf.OmitSubcommandPrefixes,),
     )
-    assert isinstance(options.command, (backups.Restore, backups.Verify))
-    assert options.command.preserve_memory_estimates
+    assert isinstance(options.command, zip_backup.Backup)
+    assert isinstance(options.command.command, (backups.Restore, backups.Verify))
+    assert options.command.command.preserve_memory_estimates
 
 
 def test_preserving_memory_estimates_rejects_a_format_upgrade(
@@ -282,7 +298,14 @@ def test_backup_cli_preserves_unexpected_failures(
     monkeypatch.setattr(
         sys,
         'argv',
-        ['cntrl', 'setup', 'backup', str(tmp_path / 'backup'), '--port', '/unused'],
+        [
+            'cntrl',
+            'backup',
+            '--directory',
+            str(tmp_path / 'backup'),
+            '--port',
+            '/unused',
+        ],
     )
     with pytest.raises(error_type) as caught:
         cli.main()
@@ -337,7 +360,7 @@ def test_restore_commands_preserve_unexpected_failures(
         'argv',
         [
             'cntrl',
-            'setup',
+            'backup',
             action,
             str(tmp_path),
             '--target',
@@ -363,7 +386,7 @@ def test_restore_reports_a_malformed_backup_manifest_before_opening_usb(
         'argv',
         [
             'cntrl',
-            'setup',
+            'backup',
             'restore',
             str(tmp_path),
             '--port',

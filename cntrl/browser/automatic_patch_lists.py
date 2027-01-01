@@ -1,34 +1,16 @@
 """Select named programs for automatically populated patch lists."""
 
 import struct
-from pathlib import Path
-from typing import Annotated
-
-import tomlkit
-import tyro
-from pydantic import BaseModel, ValidationError
 
 from . import (
     binary_format,
-    compiler_errors,
-    compiler_inputs,
-    data_files,
-    global_config,
     models,
-    setup_create,
-    setup_sync_store,
 )
 from .compiler_wire import fixed_text
 
 RECIPE = struct.Struct('<HH64s')
 PROGRAM_LIST_HEADER = struct.Struct('<4H')
 PROGRAM_RECORD = struct.Struct('<H82sIHH')
-
-
-class AddPatchList(BaseModel, frozen=True):
-    """Create a patch list from a configured instrument program list."""
-
-    setup: Annotated[Path, tyro.conf.Positional]
 
 
 def programs(
@@ -134,90 +116,3 @@ def pack_patch_list_programs(
         data.extend(struct.pack(f'<{len(tag_ids)}H', *tag_ids))
         data.extend(labels)
     return bytes(data)
-
-
-def run(command: AddPatchList) -> None:
-    path = command.setup.expanduser().resolve()
-    initial = setup_sync_store.read_sync_file(path)
-    expression = data_files.DataFile(name=path.stem, paths=[path])
-    errors: list[str] = []
-    document = global_config.load_setup(expression, True, errors)
-    if errors:
-        raise compiler_errors.CompilationError(errors)
-    try:
-        setup = models.Setup.model_validate(document)
-        entries = compiler_inputs.join_tables(
-            [
-                {'patches': [p.model_dump() for p in setup.definitions.programs]}
-                if setup.definitions
-                else {'patches': []},
-                {'instruments': setup.instruments},
-            ],
-            errors,
-        )
-        programs_by_alias = {
-            n: c
-            for n, r in setup.instruments.items()
-            if (c := programs(entries, compiler_inputs.instrument_from_source(n, r)))
-        }
-    except ValidationError as error:
-        raise compiler_errors.CompilationError(
-            compiler_errors.validation_errors('setup', error)
-        ) from error
-    if errors:
-        raise compiler_errors.CompilationError(errors)
-    if not programs_by_alias:
-        raise compiler_errors.CompilationError(['No instruments with named programs'])
-
-    aliases = list(programs_by_alias)
-    alias = aliases[choose('Instrument', aliases)]
-    program_list = programs_by_alias[alias]
-    tags = sorted({t for e in program_list for t in e.tags}, key=str.casefold)
-    tag = [None, *tags][choose('Programs', ['All programs', *tags])] if tags else None
-    selector = models.AutomaticPatchList(instrument=alias, tag=tag)
-    base = f'{alias} {tag}' if tag else alias
-    used = {n.casefold() for n in setup.patch_lists}
-    default = base.encode()[:63].decode(errors='ignore')
-    suffix = 2
-    while default.casefold() in used:
-        tail = f' {suffix}'
-        default = base.encode()[: 63 - len(tail)].decode(errors='ignore') + tail
-        suffix += 1
-    count = len(select(program_list, selector))
-    while True:
-        name = setup_create.ask(f'Patch list name ({count} programs)', default)
-        if (
-            name.casefold() not in used
-            and len(name.encode()) < 64
-            and name.isprintable()
-        ):
-            break
-        print('Choose an unused printable name of at most 63 UTF-8 bytes.')
-    if setup_create.ask(
-        f'Add {name} with {count} programs? (Y/n)', 'y'
-    ).lower() not in ('y', 'yes'):
-        return
-    authored = setup_sync_store.parse_record(path, initial)
-    patch_lists = authored.setdefault(
-        'patch_lists', authored.pop('patch_cycles', tomlkit.table())
-    )
-    selection = tomlkit.inline_table()
-    selection.update(selector.model_dump(exclude_none=True))
-    patch_lists[name] = selection
-    with setup_sync_store.sync_files():
-        if path.read_bytes() != initial:
-            raise compiler_errors.CompilationError(
-                [f'{path}: setup changed during editing']
-            )
-        setup_sync_store.replace(path, tomlkit.dumps(authored).encode())
-    print(f'Added {name} to {path}.')
-
-
-def choose(prompt: str, choices: list[str]) -> int:
-    for i, choice in enumerate(choices, 1):
-        print(f'{i}. {choice}')
-    while True:
-        number = setup_create.ask(prompt, '1')
-        if number.isascii() and number.isdecimal() and 1 <= int(number) <= len(choices):
-            return int(number) - 1
-        print('Choose a number from the list.')

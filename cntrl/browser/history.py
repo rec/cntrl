@@ -1,11 +1,14 @@
-"""Named setup snapshots and semantic comparisons through the existing USB link."""
+"""State revisions and the pedal's independent per-setup snapshots."""
 
 import struct
 import sys
 import time
 from enum import StrEnum, auto
+from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated
+from zipfile import BadZipFile
 from zlib import crc32
 
 import tomlkit
@@ -15,17 +18,20 @@ from pydantic import BaseModel, Field, ValidationError
 from . import (
     binary_format,
     data_files,
+    device_globals,
     devices,
     display,
     resolved,
     setup_bundle,
+    songs,
+    storage_info,
     transport,
 )
 from .usb_frames import Kind
 
 
 class HistoryError(ValueError):
-    """A setup history action has an invalid input or inaccessible output."""
+    """A history action has an invalid input or inaccessible output."""
 
 
 class Command(StrEnum):
@@ -38,9 +44,8 @@ class Command(StrEnum):
 
 
 class History(BaseModel, frozen=True):
-    """Save, download, compare, restore or delete complete setup revisions."""
+    """Save, download, compare, restore or delete whole State revisions on the pedal."""
 
-    name: Annotated[str, tyro.conf.Positional]
     port: Path | None = None
     action: Annotated[Command, tyro.conf.Positional]
     revision: int = 0
@@ -199,14 +204,14 @@ class Change(BaseModel, frozen=True):
     after: object
 
 
-def compare(before: bytes, after: bytes) -> list[Change]:
+def setup_document(data: bytes) -> dict[str, object]:
     try:
-        first_text = resolved.export(before)
-        second_text = resolved.export(after)
+        return tomlkit.parse(resolved.export(data)).unwrap()
     except binary_format.DocumentFormatError as error:
         raise HistoryError(f'cannot decode setup for comparison: {error}') from error
-    first = tomlkit.parse(first_text).unwrap()
-    second = tomlkit.parse(second_text).unwrap()
+
+
+def differences(first: object, second: object) -> list[Change]:
     result: list[Change] = []
 
     def visit(path: str, old: object, new: object) -> None:
@@ -241,50 +246,224 @@ def compare(before: bytes, after: bytes) -> list[Change]:
     return result
 
 
-def run(command: History) -> None:
-    name = data_files.validate_name(command.name).encode('ascii').hex()
-    action = command.action
-    if command.revision < 0 or command.revision >= 2**64 - 1:
+def revision_number(path: Path) -> int:
+    if (
+        path.suffix != '.rev'
+        or len(path.stem) != 16
+        or any(c not in '0123456789abcdef' for c in path.stem)
+    ):
+        raise HistoryError(f'{path}: invalid State revision filename')
+    number = int(path.stem, 16)
+    if not 0 < number < 2**64 - 1:
         raise HistoryError('revision out of range')
-    if action in ('download', 'compare', 'restore', 'delete') and not command.revision:
-        raise HistoryError('choose --revision')
-    if action == 'download' and command.output is None:
-        raise HistoryError('download requires --output (exact compiled bytes)')
-    label = (
-        data_files.validate_name(command.label).encode('ascii').hex()
-        if action == 'save' and command.label
-        else '-'
+    return number
+
+
+def revision_files(report: storage_info.StorageInfo) -> list[storage_info.CardEntry]:
+    return [
+        e
+        for e in report.entries
+        if not e.directory
+        and (path := Path(e.path)).parent.as_posix() == '/cntrl/revisions'
+        and path.suffix == '.rev'
+        and not path.name.startswith('.cntrl-')
+    ]
+
+
+def state_revisions(client: transport.SetupClient) -> list[Revision]:
+    client.ok('CNTRL SOURCE REVISIONS')
+    result = []
+    for entry in revision_files(storage_info.scan(client)):
+        path = Path(entry.path)
+        number = revision_number(path)
+        encoded = path.name.encode('ascii').hex()
+        header = bytearray()
+        while len(header) < HEADER.size:
+            chunk = client.request_data(f'CNTRL SOURCE READ {encoded} {len(header)}')
+            if not chunk:
+                raise HistoryError(f'Truncated State revision {number}')
+            header.extend(chunk)
+        revision = metadata(number, header)
+        if revision.length + HEADER.size + 32 != entry.size_bytes:
+            raise HistoryError(f'State revision {number} has the wrong length')
+        result.append(revision)
+    return sorted(result, key=lambda r: r.number, reverse=True)
+
+
+def metadata(number: int, data: bytes | bytearray) -> Revision:
+    if len(data) < HEADER.size:
+        raise HistoryError(f'Truncated State revision {number}')
+    magic, saved, modified, length, label = HEADER.unpack_from(data)
+    if magic != b'CST1' or saved != number:
+        raise HistoryError(f'Invalid State revision {number}')
+    try:
+        text = label.rstrip(b'\0').decode('ascii')
+        return Revision(
+            number=number,
+            modified=modified,
+            length=length,
+            label=data_files.validate_name(text) if text else '',
+        )
+    except ValueError as error:
+        raise HistoryError(f'Invalid State revision {number}: {error}') from error
+
+
+def unpack_state(number: int, data: bytes) -> bytes:
+    revision = metadata(number, data)
+    archive = data[HEADER.size : -32]
+    if revision.length != len(archive) or sha256(data[:-32]).digest() != data[-32:]:
+        raise HistoryError(f'State revision {number} failed verification')
+    return archive
+
+
+def save_state(
+    client: transport.SetupClient, port: Path, folder: Path, label: str
+) -> None:
+    from . import backups, project_copy, zip_backup
+
+    entries = state_revisions(client)
+    number = entries[0].number + 1 if entries else 1
+    snapshot = folder / 'snapshot'
+    path = folder / 'state.zip'
+    before = project_copy.Image.read(client)
+    backups.backup_pedal(
+        snapshot,
+        port,
+        client.connection,
+        snapshot=True,
+        include_sources=True,
+        include_revisions=False,
     )
-    if action in ('delete', 'clear') and not command.yes:
+    zip_backup.write_archive(path, snapshot)
+    zip_backup.verify_archive(path)
+    if before != project_copy.Image.read(
+        client
+    ) or before != project_copy.Image.from_snapshot(snapshot):
+        raise HistoryError('Pedal changed while saving the State. Try again.')
+    archive = path.read_bytes()
+    revision = Revision(
+        number=number, modified=int(time.time()), length=len(archive), label=label
+    )
+    record = (
+        HEADER.pack(
+            b'CST1', number, revision.modified, revision.length, label.encode('ascii')
+        )
+        + archive
+    )
+    client.copy_revision(number, record + sha256(record).digest())
+    print(f'Saved State revision {number} {label}'.rstrip())
+
+
+def compare_state(client: transport.SetupClient, snapshot: Path) -> list[Change]:
+    from . import project_copy
+
+    current = project_copy.Image.read(client)
+    saved = project_copy.Image.from_snapshot(snapshot)
+
+    def document(image: project_copy.Image) -> dict[str, object]:
+        return {
+            'current': image.selected,
+            'setup': {n: setup_document(d) for n, d in image.setups.items()},
+            'song_library': songs.decode(image.library).model_dump(
+                mode='json', exclude_none=True
+            ),
+            'device': tomlkit.parse(
+                device_globals.dump(image.preferences).decode()
+            ).unwrap(),
+        }
+
+    return differences(document(current), document(saved))
+
+
+def run(command: History) -> None:
+    from ..firmware.distribution import controller_directory
+    from . import backups, zip_backup
+
+    action = command.action
+    number = command.revision
+    if not 0 <= number < 2**64 - 1:
+        raise HistoryError('revision out of range')
+    if action not in ('save', 'clear') and not number:
+        raise HistoryError('choose --revision')
+    if action in ('save', 'clear') and number:
+        raise HistoryError(f'{action} does not accept --revision')
+    if command.yes and action not in ('delete', 'clear', 'restore'):
+        raise HistoryError('--yes is only for restore, delete or clear')
+    if command.label:
+        if action != 'save':
+            raise HistoryError('--label requires save')
+        data_files.validate_name(command.label)
+    if action == 'download' and command.output is None:
+        raise HistoryError('download requires --output FILE.zip')
+    if command.output and (
+        action != 'download' or command.output.suffix.lower() != '.zip'
+    ):
+        raise HistoryError('Use --output FILE.zip with download')
+    if action in ('restore', 'delete', 'clear') and not command.yes:
+        operation = 'restore' if action == 'restore' else 'deletion'
         if not sys.stdin.isatty():
-            raise HistoryError('deletion requires confirmation or --yes')
+            raise HistoryError(f'{operation} requires confirmation or --yes')
+        prompt = {
+            'restore': f'Replace the entire pedal State with revision {number}?',
+            'delete': f'Delete State revision {number}?',
+            'clear': 'Delete all State revisions from the pedal?',
+        }
         try:
-            answer = input(f'{action} history for {command.name}? [y/N] ')
+            answer = input(prompt[action] + ' [y/N] ')
         except EOFError as error:
-            raise HistoryError('Input ended; history deletion cancelled.') from error
+            raise HistoryError(
+                f'Input ended; history {operation} cancelled.'
+            ) from error
         if answer.lower() not in ('y', 'yes'):
-            raise HistoryError('deletion requires confirmation or --yes')
-    with transport.SerialConnection(devices.select_port(command.port)) as connection:
-        client = transport.SetupClient(connection)
-        prefix = 'CNTRL HISTORY'
-        if action == 'save':
-            client.ok(f'CNTRL TIME {int(time.time())}')
-            client.ok(f'{prefix} SAVE {name} 0 {label}')
-        elif action in ('download', 'compare'):
-            data = client.download(command.name, command.revision)
-            if action == 'compare':
-                for c in compare(client.download(command.name), data):
-                    print(f'{c.path}: {c.before!r} -> {c.after!r}')
-            else:
+            raise HistoryError(f'History {operation} cancelled.')
+    port = devices.select_port(command.port)
+    try:
+        with (
+            transport.SerialConnection(port) as connection,
+            TemporaryDirectory() as working,
+        ):
+            client = transport.SetupClient(connection)
+            folder = Path(working)
+            if action == 'save':
+                save_state(client, port, folder, command.label)
+                return
+            if action in ('delete', 'clear'):
+                numbers = (
+                    [number] if number else [r.number for r in state_revisions(client)]
+                )
+                for n in numbers:
+                    encoded = f'{n:016x}.rev'.encode('ascii').hex()
+                    client.ok(f'CNTRL SOURCE DELETE {encoded}')
+                return
+            path = folder / 'state.zip'
+            archive = unpack_state(number, client.download_revision(number))
+            path.write_bytes(archive)
+            contents = zip_backup.verify_archive(path)
+            if action == 'download':
                 assert command.output is not None
-                try:
-                    with command.output.open('xb') as file:
-                        file.write(data)
-                except OSError as error:
-                    raise HistoryError(str(error)) from error
-        else:
-            operation = 'RESTORE' if action == 'restore' else 'DELETE'
-            client.ok(
-                f'{prefix} {operation} {name} '
-                f'{0 if action == "clear" else command.revision}'
+                with command.output.open('xb') as file:
+                    file.write(archive)
+                return
+            model = zip_backup.controller(client.request('CNTRL STATUS'))
+            if model != contents.controller:
+                raise HistoryError(
+                    f'Revision is for {contents.controller}, pedal is {model}'
+                )
+            snapshot = folder / 'snapshot'
+            zip_backup.read_archive(path, snapshot)
+            if action == 'compare':
+                for change in compare_state(client, snapshot):
+                    print(f'{change.path}: {change.before!r} -> {change.after!r}')
+                return
+            target = backups.read_target(controller_directory(model) / 'target.toml')
+            backups.restore_setups(
+                snapshot, port, target, connection=connection, snapshot=True
             )
+            if compare_state(client, snapshot):
+                raise HistoryError('Restored State differs from the saved revision')
+            print(f'Restored State revision {number}')
+    except (OSError, BadZipFile) as error:
+        raise HistoryError(str(error)) from error
+
+
+HEADER = struct.Struct('<4sQII64s')

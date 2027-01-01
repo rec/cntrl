@@ -2,14 +2,12 @@
 
 import struct
 from copy import deepcopy
-from json import JSONDecodeError
 from pathlib import Path
 from random import Random
 from typing import Annotated, cast
 from zlib import crc32
 
 import tomlkit
-import tyro
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -26,12 +24,9 @@ from . import (
     binary_format,
     compiler,
     compiler_errors,
-    compiler_inputs,
     compiler_wire,
     data_files,
-    device_globals,
     device_settings,
-    devices,
     display,
     formatting,
     global_config,
@@ -146,27 +141,6 @@ class Library(models.BindingScope, frozen=True):
     songs: list[Song] = Field(default_factory=list)
     setlists: list[Setlist] = Field(default_factory=list)
     model_config = ConfigDict(extra='forbid')
-
-
-class New(BaseModel, frozen=True):
-    """Create a song TOML file with one definition per distinct scene."""
-
-    document: Annotated[Path, tyro.conf.Positional]
-    scenes: Annotated[list[str], Field(min_length=1)] = Field(
-        default_factory=lambda: ['Verse']
-    )
-
-
-class Copy(BaseModel, frozen=True):
-    document: Annotated[Path, tyro.conf.Positional]
-    port: Path | None = None
-    overwrite: bool = False
-    target: Path | None = None
-
-
-class Download(BaseModel, frozen=True):
-    directory: Annotated[Path, tyro.conf.Positional]
-    port: Path | None = None
 
 
 def text(value: str, size: int) -> bytes:
@@ -1221,351 +1195,54 @@ def upload(client: transport.SetupClient, data: bytes, overwrite: bool) -> None:
         raise transport.UsbReplyError('song library read-back mismatch')
 
 
-def run(command: New | Copy | Download) -> None:
-    from ..firmware.distribution import controller_directory
-    from . import cli, project, project_songs, project_sync
-    from .setup_compiler import document_references
-
-    if isinstance(command, New):
-        name = command.document.stem
-        text(name, 64)
-        for scene in command.scenes:
-            text(scene, 64)
-        source = tomlkit.dumps(
-            {
-                'patches': {
-                    s: {'display_name': s, 'scene': {}} for s in command.scenes
-                },
-                'songs': [{'name': name, 'patches': command.scenes}],
-            }
-        )
-        try:
-            with command.document.open('x', encoding='utf-8') as file:
-                file.write(source)
-        except OSError as error:
-            raise SongLibraryError(f'{command.document}: {error}') from error
-        return
-    if isinstance(command, Copy):
-        trace = data_files.Trace()
-        try:
-            path = command.document.resolve()
-            has_session = (path.parent / 'cntrl-session.toml').exists()
-        except OSError as error:
-            raise SongLibraryError(f'{command.document}: {error}') from error
-        current = None
-        if path.name == project.PROJECT_FILE:
-            current = project.load(path.parent)
-            if command.target is not None:
-                raise SongLibraryError('The project specifies its own controller.')
-            path = path.parent / project_songs.LIBRARY_FILE
-            has_session = False
-        authoring = data_files.DataFile(name='Songs', paths=[path])
-        recorded = None
-        if has_session:
-            recorded = source_archive.recovered_recipe(path.parent)
-            authoring = data_files.expressions(recorded.document)[0]
-        bindings, relocations = source_archive.session_context(authoring)
-        if current is None:
-            library = _read_authoring(path, Library, trace, relocations)
-            target_path = command.target
-        else:
-            library = project_songs.resolve(command.document.resolve().parent, current)
-            if not library.songs:
-                raise SongLibraryError('Add a song before copying songs.')
-            trace.files[path] = tomlkit.dumps(
-                library.model_dump(mode='json', exclude_none=True, exclude_unset=True)
-            ).encode()
-            target_path = controller_directory(current.controller) / 'target.toml'
-        if target_path is None and recorded is not None:
-            target_path = data_files.expressions(recorded.target)[0].paths[0]
-        target = (
-            _read_authoring(target_path, models.Target, trace, relocations)
-            if target_path is not None
-            else None
-        )
-        errors: list[str] = []
-        context: dict[str, object] = {}
-        if library.songs or library.patches or library.midi is not None:
-            context = global_config.resolve_setup(
-                library.model_dump(
-                    exclude={'songs', 'setlists'}, exclude_unset=True, exclude_none=True
-                ),
-                authoring,
-                errors,
-                trace=trace,
-                defaults=bindings,
-                relocations=relocations,
-            )
-        companion_names = list(
-            dict.fromkeys([*references(library), *document_references(context)])
-        )
-        original_name = authoring.name
-        index = 1
-        while authoring.name in companion_names:
-            authoring = authoring.model_copy(update={'name': f'Songs{index}'})
-            index += 1
-        if authoring.name != original_name:
-            trace.defaults[authoring.name] = trace.defaults.pop(original_name)
-            trace.roots[authoring.name] = trace.roots.pop(original_name)
-            for entries in (trace.locations, trace.inherited):
-                if original_name in entries:
-                    entries[authoring.name] = entries.pop(original_name)
-            for consumers in trace.consumers.values():
-                if original_name in consumers:
-                    consumers[consumers.index(original_name)] = authoring.name
-        companions: dict[str, object] = {}
-        index = 0
-        while index < len(companion_names):
-            name = companion_names[index]
-            companion = data_files.DataFile(
-                name=name, paths=[path.parent / (name + '.toml')]
-            )
-            if recorded is not None:
-                companion = next(
-                    (
-                        e
-                        for e in data_files.expressions(recorded.document)
-                        if e.name == name
-                    ),
-                    companion,
+def recovered_files(
+    client: transport.SetupClient, data: bytes, library: Library
+) -> dict[Path, bytes]:
+    """Recover artwork, font data and available original song recipe files."""
+    files: dict[Path, bytes] = {}
+    if data.startswith(binary_format.MAGIC):
+        for record in binary_format.unpack(data, binary_format.Kind.songs).records:
+            if record.tag in (
+                binary_format.SONG_ARTWORK,
+                binary_format.SETLIST_ARTWORK,
+                binary_format.SCENE_ARTWORK,
+            ):
+                files.update(
+                    {Path(n): b for _, n, b in song_artwork.unpack(record.data) if n}
                 )
-            companions[name] = global_config.load_setup(
-                companion,
-                True,
-                errors,
-                trace=trace,
-                overrides=trace.files,
-                defaults={name: bindings.get(name, trace.defaults[authoring.name])},
-            )
-            for reference in document_references(companions[name]):
-                if reference not in companion_names:
-                    validate_name(reference)
-                    companion_names.append(reference)
-            index += 1
-        if errors:
-            raise compiler_errors.CompilationError(errors)
-        assets: dict[int, bytes] = {}
-        movies: dict[int, bytes] = {}
-        if companion_names and target is None:
-            raise SongLibraryError('reference imports require --target')
-        with transport.SerialConnection(
-            devices.select_port(command.port)
-        ) as connection:
-            client = transport.SetupClient(connection)
-            status = (
-                project_sync.check_controller(current, client)
-                if current is not None
-                else None
-            )
-            if companion_names:
-                client.require_transfer(*binary_format.Kind, status=status)
+    for source in _parse(data)[4]:
+        files.update(resolved.artwork_files(source)[1])
+        if (snapshot := source_archive.identifier(source)) is not None:
+            manifest, entries = source_archive.read(client.download_source(snapshot))
+            if manifest.kind == 'songs':
+                name = data_files.expressions(manifest.recipe.document)[0].name
             else:
-                client.require_transfer(binary_format.Kind.songs, status=status)
-            if not command.overwrite:
-                existing = decode(download(client))
-                if existing.songs or existing.setlists:
-                    raise SongLibraryError('song library exists; use --overwrite')
-            current_bundle = client.download_bundle() if companion_names else b''
-            compiled = setup_bundle.unpack(current_bundle) if current_bundle else {}
-            known = {n.lower() for n in compiled}
-            if not command.overwrite and any(
-                n.lower() in known for n in companion_names
-            ):
-                raise SongLibraryError('companion setup exists; use --overwrite')
-            # The execution container and its companions use the complete deployed
-            # index table, including setups unrelated to this song import.
-            documents: dict[str, object] = {n: {} for n in compiled} | companions
-            data = encode(
-                library,
-                target,
-                documents,
-                assets,
-                authoring=authoring,
-                trace=trace,
-                movie_assets=movies,
-            )
-            if companion_names:
-                assert target is not None
-                imported = {
-                    n: compiler.compile_show(
-                        s,
-                        {},
-                        [],
-                        target,
-                        assets,
-                        documents,
-                        movies,
-                        source_snapshots=trace.files,
-                        setting_overrides=trace.setting_overrides[n],
-                    )
-                    for n, s in companions.items()
-                }
-                combined = setup_bundle.reindex(compiled | imported)
-                sources: dict[str, object] = {
-                    n: tomlkit.parse(resolved.export(d)).unwrap()
-                    for n, d in combined.items()
-                }
-                margin = (
-                    setup_bundle.HEADER.unpack_from(
-                        binary_format.core(current_bundle, binary_format.Kind.bundle)
-                    )[5]
-                    if current_bundle
-                    else 16192
-                )
-                bundle = setup_bundle.build(
-                    combined,
-                    sources,
-                    setup_bundle.memory_from_bundle(current_bundle)
-                    if current_bundle
-                    else client.memory(),
-                    margin,
-                    previous=current_bundle or None,
-                )
-            prefix, _, _, _, embedded = _parse(data)
-            captured = ({authoring.name: embedded[0]} if embedded else {}) | (
-                {n: bundle.setups[n] for n in companion_names}
-                if companion_names
-                else {}
-            )
-            midi = midi_assets.collect(captured, trace.files)
-            archive = None
-            if captured:
-                expressions = [
-                    f'{authoring.name}={path}',
-                    *[f'{n}={trace.roots[n]}' for n in companion_names],
+                matches = [
+                    n
+                    for n, p in manifest.baselines.items()
+                    if resolved.export(entries[p]) == resolved.export(source)
                 ]
-                recipe = data_files.Sources(
-                    document=expressions,
-                    target=[str(target_path.resolve())]
-                    if target_path is not None
-                    else [],
-                    global_defaults=trace.defaults,
-                )
-                archive = source_archive.create(recipe, trace, captured, kind='songs')
-                if embedded:
-                    source = source_archive.attach(embedded[0], archive)
-                    data = binary_format.replace_core(
-                        data,
-                        _current_core(data)[:prefix]
-                        + struct.pack('<I', len(source))
-                        + source,
-                        binary_format.Kind.songs,
+                if len(matches) != 1:
+                    raise SongLibraryError(
+                        'cannot identify the archived setup '
+                        'for this captured song source'
                     )
-                if companion_names:
-                    bundle = bundle.model_copy(
-                        update={
-                            'setups': {
-                                n: source_archive.attach(v, archive)
-                                if n in companions
-                                else v
-                                for n, v in bundle.setups.items()
-                            }
-                        }
-                    )
-            for key, font in assets.items():
-                client.copy_font(key, font)
-            for movie in movies.values():
-                client.copy_movie(movie)
-            for name, value in midi.items():
-                client.copy_midi(name, value, overwrite=command.overwrite)
-            if archive is not None:
-                source_archive.upload(client, archive)
-            if companion_names:
-                client.copy_bundle(bundle.pack(), overwrite=True)
-            upload(client, data, command.overwrite)
-            if (contact := device_globals.saved_contact()) is not None:
-                device_globals.sync_contact(contact, client=client)
-        print('Song library copied and verified')
-    else:
-        with transport.SerialConnection(
-            devices.select_port(command.port)
-        ) as connection:
-            client = transport.SetupClient(connection)
-            data = download(client)
-            library = decode(data)
-            companion_names = references(library)
-            files = (
-                cli.download_files(client, companion_names) if companion_names else {}
-            )
-            if data.startswith(binary_format.MAGIC):
-                for record in binary_format.unpack(
-                    data, binary_format.Kind.songs
-                ).records:
-                    if record.tag in (
-                        binary_format.SONG_ARTWORK,
-                        binary_format.SETLIST_ARTWORK,
-                        binary_format.SCENE_ARTWORK,
-                    ):
-                        files.update(
-                            {
-                                Path(n): b
-                                for _, n, b in song_artwork.unpack(record.data)
-                                if n
-                            }
-                        )
-            for source in _parse(data)[4]:
-                files.update(resolved.artwork_files(source)[1])
-                if (snapshot := source_archive.identifier(source)) is not None:
-                    manifest, entries = source_archive.read(
-                        client.download_source(snapshot)
-                    )
-                    if manifest.kind == 'songs':
-                        name = data_files.expressions(manifest.recipe.document)[0].name
-                    else:
-                        matches = [
-                            n
-                            for n, p in manifest.baselines.items()
-                            if resolved.export(entries[p]) == resolved.export(source)
-                        ]
-                        if len(matches) != 1:
-                            raise SongLibraryError(
-                                'cannot identify the archived setup '
-                                'for this captured song source'
-                            )
-                        name = matches[0]
-                    files.update(source_archive.download(client, {name: source}))
-            for path in library.fonts.values():
-                if Path(path) not in files:
-                    files[Path(path)] = client.download_font(int(Path(path).stem, 16))
-        content = tomlkit.dumps(library.model_dump(exclude_none=True)).encode()
-        if Path('songs.toml') in files and files[Path('songs.toml')] != content:
-            raise SongLibraryError(
-                'songs.toml: conflicts with a downloaded setup or MIDI file'
-            )
-        files[Path('songs.toml')] = content
-        cli.publish_download(files, command.directory)
-
-
-def _read_authoring[Document: BaseModel](
-    path: Path,
-    model: type[Document],
-    trace: data_files.Trace,
-    relocations: dict[Path, Path],
-) -> Document:
-    try:
-        data = compiler_inputs.read_document(
-            path, snapshots=trace.files, relocations=relocations
-        )
-    except (OSError, UnicodeDecodeError, JSONDecodeError, ParseError) as error:
-        raise SongLibraryError(f'{path}: {error}') from error
-    try:
-        if model is Library and isinstance(data, dict):
-            entries = cast(dict[str, object], data).get('songs')
-            if (
-                isinstance(entries, list)
-                and len(entries) == 1
-                and isinstance(entries[0], dict)
-            ):
-                origin = next(
-                    (p for p, local in relocations.items() if local == path.resolve()),
-                    path,
-                )
-                cast(dict[str, object], entries[0]).setdefault('name', origin.stem)
-        return model.model_validate(data)
-    except ValidationError as error:
-        raise compiler_errors.CompilationError(
-            compiler_errors.validation_errors(str(path), error)
-        ) from error
+                name = matches[0]
+            files.update(source_archive.download(client, {name: source}))
+    assets = asset_references(data)
+    for path in set(assets['fonts']) | set(library.fonts.values()):
+        file = Path(path)
+        if file not in files:
+            files[file] = client.download_font(int(file.stem, 16))
+    for path in assets['movies']:
+        file = Path(path)
+        if file not in files:
+            files[file] = client.download_movie(int(file.stem, 16))
+    for path in assets['midi']:
+        file = Path(Path(path).name)
+        if file not in files:
+            files[file] = client.download_midi(file.name)
+    return files
 
 
 SELECTION = struct.Struct('<64s64s64sII')

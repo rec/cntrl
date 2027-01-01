@@ -6,12 +6,13 @@ from tempfile import TemporaryDirectory
 from typing import cast
 
 import tomlkit
-from pydantic import BaseModel, JsonValue
+from pydantic import JsonValue
 
 from ..file_lock import writer_lock
 from ..firmware.distribution import controller_directory
 from . import (
     backups,
+    data_files,
     device_globals,
     device_settings,
     project,
@@ -45,27 +46,6 @@ class UploadState(StrEnum):
     changed = auto()
 
 
-class PendingUpload(BaseModel, frozen=True):
-    controller: str
-    name: str
-    snapshot: Path
-    uploaded: list[str]
-    checksum: str
-
-    def check(self, client: transport.SetupClient) -> UploadState:
-        with writer_lock(self.snapshot.parent.parent, operation='verify setup copy'):
-            if zip_backup.controller(client.request('CNTRL STATUS')) != self.controller:
-                raise SyncError('This is a different pedal model.')
-            current = digest(client.download_bundle())
-            if current == self.checksum:
-                setup_sync.finish_upload(client, self.snapshot, self.uploaded)
-                return UploadState.verified
-            before = self.snapshot.parent / 'bundle.before'
-            if current == digest(read_sync_file(before) if before.exists() else b''):
-                return UploadState.unchanged
-            return UploadState.changed
-
-
 def catalogue(client: transport.SetupClient) -> list[str]:
     names = []
     for entry in client.catalogue():
@@ -77,10 +57,17 @@ def catalogue(client: transport.SetupClient) -> list[str]:
 
 def song_changes(host: songs.Library, pedal: songs.Library) -> list[Change]:
     changes = []
-    for field in ('songs', 'setlists', 'patches', 'instruments'):
+    for field in ('songs', 'setlists', 'patches', 'instruments', 'fonts', 'tag_styles'):
         local, remote = (
             getattr(library, field)
-            if field in ('patches', 'instruments')
+            if field in ('patches', 'instruments', 'fonts')
+            else {
+                name: style.model_dump(
+                    mode='json', exclude_none=True, exclude_defaults=True
+                )
+                for name, style in library.tag_styles.items()
+            }
+            if field == 'tag_styles'
             else {
                 item.name: item.model_dump(
                     mode='json', exclude_none=True, exclude_defaults=True
@@ -199,9 +186,20 @@ def apply(folder: Path, report: Path, port: Path, choices: list[Choice]) -> list
             if c.scope == 'membership' and c.choice == Choice.pedal
         ]
         files: dict[Path, bytes] = {}
+        song_files: dict[Path, bytes] = {}
         with transport.SerialConnection(port) as connection:
             client = transport.SetupClient(connection)
             check_pedal(value, review, report, client)
+            if any(
+                c.scope == 'song' and c.choice == Choice.pedal and c.pedal.present
+                for c in review.changes
+            ):
+                data = songs.download(client)
+                if digest(data) != review.song_snapshot:
+                    raise SyncError(
+                        'Songs changed on the pedal. Get pedal changes again.'
+                    )
+                song_files = recovered_song_files(folder, client, data)
             if names:
                 downloads: dict[str, bytes] = {}
                 files = cli.collect_setup_files(client, names, downloads)
@@ -212,14 +210,32 @@ def apply(folder: Path, report: Path, port: Path, choices: list[Choice]) -> list
                         'Pedal setups changed during import. Get pedal changes again.'
                     )
         candidates = project_documents(
-            folder, value, review, imports=names, files=files
+            folder, value, review, imports=names, files=files, song_files=song_files
         )
+        for path in song_files:
+            path.parent.mkdir(parents=True, exist_ok=True)
         publish(report, review, candidates)
         write_record(report, review.model_dump(mode='json', exclude_none=True))
     return [
         path.relative_to(folder) if path.is_relative_to(folder) else path
         for path in candidates
     ]
+
+
+def recovered_song_files(
+    folder: Path, client: transport.SetupClient, data: bytes
+) -> dict[Path, bytes]:
+    root = folder / project_songs.LIBRARY_FILE.parent
+    files = songs.recovered_files(client, data, songs.decode(data))
+    result: dict[Path, bytes] = {}
+    for path, content in files.items():
+        destination = root / path
+        if not destination.resolve().is_relative_to(root) or destination.is_symlink():
+            raise SyncError(f'{path}: invalid recovered song asset path.')
+        if destination.exists() and destination.read_bytes() != content:
+            raise SyncError(f'{destination}: conflicts with a recovered song asset.')
+        result[destination] = content
+    return result
 
 
 def compiled_state(
@@ -238,6 +254,7 @@ def project_documents(
     *,
     imports: list[str] | None = None,
     files: dict[Path, bytes] | None = None,
+    song_files: dict[Path, bytes] | None = None,
 ) -> dict[Path, bytes]:
     target = controller_directory(value.controller) / 'target.toml'
     host = compiled_state(folder, value, target)
@@ -265,8 +282,8 @@ def project_documents(
             raise SyncError(f'Add {name} to the State before editing it.')
         candidate = apply_setup(folder, candidate, name, edits, target)
     if not imports:
-        result = reviewed_state(folder, candidate, review, selected, target)
-        return {project.state_file(folder): result.encode(folder)}
+        result = reviewed_state(folder, candidate, review, selected, target, song_files)
+        return (song_files or {}) | {project.state_file(folder): result.encode(folder)}
     from . import cli
 
     assert files
@@ -283,18 +300,25 @@ def project_documents(
             project.check_setup_name(name)
         staged = {n: Layer(configs=[staging / f'{n}.toml']) for n in imports}
         candidate = candidate.model_copy(update={'setup': candidate.setup | staged})
-        updated = reviewed_state(folder, candidate, review, selected, target)
+        updated = reviewed_state(
+            folder, candidate, review, selected, target, song_files
+        )
         layers = {n: Layer(configs=[relative / f'{n}.toml']) for n in imports}
         final = updated.model_copy(update={'setup': updated.setup | layers})
         documents = {destination / path: data for path, data in files.items()}
         for path in documents:
             path.parent.mkdir(parents=True, exist_ok=True)
         documents[project.state_file(folder)] = final.encode(folder)
-        return documents
+        return (song_files or {}) | documents
 
 
 def reviewed_state(
-    folder: Path, value: project.Project, review: Review, selected: str, target: Path
+    folder: Path,
+    value: project.Project,
+    review: Review,
+    selected: str,
+    target: Path,
+    song_files: dict[Path, bytes] | None = None,
 ) -> project.Project:
     if selected and selected not in value.setup:
         raise SyncError(
@@ -336,6 +360,7 @@ def reviewed_state(
             folder,
             project_songs.resolve(folder, candidate),
             backups.read_target(target),
+            trace=data_files.Trace(files=dict(song_files)) if song_files else None,
         )
     project.device_document(folder, candidate)
     return project.Project.model_validate(candidate.model_dump())

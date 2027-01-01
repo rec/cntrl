@@ -864,6 +864,12 @@ class SetupClient:
             raise UsbReplyError('source archive checksum mismatch')
         return content
 
+    def copy_revision(self, number: int, data: bytes) -> None:
+        self._copy_asset('SOURCE', Kind.source, f'{number:016x}.rev', data, False)
+
+    def download_revision(self, number: int) -> bytes:
+        return self._download_asset('SOURCE', f'{number:016x}.rev')
+
     def _copy_asset(
         self, protocol: str, kind: Kind, name: str, data: bytes, overwrite: bool
     ) -> None:
@@ -879,6 +885,10 @@ class SetupClient:
         if existing == data:
             return
         if existing is not None and not overwrite:
+            if name.endswith('.rev') and protocol == 'SOURCE':
+                raise UsbReplyError(
+                    f'{name}: State revision already exists with different contents'
+                )
             if protocol == 'SOURCE':
                 raise UsbReplyError(
                     f'{name}: immutable source snapshot has corrupt contents'

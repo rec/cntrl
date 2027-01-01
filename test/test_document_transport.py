@@ -38,7 +38,7 @@ from cntrl.browser import (
     transport,
 )
 from cntrl.browser.setup_compiler import compile_inputs
-from cntrl.firmware import distribution, native_tests
+from cntrl.firmware import native_tests
 
 if TYPE_CHECKING:
     from pytest_regressions.file_regression import FileRegressionFixture
@@ -276,7 +276,7 @@ def test_device_globals_sync_and_recovery_preserve_compiled_defaults(
     device = tmp_path / 'device'
     device.mkdir()
     with NativePeer([str(bundle_peer), str(device)]) as port:
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(
                 document=[*inputs.document, f'Locked={locked}'],
                 target=inputs.target,
@@ -343,7 +343,7 @@ def test_language_installation_recovery_sync_and_restart_preserve_setup_sources(
     device = tmp_path / 'device'
     device.mkdir()
     with NativePeer([str(bundle_peer), str(device)]) as port:
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(
                 document=inputs.document, target=inputs.target, port=Path(port)
             )
@@ -421,7 +421,7 @@ def test_sync_preserves_mask_only_local_settings_edits_and_restored_inheritance(
     device = tmp_path / 'device'
     device.mkdir()
     with NativePeer([str(bundle_peer), str(device)]) as port:
-        cli.run_setup(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
+        cli.copy_setups(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
         with transport.SerialConnection(Path(port)) as connection:
             client = transport.SetupClient(connection)
             original = client.download('Show')
@@ -459,80 +459,6 @@ def test_resolved_export_recompiles_without_original_sources() -> None:
     assert compiler.compile_show(exported, {'profiles': []}, [], target) == data
 
 
-def test_setup_cli_copy_download_and_delete(
-    bundle_peer: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    with NativePeer([str(bundle_peer)]) as port:
-        with transport.SerialConnection(Path(port)) as connection:
-            assert transport.SetupClient(connection).memory() == models.TargetMemory(
-                capacity=645776, runtime=240000
-            )
-
-        def run(arguments: list[str]) -> None:
-            monkeypatch.setattr(
-                sys,
-                'argv',
-                [
-                    'cntrl',
-                    *(
-                        []
-                        if arguments and arguments[0].startswith('setup.')
-                        else ['setup']
-                    ),
-                    *arguments,
-                    '--port',
-                    port,
-                ],
-            )
-            cli.main()
-
-        fixture = ROOT / 'firmware/test'
-        source = tmp_path / 'show.toml'
-        source.write_text(
-            tomlkit.dumps(compiler_inputs.read_document(fixture / 'show.json'))
-        )
-        run(
-            [
-                'copy',
-                f'Evening={source}',
-                f'Jazz={source}',
-                '--target',
-                str(fixture / 'target.json'),
-                '--definitions',
-                str(fixture / 'definitions.json'),
-            ]
-        )
-        assert 'Evening:' in capsys.readouterr().out
-        run(['setup.current'])
-        assert capsys.readouterr().out.strip() == 'Evening'
-        run(['rotate', '-b'])
-        run(['setup.current'])
-        assert capsys.readouterr().out.strip() == 'Jazz'
-        run(['download', 'Evening', '--output', str(tmp_path)])
-        downloaded = tmp_path / 'Evening.toml'
-        assert downloaded.exists()
-        with pytest.raises(SystemExit, match='--force'):
-            run(['download', 'Evening', '--output', str(tmp_path)])
-        run(['download', 'Evening', '-o', str(tmp_path), '-f'])
-        run(
-            [
-                'copy',
-                f'Resolved={downloaded}',
-                '--target',
-                str(fixture / 'target.json'),
-            ]
-        )
-        run(['setup.current=resolved'])
-        run(['del', 'Resolved', '-y'])
-        capsys.readouterr()
-        run([])
-        remaining = capsys.readouterr().out
-        assert 'Evening' in remaining and 'Jazz' in remaining
-
-
 def test_setup_copy_infers_target_from_the_selected_pedal(
     bundle_peer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -559,19 +485,19 @@ def test_setup_copy_infers_target_from_the_selected_pedal(
         monkeypatch.setattr(cli.devices, 'connected', lambda: [device])
         copy = cli.SetupCopy(document=[str(source)])
         with pytest.raises(compiler_errors.CompilationError, match='Specify --target'):
-            cli.run_setup(copy)
+            cli.copy_setups(copy)
         with transport.SerialConnection(Path(port)) as connection:
             assert transport.SetupClient(connection).catalogue() == []
 
         model = 'mc6-pro'
-        cli.run_setup(copy)
+        cli.copy_setups(copy)
         directory.assert_called_once_with(model)
         with transport.SerialConnection(Path(port)) as connection:
             saved = transport.SetupClient(connection).download('show')
         assert tomlkit.parse(resolved.export(saved))['brightness'] == 192
 
         model = ''
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(document=[f'override={source}'], target=[str(target)])
         )
         directory.assert_called_once_with('mc6-pro')
@@ -581,95 +507,121 @@ def test_setup_copy_infers_target_from_the_selected_pedal(
             ] == ['override', 'show']
 
 
-def test_project_copy_checks_the_controller_and_uploads_saved_changes(
-    bundle_peer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_state_history_round_trip(
+    bundle_peer: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    project.create(tmp_path, 'Rehearsal', 'mc6-pro')
-    value = project.add_setup(tmp_path, 'default')
-    project.set_scroll_duration(tmp_path, value.current, '250 ms')
-    project.set_switch(tmp_path, value.current, 'B', 'Flute', 'Piano')
-    (tmp_path / 'target.toml').write_text(
+    from cntrl.browser import (
+        backups,
+        history,
+        project_copy,
+        songs,
+        storage_info,
+        zip_backup,
+    )
+    from cntrl.firmware import distribution
+
+    disk = tmp_path / 'disk'
+    target = tmp_path / 'target.toml'
+    target.write_text(
         tomlkit.dumps(compiler_inputs.read_document(ROOT / 'firmware/test/target.json'))
     )
-    monkeypatch.setattr(cli, 'controller_directory', lambda controller: tmp_path)
+    profile = backups.read_target(target)
     monkeypatch.setattr(
-        project_sync, 'controller_directory', lambda controller: tmp_path
+        distribution, 'controller_directory', lambda controller: tmp_path
     )
-    original_request = transport.SetupClient.request
-    controller = 'mc8-pro'
+    monkeypatch.setattr(zip_backup, 'controller_directory', lambda controller: tmp_path)
+    folder = tmp_path / 'project'
+    project.create(folder, 'Show', 'mc6-pro')
+    project.add_setup(folder, 'Live')
+    project.add_setup(folder, 'Encore')
+    project_songs.add_song(folder, 'Opening', ['Piano'], profile)
+    project_songs.add_setlist(folder, 'Show', ['Opening'], profile)
+    prepared = project_copy.prepare(folder, project.load(folder), target)
 
-    def request(client: transport.SetupClient, command: str) -> str:
-        reply = original_request(client, command)
-        return f'{reply} model={controller}' if command == 'CNTRL STATUS' else reply
+    def scan(client: transport.SetupClient) -> storage_info.StorageInfo:
+        return storage_info.StorageInfo(
+            capacity_bytes=10**8,
+            allocation_unit_bytes=4096,
+            usable_bytes=10**8,
+            free_bytes=10**8,
+            used_bytes=0,
+            entries=[
+                storage_info.CardEntry(
+                    path='/cntrl/revisions/' + p.name,
+                    directory=False,
+                    size_bytes=p.stat().st_size,
+                    estimated_allocation_bytes=4096,
+                )
+                for p in (disk / 'cntrl/revisions').glob('*.rev')
+            ],
+        )
 
-    monkeypatch.setattr(transport.SetupClient, 'request', request)
-    with NativePeer([str(bundle_peer)]) as port:
-        copy = cli.SetupCopy(
-            document=[str(tmp_path / project.PROJECT_FILE)], port=Path(port)
-        )
-        with pytest.raises(project.ProjectError, match='connected pedal is mc8-pro'):
-            cli.run_setup(copy)
-        with transport.SerialConnection(Path(port)) as connection:
-            assert transport.SetupClient(connection).catalogue() == []
-        controller = 'mc6-pro'
-        cli.run_setup(copy)
-        with transport.SerialConnection(Path(port)) as connection:
-            saved = transport.SetupClient(connection).download('default')
-        exported = tomlkit.parse(resolved.export(saved)).unwrap()
-        assert exported['scrolling']['horizontal_duration'] == 0.25
-        assert any(
-            switch['mode'] == 'cycle' and switch['button'] == 'B'
-            for switch in exported['switches'].values()
-        )
-        base_file = tmp_path / 'setup/default.toml'
-        original = base_file.read_bytes()
-        pedal = project.set_scroll_duration(tmp_path, value.current, '300 ms')
-        inputs, edits = project.source_inputs(tmp_path, pedal, tmp_path / 'target.toml')
-        changed = compile_inputs(inputs, overrides=edits).setups['default']
+    # The native receiver has no SD scan or hardware deployment slots.
+    monkeypatch.setattr(storage_info, 'scan', scan)
+    request = transport.SetupClient.request
+
+    def reply(client: transport.SetupClient, command: str) -> str:
+        if command.startswith('CNTRL DEPLOY '):
+            return 'CNTRL DEPLOY 0 0 1' if command.endswith('STATUS') else 'CNTRL OK'
+        response = request(client, command)
+        return response + ' model=mc6-pro' if command == 'CNTRL STATUS' else response
+
+    monkeypatch.setattr(transport.SetupClient, 'request', reply)
+    with NativePeer([str(bundle_peer), str(disk)]) as port:
+
+        def run(*args: str) -> str:
+            monkeypatch.setattr(sys, 'argv', ['cntrl', *args, '--port', str(port)])
+            cli.main()
+            return capsys.readouterr().out
+
         with transport.SerialConnection(Path(port)) as connection:
             client = transport.SetupClient(connection)
-            client.copy('default', changed, True)
+            source_archive.upload(client, prepared.archive)
+            client.copy_bundle(prepared.bundle, True)
             client.ok('CNTRL SETUP FINISH')
-            client.select('default')
-        project.set_scroll_duration(tmp_path, value.current, '500 ms')
-        report = project_sync.preview(tmp_path, Path(port))
-        review = setup_sync_store.read_review(report)
-        assert [
-            (d.path, d.base.value, d.host.value, d.pedal.value, d.choice)
-            for d in review.changes
-        ] == [
-            (
-                ['scrolling', 'horizontal_duration'],
-                0.25,
-                0.5,
-                0.3,
-                setup_sync_store.Choice.unresolved,
-            )
-        ]
-        project_sync.apply(
-            tmp_path, report, Path(port), [setup_sync_store.Choice.pedal]
-        )
-        settings = project.current_settings(tmp_path, project.load(tmp_path))
-        assert settings.scrolling.horizontal_duration == 0.3
-        assert base_file.read_bytes() == original
-
-        from cntrl.browser import songs
-
-        monkeypatch.setattr(
-            distribution, 'controller_directory', lambda controller: tmp_path
-        )
-        target = models.Target.model_validate(
-            compiler_inputs.read_document(tmp_path / 'target.toml')
-        )
-        project_songs.add_song(tmp_path, 'Opening', ['Piano', 'Flute'], target)
-        songs.run(songs.Copy(document=tmp_path / project.PROJECT_FILE, port=Path(port)))
+            client.select('Live')
+            songs.upload(client, prepared.image.library, True)
+            client.set_global(0, 100)
+        run('history', 'save', '--label', 'Rehearsal')
+        assert '1  Rehearsal' in run('device.history')
         with transport.SerialConnection(Path(port)) as connection:
-            saved_songs = songs.decode(
-                songs.download(transport.SetupClient(connection))
-            )
-        assert [s.name for s in saved_songs.songs] == ['Opening']
-        report = project_sync.preview(tmp_path, Path(port))
-        assert not setup_sync_store.read_review(report).changes
+            client = transport.SetupClient(connection)
+            client.select('Encore')
+            client.set_global(0, 42)
+            client.set_name_and_contact('New owner')
+            songs.upload(client, songs.encode(songs.Library()), True)
+            with pytest.raises(transport.UsbReplyError, match='revision'):
+                client.ok('CNTRL SOURCE DELETE ' + ('a' * 64 + '.bin').encode().hex())
+        diff = run('history', 'compare', '--revision', '1')
+        assert (
+            'current' in diff
+            and 'song_library.songs' in diff
+            and 'device.values.0' in diff
+        )
+        run('history', 'save', '--label', 'Second')
+        output = tmp_path / 'second.zip'
+        run('history', 'download', '--revision', '2', '--output', str(output))
+        zip_backup.read_archive(output, tmp_path / 'saved')
+        assert not (tmp_path / 'saved/raw/cntrl/revisions').exists()
+        run('history', 'restore', '--revision', '1', '--yes')
+        assert not run('history', 'compare', '--revision', '1')
+        assert 'Second' in run('device.history')
+        backup = tmp_path / 'all.zip'
+        run('backup', str(backup), '--copy')
+        run('history', 'delete', '--revision', '1', '--yes')
+        assert 'Rehearsal' not in run('device.history')
+        record = disk / 'cntrl/revisions/0000000000000002.rev'
+        damaged = record.read_bytes()[:-1] + bytes([record.read_bytes()[-1] ^ 1])
+        with pytest.raises(history.HistoryError, match='failed verification'):
+            history.unpack_state(2, damaged)
+        run('history', 'clear', '--yes')
+        assert not run('device.history')
+        run('backup', '--restore', str(backup))
+        restored = run('device.history')
+        assert 'Rehearsal' in restored and 'Second' in restored
 
 
 def test_revision_commands_against_cpp_receiver(peer: Path) -> None:
@@ -710,7 +662,7 @@ def test_source_sync_round_trip_preserves_independent_pedal_setups(
     target = [str(ROOT / 'firmware/test/target.json')]
     inputs = data_files.Sources(document=[f'Show={source}'], target=target)
     with NativePeer([str(bundle_peer)]) as port:
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(
                 document=[f'Show={source}', f'Other={other}'],
                 target=target,
@@ -748,7 +700,7 @@ def test_source_sync_round_trip_preserves_independent_pedal_setups(
             client.ok('CNTRL SETUP FINISH')
             client.select('Other')
         with pytest.raises(ValueError, match='unreconciled pedal edits'):
-            cli.run_setup(
+            cli.copy_setups(
                 cli.SetupCopy(
                     document=inputs.document,
                     target=target,
@@ -778,7 +730,7 @@ def test_source_sync_round_trip_preserves_independent_pedal_setups(
             repeated = setup_sync.preview(inputs, transport.SetupClient(connection))
         assert tomlkit.parse(repeated.read_text())['changes'] == []
         setup_sync.apply_review(repeated)
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(
                 document=inputs.document, target=target, port=Path(port), overwrite=True
             )
@@ -818,7 +770,7 @@ def test_source_sync_keeps_inherited_edits_local_and_checks_shared_defaults(
         target=[str(ROOT / 'firmware/test/target.json')],
     )
     with NativePeer([str(bundle_peer)]) as port:
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(
                 **inputs.model_dump(exclude={'document'}),
                 document=[*inputs.document, f'Other={other}'],
@@ -880,70 +832,6 @@ def test_source_sync_keeps_inherited_edits_local_and_checks_shared_defaults(
             ) == setup_sync.canonical(bytes(edited))
 
 
-def test_song_authoring_recovers_its_global_rig_and_original_sources(
-    bundle_peer: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from PIL import Image
-
-    from cntrl.browser import global_config, songs, source_archive
-
-    defaults = tmp_path / 'global.toml'
-    original_defaults = (
-        '[instruments.piano]\noutput="din"\nchannel=3\n'
-        '[patch_lists]\nEarlier=[{instrument="piano",program=12}]\n'
-    )
-    defaults.write_text(original_defaults)
-    monkeypatch.setattr(global_config, 'user_path', lambda: defaults)
-    source = tmp_path / 'Live.toml'
-    artwork = tmp_path / 'live.png'
-    Image.new('RGB', (16, 8), 'green').save(artwork)
-    original_source = (
-        '[[songs]]\nstyle={image="live.png"}\ndisplay_name="On stage"\n'
-        'patches=[{instrument="piano",program=34,display_name="Chosen"}]\n'
-    )
-    source.write_text(original_source)
-    with NativePeer([str(bundle_peer)]) as port:
-        songs.run(
-            songs.Copy(
-                document=source,
-                target=ROOT / 'firmware/test/target.json',
-                port=Path(port),
-            )
-        )
-        with transport.SerialConnection(Path(port)) as connection:
-            data = songs.download(transport.SetupClient(connection))
-        assert len(songs.source_snapshots(data)) == 1
-        value = songs.decode(data)
-        assert value.songs[0].name == 'Live'
-        assert value.songs[0].display_name == 'On stage'
-        assert value.songs[0].patches[0]['program'] == 34
-        assert value.instruments['piano']['channel'] == 3
-        output = tmp_path / 'recovered'
-        songs.run(songs.Download(directory=output, port=Path(port)))
-        style = value.songs[0].style
-        assert style and style.image and (output / style.image).is_file()
-        manifest = next((output / 'sessions').glob('*/cntrl-session.toml'))
-        recovered = source_archive.recovered_recipe(manifest.parent)
-        root = data_files.expressions(recovered.document)[0].paths[0]
-        assert root.read_text() == original_source
-        recovered_global = recovered.global_defaults['Songs']
-        assert recovered_global.read_text() == original_defaults
-        assert (
-            data_files.expressions(recovered.target)[0].paths[0].is_relative_to(output)
-        )
-        source.write_text('original source unavailable')
-        artwork.write_bytes(b'original image unavailable')
-        defaults.write_text('different computer defaults unavailable')
-        songs.run(songs.Copy(document=root, port=Path(port), overwrite=True))
-        with transport.SerialConnection(Path(port)) as connection:
-            rebuilt = songs.decode(songs.download(transport.SetupClient(connection)))
-        assert rebuilt.songs[0].patches[0]['program'] == 34
-        assert rebuilt.songs[0].style == style
-        assert rebuilt.songs[0].name == 'Live'
-        assert rebuilt.instruments['piano']['channel'] == 3
-        assert defaults.read_text() == 'different computer defaults unavailable'
-
-
 @pytest.mark.parametrize(
     'field',
     [
@@ -979,7 +867,7 @@ def test_source_sync_retains_pedal_editable_fields(
         target=[str(ROOT / 'firmware/test/target.json'), '+', str(roles)],
     )
     with NativePeer([str(bundle_peer)]) as port:
-        cli.run_setup(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
+        cli.copy_setups(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
         with transport.SerialConnection(Path(port)) as connection:
             client = transport.SetupClient(connection)
             original = binary_format.core(client.download('Show'))
@@ -1062,7 +950,7 @@ def test_shared_sync_requires_review_and_recovers_interrupted_apply(
         target=[str(ROOT / 'firmware/test/target.json')],
     )
     with NativePeer([str(bundle_peer)]) as port:
-        cli.run_setup(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
+        cli.copy_setups(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
         with transport.SerialConnection(Path(port)) as connection:
             client = transport.SetupClient(connection)
             original = binary_format.core(client.download('One'))
@@ -1133,7 +1021,7 @@ def test_shared_sync_refuses_incompatible_accepted_values(
         target=[str(ROOT / 'firmware/test/target.json')],
     )
     with NativePeer([str(bundle_peer)]) as port:
-        cli.run_setup(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
+        cli.copy_setups(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
         with transport.SerialConnection(Path(port)) as connection:
             client = transport.SetupClient(connection)
             for name, brightness in [('One', 75), ('Two', 25)]:
@@ -1165,7 +1053,7 @@ def test_sync_materializes_an_integer_patch_without_rewriting_other_fields(
         document=[str(source)], target=[str(ROOT / 'firmware/test/target.json')]
     )
     with NativePeer([str(bundle_peer)]) as port:
-        cli.run_setup(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
+        cli.copy_setups(cli.SetupCopy(**inputs.model_dump(), port=Path(port)))
         with transport.SerialConnection(Path(port)) as connection:
             client = transport.SetupClient(connection)
             edited = bytearray(binary_format.core(client.download('show')))
@@ -1226,7 +1114,7 @@ def test_sync_without_baseline_requires_explicit_two_way_choices(
         assert setup_sync_store.baseline(setup_sync.store(inputs))['setup'] == bytes(
             edited
         )
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(**inputs.model_dump(), port=Path(port), overwrite=True)
         )
 
@@ -1259,7 +1147,7 @@ def test_setup_copy_transfers_playback_and_looper_dependencies(
     target = [str(ROOT / 'firmware/test/target.json')]
     with NativePeer([str(bundle_peer), str(device)]) as port:
         command = cli.SetupCopy(document=[str(source)], target=target, port=Path(port))
-        cli.run_setup(command)
+        cli.copy_setups(command)
         assert (device / 'cntrl/midi/intro.mid').read_bytes() == intro
         assert (device / 'cntrl/midi/loop.mid').read_bytes() == loop
         assert not (device / 'cntrl/midi/unused.mid').exists()
@@ -1276,16 +1164,16 @@ def test_setup_copy_transfers_playback_and_looper_dependencies(
             compiler_errors.CompilationError,
             match='MIDI file exists with different contents',
         ):
-            cli.run_setup(another)
+            cli.copy_setups(another)
         assert (device / 'cntrl/midi/intro.mid').read_bytes() == intro
-        cli.run_setup(another.model_copy(update={'overwrite': True}))
+        cli.copy_setups(another.model_copy(update={'overwrite': True}))
         assert (device / 'cntrl/midi/intro.mid').read_bytes() == replacement
         with transport.SerialConnection(Path(port)) as connection:
             client = transport.SetupClient(connection)
             assert sorted(e.name for e in client.catalogue()) == ['Another', 'show']
             assert client.download_midi('loop.mid') == loop
         # Repeating the upload with identical assets succeeds without replacing them.
-        cli.run_setup(command.model_copy(update={'overwrite': True}))
+        cli.copy_setups(command.model_copy(update={'overwrite': True}))
 
 
 @pytest.mark.parametrize(
@@ -1320,29 +1208,17 @@ def test_setup_copy_preserves_unexpected_upload_failures(
 
     monkeypatch.setattr(transport.SetupClient, 'ok', observe_finish)
     with NativePeer([str(bundle_peer), str(tmp_path)]) as port:
-        monkeypatch.setattr(
-            sys,
-            'argv',
-            [
-                'cntrl',
-                'setup',
-                'copy',
-                str(source),
-                '--port',
-                port,
-                '--target',
-                str(ROOT / 'firmware/test/target.json'),
-            ],
+        command = cli.SetupCopy(
+            document=[str(source)],
+            port=Path(port),
+            target=[str(ROOT / 'firmware/test/target.json')],
         )
+        with pytest.raises(failure_type) as caught:
+            cli.copy_setups(command)
+        assert caught.value is failure
         if isinstance(failure, KeyboardInterrupt):
-            with pytest.raises(SystemExit) as caught:
-                cli.main()
-            assert caught.value.code == 130
             assert not finished
         else:
-            with pytest.raises(failure_type) as caught:
-                cli.main()
-            assert caught.value is failure
             assert finished == ['CNTRL SETUP FINISH']
             if finish_error:
                 assert failure.__notes__ == ['batch completion: selection failed']
@@ -1367,11 +1243,11 @@ def test_download_collects_setups_companions_and_midi_before_writing(
     (host / 'song.mid').write_bytes(midi)
     target = [str(ROOT / 'firmware/test/target.json')]
     with NativePeer([str(bundle_peer), str(device)]) as port:
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(document=[str(source)], target=target, port=Path(port))
         )
         output = tmp_path / 'download'
-        cli.run_setup(cli.SetupDownload(output=output, port=Path(port)))
+        cli.download_setups(['Show'], Path(port), output)
         assert sorted(p.name for p in output.iterdir()) == [
             'Other.toml',
             'Show.toml',
@@ -1397,9 +1273,7 @@ def test_download_collects_setups_companions_and_midi_before_writing(
         ) == {'song.mid': midi}
         # Selecting only Show still downloads its live companion and assets.
         selected = tmp_path / 'selected'
-        cli.run_setup(
-            cli.SetupDownload(names=['Show'], output=selected, port=Path(port))
-        )
+        cli.download_setups(['Show'], Path(port), selected)
         assert sorted(p.name for p in selected.iterdir()) == [
             'Other.toml',
             'Show.toml',
@@ -1410,18 +1284,17 @@ def test_download_collects_setups_companions_and_midi_before_writing(
         blocked = tmp_path / 'blocked'
         blocked.mkdir()
         (blocked / 'song.mid').write_bytes(b'existing MIDI')
-        command = cli.SetupDownload(names=['Show'], output=blocked, port=Path(port))
         with pytest.raises(compiler_errors.CompilationError, match='--force/-f'):
-            cli.run_setup(command)
+            cli.download_setups(['Show'], Path(port), blocked)
         assert [p.name for p in blocked.iterdir()] == ['song.mid']
         assert (blocked / 'song.mid').read_bytes() == b'existing MIDI'
-        cli.run_setup(command.model_copy(update={'force': True}))
+        cli.download_setups(['Show'], Path(port), blocked, force=True)
         assert (blocked / 'song.mid').read_bytes() == midi
         # A missing asset must also leave a nonexistent output directory untouched.
         (device / 'cntrl/midi/song.mid').unlink()
         missing = tmp_path / 'missing'
         with pytest.raises(FileNotFoundError):
-            cli.run_setup(cli.SetupDownload(output=missing, port=Path(port)))
+            cli.download_setups(['Show'], Path(port), missing)
         assert not missing.exists()
 
 
@@ -1484,20 +1357,6 @@ def test_progress_reply_is_not_returned_as_the_command_result() -> None:
     assert connection.line() == 'CNTRL OK'
 
 
-def test_unconfirmed_batch_deletion_stops_before_usb(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    connect = Mock(side_effect=AssertionError('unexpected USB open'))
-    monkeypatch.setattr(transport, 'SerialConnection', connect)
-    monkeypatch.setattr(sys.stdin, 'isatty', lambda: False)
-    monkeypatch.setattr(
-        sys, 'argv', ['cntrl', 'setup', 'del', 'Show', '--port', '/unused']
-    )
-    with pytest.raises(SystemExit, match='interactive confirmation or --yes'):
-        cli.main()
-    connect.assert_not_called()
-
-
 def test_unrepresentable_commit_date_is_reported_as_a_pedal_reply_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1509,69 +1368,6 @@ def test_unrepresentable_commit_date_is_reported_as_a_pedal_reply_error(
     monkeypatch.setattr(sys, 'argv', ['cntrl', 'setup', '--port', '/unused'])
     with pytest.raises(SystemExit, match='Show: invalid commit timestamp'):
         cli.main()
-
-
-def test_end_of_input_cancels_setup_deletion(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    client = Mock()
-    client.catalogue.return_value = [
-        transport.SetupEntry(name='Show', modified=0, length=116, checksum=0)
-    ]
-    monkeypatch.setattr(transport, 'SetupClient', Mock(return_value=client))
-    monkeypatch.setattr(transport, 'SerialConnection', Mock(return_value=nullcontext()))
-    monkeypatch.setattr(sys.stdin, 'isatty', lambda: True)
-    monkeypatch.setattr('builtins.input', Mock(side_effect=EOFError))
-    monkeypatch.setattr(
-        sys, 'argv', ['cntrl', 'setup', 'del', 'Show', '--port', '/unused']
-    )
-    with pytest.raises(SystemExit, match='Input ended; setup deletion cancelled'):
-        cli.main()
-    client.delete.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    ('failure_type', 'verification_error'),
-    [
-        (transport.UsbReplyError, False),
-        (transport.UsbReplyError, True),
-        (ValueError, False),
-    ],
-)
-def test_deletion_reports_partial_results_for_usb_failures(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    failure_type: type[ValueError],
-    verification_error: bool,
-) -> None:
-    failure = failure_type('deletion failed')
-    client = Mock()
-    client.delete.side_effect = failure
-    entry = transport.SetupEntry(name='Show', modified=0, length=116, checksum=0)
-    client.catalogue.side_effect = [
-        [entry],
-        transport.UsbReplyError('catalogue unavailable') if verification_error else [],
-    ]
-    monkeypatch.setattr(transport, 'SetupClient', Mock(return_value=client))
-    monkeypatch.setattr(transport, 'SerialConnection', Mock(return_value=nullcontext()))
-    monkeypatch.setattr(
-        sys, 'argv', ['cntrl', 'setup', 'del', 'Show', '--port', '/unused', '--yes']
-    )
-    if isinstance(failure, transport.UsbReplyError):
-        with pytest.raises(SystemExit, match='deletion failed'):
-            cli.main()
-        assert client.catalogue.call_count == 2
-        message = (
-            'Unable to verify partial deletion results: catalogue unavailable'
-            if verification_error
-            else 'Show: deleted before batch failure'
-        )
-        assert message in capsys.readouterr().err
-    else:
-        with pytest.raises(ValueError) as caught:
-            cli.main()
-        assert caught.value is failure
-        client.catalogue.assert_called_once()
 
 
 def test_reconnect_does_not_repeat_rotation_or_transfer_bytes(
@@ -1838,6 +1634,8 @@ def test_project_sync_reviews_all_setups_songs_selection_and_preferences(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    from PIL import Image
+
     from cntrl.browser import songs
 
     project.create(tmp_path, 'Show', 'mc6-pro')
@@ -1872,7 +1670,17 @@ def test_project_sync_reviews_all_setups_songs_selection_and_preferences(
     bundle = compile_inputs(inputs, overrides=overrides)
     profile = models.Target.model_validate(compiler_inputs.read_document(target))
     project_songs.add_song(tmp_path, 'Opening', ['Piano'], profile)
+    artwork = tmp_path / 'song' / 'opening.png'
+    artwork.parent.mkdir(exist_ok=True)
+    Image.new('RGB', (16, 8), 'green').save(artwork)
+    project.edit_field(
+        tmp_path,
+        project.Section.song,
+        'songs.Opening',
+        '{name="Opening", patches=["Piano"], style={image="opening.png"}}',
+    )
     song_data = project_songs.encode(tmp_path, project_songs.load(tmp_path), profile)
+    artwork.unlink()
     original_file.write_bytes(before)
     project.add_setup(tmp_path, 'Local')
     project.select(tmp_path, 'Two')
@@ -1924,7 +1732,10 @@ def test_project_sync_reviews_all_setups_songs_selection_and_preferences(
         assert result.setup['One'].edits['scrolling.horizontal_duration'] == 0.2
         assert result.setup['Two'].edits['scrolling.horizontal_duration'] == 0.4
         assert result.device.edits['values.0'] == 100
-        assert project_songs.load(tmp_path).songs[0].name == 'Opening'
+        song = project_songs.load(tmp_path).songs[0]
+        assert song.name == 'Opening'
+        assert song.style is not None and song.style.image
+        assert (tmp_path / 'song' / song.style.image).is_file()
 
         empty = tmp_path / 'empty'
         project.create(empty, 'Another Show', 'mc6-pro')
@@ -1957,6 +1768,7 @@ def test_project_sync_reviews_all_setups_songs_selection_and_preferences(
             == 0.2
         )
         assert project_songs.load(empty).songs[0].name == 'Opening'
+        assert (empty / 'song' / song.style.image).is_file()
 
 
 def test_project_copy_replaces_state_after_confirmation(
@@ -2123,6 +1935,16 @@ def test_project_copy_replaces_state_after_confirmation(
             updated = project_copy.Image.read(client)
             for data in updated.setups.values():
                 assert setup_sync.canonical(data)['instruments']['keys']['channel'] == 3
+        original = project.state_file(folder).read_bytes()
+        monkeypatch.setattr('builtins.input', lambda prompt: 'no')
+        monkeypatch.setattr(sys, 'argv', ['cntrl', 'setup-=Encore'])
+        with pytest.raises(SystemExit, match='cancelled'):
+            cli.main()
+        assert 'Setup Encore' in capsys.readouterr().err
+        assert project.state_file(folder).read_bytes() == original
+        with transport.SerialConnection(Path(port)) as connection:
+            client = transport.SetupClient(connection)
+            assert project_copy.Image.read(client) == updated
             client.set_global(0, 77)
         original = project.state_file(folder).read_bytes()
         monkeypatch.setattr('builtins.input', lambda prompt: 'no')

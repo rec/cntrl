@@ -31,10 +31,10 @@ d45. The generic specification and fixtures are authoritative for these bytes.
 1. Stop editing and recording. Retain the currently tested host revision and its
    complete firmware build output, including artifact manifest and hashes. A
    newly built image is not evidence that it matches the currently running one.
-2. Use `cntrl setup backup` with a new destination. Verify its manifest and keep
+2. Use `cntrl backup --directory DIR` with a new destination. Verify its manifest and keep
    the raw active journals, assets, history reservations, recordings and counter.
    Retain a card image as the physical recovery reference during qualification.
-3. Use `cntrl setup convert` to a separate destination for the intended target
+3. Use `cntrl backup convert` to a separate destination for the intended target
    profile. Missing assets, unsupported formats, opaque reference remaps or
    incomplete captures must stop this step. Keep the original directory.
 4. Build the new firmware with `cntrl build` and retain its complete output.
@@ -46,7 +46,7 @@ Once explicitly authorized, use `cntrl flash --controller mc6-pro` with the
 device port. For a retained current component export, supply
 `--resources BUILD_OUTPUT/distribution`; choose a fresh installation output.
 The managed command backs up, converts, flashes, restores and verifies.
-Standalone `cntrl setup restore` remains available for explicit recovery.
+Use `cntrl backup restore` for explicit recovery.
 Do not treat an interrupted flash as an interrupted data stage.
 If the new firmware cannot read the old setup core, restore can install the
 verified offline conversion from recovery mode. It first captures the current
@@ -68,7 +68,7 @@ which complete root is selected. Incomplete or incompatible collections must
 provide raw USB recovery access without musical execution. Check USB reconnect
 and that MIDI arriving during staging is discarded rather than replayed.
 
-After a successful upgrade, use `cntrl setup verify` and exercise setup selection,
+After a successful upgrade, use `cntrl backup verify` and exercise setup selection,
 numeric edit/save/reload, history restore, song captures, setlist repetition,
 undo across reboot, assets, source synchronization and MIDI timing/order. Measure
 startup/load time, save latency and peak memory on the pedal. Do not infer these
@@ -77,7 +77,7 @@ measurements from the host emulator or linked image alone.
 ## Recovery and rollback
 
 An interrupted data stage leaves the last committed root selectable. Use
-`cntrl setup recover --root ROOT` only for a retained completed root supported
+`cntrl backup recover --root ROOT` only for a retained completed root supported
 by the running firmware. Recovery validates the bundle, library and selected
 setup before committing it. Back up newer edits first.
 

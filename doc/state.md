@@ -57,10 +57,12 @@ cntrl patch.Piano.program = 7
 cntrl setup.current.switch.A = Piano
 ```
 
-`setup.current` prints the selected name. Assign a name to select that
-setup. Add a field to edit the selection, or give a setup name to edit
-that setup without selecting it. For a switch that cycles between two
-existing patches, use `cntrl setup.current.switch.A='["Piano","Flute"]'`.
+`setup.current` prints the selected name. Assign a name to select that setup.
+Use `cntrl setup.current += 1` for the next setup alphabetically and
+`cntrl setup.current -= 1` for the previous one. Add a field to edit the
+selected setup, or give a setup name to edit that setup without selecting it.
+For a switch that cycles between two existing patches, use
+`cntrl setup.current.switch.A='["Piano","Flute"]'`.
 
 Use `--folder PATH` to choose another project. **With a pedal connected,
 an assignment copies the whole State to the pedal.** CNTRL checks the
@@ -72,7 +74,7 @@ entirely, even with a pedal connected.
 
 Outside a project, `setup` lists the pedal's setups and dates.
 `setup.current` and device preferences then address the pedal directly.
-`device.status`, `device.serial` and `device.history.Live` always need a
+`device.status`, `device.serial` and `device.history` always need a
 pedal. Use `cntrl device.brightness --help` to see the range without one.
 
 Names match exactly first. If you have a patch called Piano, `patch.piano`
@@ -90,6 +92,29 @@ Use `song.NAME.patches` or `setlist.NAME.songs` to read or assign the
 ordered steps. These edits save the complete song or setlist in State.
 
 ## Add files and edit values
+
+Assign an empty table to create a setup with default settings. Assign a
+named patch list within the setup to give it sounds. This example selects
+the first program on the shared `keys` instrument from `keys.toml` above.
+
+```sh
+cntrl --offline setup.Rehearsal = '{}'
+cntrl --offline setup.Rehearsal.patch_lists.Keys = '{instrument = "keys", patches = [1]}'
+```
+
+Creating Rehearsal selects it. To remove it from the State, run
+`cntrl --offline setup -= Rehearsal`. The original config files stay in
+the project.
+
+Assign pages and their region together when adding a page. This replaces
+the default layout with Browser and MIDI Monitor in one region.
+
+```sh
+cntrl --offline setup.Rehearsal = '{pages = {Browser = {type = "browser"}, Monitor = {type = "midi-monitor"}}, regions = {main = {pages = ["Browser", "Monitor"]}}}'
+```
+
+On a controller with Doom support, use `{type = "doom"}` for a Doom page
+and include its name in the region’s list of pages.
 
 Use **File → Add Config File** or `cntrl project.configs.SECTION += FILE`. Choose where the file
 belongs.
@@ -132,7 +157,10 @@ them. Use `cntrl setup.current = Live` to return to Live.
 | `project add setup keys.toml --name Live` | `project.configs.setup.Live += keys.toml` |
 | `setup list` | `setup` |
 | `setup set` or `setup set Live` | `setup.current` or `setup.current=Live` |
-| `setup history Live list` | `device.history.Live` |
+| `setup create` | `project create mc6-pro` for the project, then `setup.Live = '{}'` to add a setup. |
+| `setup rotate` or `setup rotate --backward` | `setup.current += 1` or `setup.current -= 1` |
+| `setup del Live` | `setup -= Live` in the project. |
+| `setup history Live list` | `device.history` lists whole-State revisions. |
 | `global list` | `device` |
 | `global set brightness 160` | `device.brightness=160` |
 | `global clear brightness` | `device.brightness=inherit` |
@@ -141,6 +169,10 @@ them. Use `cntrl setup.current = Live` to return to Live.
 | `global set default_firmware stock` | `device.default_firmware=stock` or `device.default_firmware=cntrl` |
 | `factory enable` or `factory disable` | `device.default_firmware=stock` or `device.default_firmware=cntrl` |
 | `status` | `device.status` |
+
+Uploading and downloading individual setups or libraries from the CLI
+has been retired. Use `project copy` for the whole State and `project sync`
+to review what to bring back from the pedal.
 
 ## Where the edits go
 

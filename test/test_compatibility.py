@@ -7,7 +7,7 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from cntrl.browser import cli, project, transport
+from cntrl.browser import cli, devices, project, transport
 from cntrl.browser.binary_format import Kind
 
 
@@ -56,18 +56,18 @@ def test_project_copy_rejects_incompatible_pedal_before_any_write(
     ]
 
 
-@pytest.mark.parametrize('command', ['setup', 'songs'])
-def test_individual_copies_reject_old_schema_before_assets(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+@pytest.mark.parametrize(
+    'assignment', ['setup.Encore={}', 'song.Intro={patches=["Piano"]}']
+)
+def test_assignments_reject_old_schema_before_saving_or_uploading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, assignment: str
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    if command == 'setup':
-        project.create(tmp_path, 'Show', 'mc6-pro')
-        project.add_setup(tmp_path, 'Live')
-        documents = [project.PROJECT_FILE]
-    else:
-        (tmp_path / 'songs.toml').write_text('')
-        documents = ['songs.toml']
+    project.create(tmp_path, 'Show', 'mc6-pro')
+    project.add_setup(tmp_path, 'Live')
+    before = project.state_file(tmp_path).read_bytes()
+    pedal = devices.Device(port=Path('test'), name='CNTRL')
+    monkeypatch.setattr(devices, 'connected', lambda: [pedal])
     connection = Mock()
     connection.line.side_effect = [
         'CNTRL READY 47 0 00000000 model=mc6-pro',
@@ -76,11 +76,10 @@ def test_individual_copies_reject_old_schema_before_assets(
     monkeypatch.setattr(
         transport, 'SerialConnection', lambda port: nullcontext(connection)
     )
-    monkeypatch.setattr(
-        sys, 'argv', ['cntrl', command, 'copy', *documents, '--port', 'test']
-    )
+    monkeypatch.setattr(sys, 'argv', ['cntrl', assignment, '--port', 'test'])
     with pytest.raises(SystemExit, match='setup schema 47'):
         cli.main()
+    assert project.state_file(tmp_path).read_bytes() == before
     assert connection.write.call_args_list == [
         call(b'CNTRL STATUS\n'),
         call(b'CNTRL FORMAT\n'),

@@ -12,11 +12,9 @@ from cntrl.browser import cli, devices, transport
 @pytest.mark.parametrize(
     'arguments',
     [
-        ['songs', 'download', 'saved-songs'],
         ['setup'],
-        ['setup', 'sync', 'show.toml'],
-        ['device.history.show'],
-        ['setup', 'backup', 'saved-setups'],
+        ['device.history'],
+        ['backup', '--directory', 'saved-setups'],
     ],
 )
 def test_pedal_commands_discover_a_connected_pedal(
@@ -36,7 +34,7 @@ def test_pedal_commands_discover_a_connected_pedal(
     assert connect.call_count == 1
 
 
-def test_song_download_prompts_among_pedals(
+def test_backup_prompts_among_pedals(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     pedals = [
@@ -48,14 +46,47 @@ def test_song_download_prompts_among_pedals(
     monkeypatch.setattr('builtins.input', lambda: '2')
     connect = Mock(side_effect=transport.UsbReplyError('Stopped at USB open'))
     monkeypatch.setattr(transport, 'SerialConnection', connect)
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'songs', 'download', str(tmp_path)])
+    monkeypatch.setattr(
+        sys, 'argv', ['cntrl', 'backup', '--directory', str(tmp_path / 'backup')]
+    )
 
     with pytest.raises(SystemExit, match='Stopped at USB open'):
         cli.main()
 
-    connect.assert_called_once_with(pedals[1].port)
+    connect.assert_called_once_with(pedals[1].port, timeout=5)
     output = capsys.readouterr().err
     assert 'CNTRL Stage (101)' in output and 'CNTRL Spare (102)' in output
+
+
+@pytest.mark.parametrize(
+    'arguments',
+    [
+        ['setup', 'copy', 'live.toml'],
+        ['songs', 'copy', 'songs.toml'],
+        ['setup', 'del', 'Live', '--yes'],
+        ['setup', 'history', 'Live', 'restore', '--revision', '1'],
+    ],
+)
+def test_retired_commands_cannot_trigger_a_state_transfer(
+    monkeypatch: pytest.MonkeyPatch, arguments: list[str]
+) -> None:
+    monkeypatch.setattr(devices, 'connected', lambda: pytest.fail('USB discovery'))
+    monkeypatch.setattr(sys, 'argv', ['cntrl', *arguments])
+    with pytest.raises(SystemExit) as result:
+        cli.main()
+    assert result.value.code != 0
+
+
+def test_bare_cntrl_opens_the_project_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip('PySide6')
+    pytest.importorskip('middy')
+    from cntrl.emulator import desktop
+
+    calls: list[bool] = []
+    monkeypatch.setattr(desktop, 'main', lambda *, from_cli: calls.append(from_cli))
+    monkeypatch.setattr(sys, 'argv', ['cntrl'])
+    cli.main()
+    assert calls == [True]
 
 
 @pytest.mark.parametrize('flags', [[], ['--verbose'], ['--verbose', '--no-verbose']])

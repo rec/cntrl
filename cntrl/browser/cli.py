@@ -10,7 +10,7 @@ from typing import Annotated
 
 import tomlkit
 import tyro
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 from tomlkit.exceptions import ParseError
 from tyro import _errors, _fmtlib
 
@@ -26,7 +26,6 @@ from ..localization import catalogue
 from ..maker.morningstar.mc import factory, font_coverage
 from . import (
     assignment,
-    automatic_patch_lists,
     backups,
     binary_format,
     compiler_errors,
@@ -49,7 +48,6 @@ from . import (
     properties,
     resolved,
     setup_bundle,
-    setup_create,
     setup_sync,
     setup_sync_store,
     songs,
@@ -86,72 +84,6 @@ class SetupCopy(data_files.Sources, frozen=True):
 
     port: Path | None = None
     overwrite: Annotated[bool, tyro.conf.arg(aliases=['-o'])] = False
-
-
-class SetupAddDoom(BaseModel, frozen=True):
-    """Insert Doom into one live setup without recompiling its patches or fonts."""
-
-    name: Annotated[str, tyro.conf.Positional]
-    port: Path | None = None
-    target: Path
-    region: str
-    before: str
-    backup: Path
-    """New file for the original compiled setup."""
-
-
-class SetupDelete(BaseModel, frozen=True):
-    """Delete named setups after confirmation."""
-
-    names: Annotated[list[str], tyro.conf.Positional]
-    port: Path | None = None
-    yes: Annotated[bool, tyro.conf.arg(aliases=['-y'])] = False
-
-
-class SetupRotate(BaseModel, frozen=True):
-    """Select the next setup, wrapping alphabetically."""
-
-    port: Path | None = None
-    backward: Annotated[bool, tyro.conf.arg(aliases=['-b'])] = False
-
-
-class SetupDownload(BaseModel, frozen=True):
-    """Download editable setups and their files; omit names to download all setups."""
-
-    names: Annotated[list[str], tyro.conf.Positional] = Field(default_factory=list)
-    port: Path | None = None
-    output: Annotated[Path, tyro.conf.arg(aliases=['-o'])] = Path('.')
-    force: Annotated[bool, tyro.conf.arg(aliases=['-f'])] = False
-
-
-class SetupCLI(BaseModel, frozen=True):
-    command: (
-        Annotated[setup_create.Create, tyro.conf.subcommand(name='create')]
-        | Annotated[
-            automatic_patch_lists.AddPatchList,
-            tyro.conf.subcommand(name='add-patch-list'),
-        ]
-        | Annotated[setup_sync.Sync, tyro.conf.subcommand(name='sync')]
-        | Annotated[history.History, tyro.conf.subcommand(name='history')]
-        | Annotated[SetupCopy, tyro.conf.subcommand(name='copy')]
-        | Annotated[SetupAddDoom, tyro.conf.subcommand(name='add-doom')]
-        | Annotated[SetupDelete, tyro.conf.subcommand(name='del')]
-        | Annotated[SetupRotate, tyro.conf.subcommand(name='rotate')]
-        | Annotated[SetupDownload, tyro.conf.subcommand(name='download')]
-        | Annotated[backups.Backup, tyro.conf.subcommand(name='backup')]
-        | Annotated[backups.Restore, tyro.conf.subcommand(name='restore')]
-        | Annotated[backups.Verify, tyro.conf.subcommand(name='verify')]
-        | Annotated[backups.Convert, tyro.conf.subcommand(name='convert')]
-        | Annotated[backups.Recover, tyro.conf.subcommand(name='recover')]
-    )
-
-
-class Songs(BaseModel, frozen=True):
-    command: (
-        Annotated[songs.New, tyro.conf.subcommand(name='new')]
-        | Annotated[songs.Copy, tyro.conf.subcommand(name='copy')]
-        | Annotated[songs.Download, tyro.conf.subcommand(name='download')]
-    )
 
 
 class Version(BaseModel, frozen=True):
@@ -230,13 +162,12 @@ class CommandLine(BaseModel, frozen=True):
     command: (
         Annotated[Compile, tyro.conf.subcommand(name='compile')]
         | Annotated[Version, tyro.conf.subcommand(name='version')]
-        | Annotated[SetupCLI, tyro.conf.subcommand(name='setup')]
-        | Annotated[zip_backup.ZipBackup, tyro.conf.subcommand(name='backup')]
+        | Annotated[zip_backup.Backup, tyro.conf.subcommand(name='backup')]
+        | Annotated[history.History, tyro.conf.subcommand(name='history')]
         | Annotated[factory.Factory, tyro.conf.subcommand(name='factory')]
         | Annotated[Status, tyro.conf.subcommand(name='status')]
         | Annotated[device_globals.GlobalCLI, tyro.conf.subcommand(name='global')]
         | Annotated[languages.LanguageCLI, tyro.conf.subcommand(name='language')]
-        | Annotated[Songs, tyro.conf.subcommand(name='songs')]
         | Annotated[build.Build, tyro.conf.subcommand(name='build')]
         | Annotated[font_book.FontBook, tyro.conf.subcommand(name='font-book')]
         | Annotated[font_coverage.Report, tyro.conf.subcommand(name='font-coverage')]
@@ -248,130 +179,15 @@ class CommandLine(BaseModel, frozen=True):
     )
 
 
-def run_setup(
-    command: SetupCopy
-    | SetupAddDoom
-    | SetupDelete
-    | SetupRotate
-    | SetupDownload
-    | history.History
-    | backups.Backup
-    | backups.Restore
-    | backups.Verify
-    | backups.Convert
-    | backups.Recover
-    | setup_sync.Sync
-    | automatic_patch_lists.AddPatchList
-    | setup_create.Create,
-    *,
-    connection: transport.SerialConnection | None = None,
+def copy_setups(
+    command: SetupCopy, *, connection: transport.SerialConnection | None = None
 ) -> None:
-    if connection is not None and not isinstance(command, SetupCopy):
-        raise ValueError('a supplied setup connection is supported for setup copy only')
-    if isinstance(command, setup_create.Create):
-        setup_create.run(command)
-        return
-    if isinstance(command, automatic_patch_lists.AddPatchList):
-        automatic_patch_lists.run(command)
-        return
-    if isinstance(command, SetupAddDoom):
-        if 'doom' not in backups.read_target(command.target).functions:
-            raise compiler_errors.CompilationError(
-                ['Doom is unavailable on this target']
-            )
-        with transport.SerialConnection(devices.select_port(command.port)) as serial:
-            client = transport.SetupClient(serial)
-            original = client.download(command.name)
-            updated = resolved.insert_doom_page(
-                original, command.region, command.before
-            )
-            if updated != original:
-                try:
-                    with command.backup.open('xb') as backup:
-                        backup.write(original)
-                except OSError as error:
-                    raise DownloadOutputError(str(error)) from error
-                client.copy(command.name, updated, overwrite=True)
-            print(
-                f'{command.name}: Doom before {command.before}, verified on the pedal'
-            )
-        return
-    if isinstance(command, setup_sync.Sync):
-        setup_sync.run(command)
-        return
-    if isinstance(command, backups.Backup):
-        backups.backup_pedal(command.directory, devices.select_port(command.port))
-        return
-    if isinstance(command, backups.Convert):
-        backups.prepare_restore(
-            command.directory,
-            command.destination,
-            backups.read_target(command.target),
-        )
-        print(f'Converted backup: {command.destination}')
-        return
-    if isinstance(command, backups.Recover):
-        if not 0 <= command.root <= 0xFFFFFFFF:
-            raise compiler_errors.CompilationError(
-                ['root must be between 0 and 4294967295']
-            )
-        with transport.SerialConnection(
-            devices.select_port(command.port)
-        ) as connection:
-            client = transport.SetupClient(connection)
-            client.ok(f'CNTRL DEPLOY RECOVER {command.root:08x}')
-            print(client.request('CNTRL STATUS'))
-        return
-    if isinstance(command, backups.Restore):
-        backups.restore_setups(
-            command.directory,
-            devices.select_port(command.port),
-            backups.read_target(command.target),
-            preserve_memory_estimates=command.preserve_memory_estimates,
-        )
-        return
-    if isinstance(command, backups.Verify):
-        backups.verify_after_flashing(
-            command.directory,
-            devices.select_port(command.port),
-            backups.read_target(command.target),
-            preserve_memory_estimates=command.preserve_memory_estimates,
-        )
-        return
-    if isinstance(command, history.History):
-        history.run(command)
-        return
-    overrides = None
-    expected_controller = None
-    project_root = None
-    if isinstance(command, SetupCopy) and len(command.document) == 1:
-        manifest = Path(command.document[0])
-        if manifest.name == project.PROJECT_FILE:
-            if command.target:
-                raise project.ProjectError('The project specifies its own controller.')
-            folder = manifest.resolve().parent
-            value = project.load(folder)
-            project.current_settings(folder, value)
-            expected_controller = value.controller
-            project_root = project.sync_root(folder)
-            target = controller_directory(value.controller) / 'target.toml'
-            sources, overrides = project.source_inputs(folder, value, target)
-            command = command.model_copy(
-                update={'document': sources.document, 'target': sources.target}
-            )
-    lock = (
-        writer_lock(
-            project_root or setup_sync.store(command), operation='setup sync operation'
-        )
-        if isinstance(command, SetupCopy)
-        else nullcontext()
-    )
-    with lock, ExitStack() as stack:
-        if (
-            isinstance(command, SetupCopy)
-            and not command.target
-            and not global_config.resolve_inputs(command).target
-        ):
+    """Deploy setup fixtures for hardware qualification."""
+    with (
+        writer_lock(setup_sync.store(command), operation='setup sync operation'),
+        ExitStack() as stack,
+    ):
+        if not command.target and not global_config.resolve_inputs(command).target:
             if connection is None:
                 connection = stack.enter_context(
                     transport.SerialConnection(devices.select_port(command.port))
@@ -385,187 +201,107 @@ def run_setup(
                     [f'Cannot infer the target: {error}. Specify --target explicitly.']
                 ) from error
             command = command.model_copy(update={'target': [str(target)]})
-        setup_transfer(
-            command,
-            connection,
-            overrides=overrides,
-            controller=expected_controller,
-            project_root=project_root,
-        )
+        deploy_setups(command, connection)
 
 
-def setup_transfer(
-    command: SetupRotate | SetupCopy | SetupDownload | SetupDelete,
+def deploy_setups(
+    command: SetupCopy,
     connection: transport.SerialConnection | None,
-    *,
-    overrides: dict[Path, bytes] | None = None,
-    controller: str | None = None,
-    project_root: Path | None = None,
 ) -> None:
-    if isinstance(command, SetupDelete):
-        if not command.names:
-            raise compiler_errors.CompilationError(
-                ['at least one setup name is required']
-            )
-        if not command.yes and not sys.stdin.isatty():
-            raise compiler_errors.CompilationError(
-                ['deletion requires an interactive confirmation or --yes/-y']
-            )
     assets: dict[str, dict[int, bytes]] = {}
     movies: dict[int, bytes] = {}
     trace = data_files.Trace()
-    bundle = (
-        compile_inputs(command, assets, movies, trace=trace, overrides=overrides)
-        if isinstance(command, SetupCopy)
-        else None
-    )
-    midi = midi_assets.collect(bundle.setups, trace.files) if bundle is not None else {}
+    bundle = compile_inputs(command, assets, movies, trace=trace)
+    midi = midi_assets.collect(bundle.setups, trace.files)
     with (
         nullcontext(connection)
         if connection is not None
         else transport.SerialConnection(devices.select_port(command.port)) as connection
     ):
         client = transport.SetupClient(connection)
-        if isinstance(command, SetupRotate):
-            client.ok(
-                'CNTRL SETUP BACKWARD' if command.backward else 'CNTRL SETUP FORWARD'
-            )
-        elif isinstance(command, SetupCopy):
-            assert bundle is not None
-            status = client.request('CNTRL STATUS')
-            if controller is not None:
-                live = zip_backup.controller(status)
-                if live != controller:
-                    raise project.ProjectError(
-                        f'This project is for {controller}. '
-                        f'The connected pedal is {live}.'
-                    )
-            client.require_transfer(
-                binary_format.Kind.setup, binary_format.Kind.bundle, status=status
-            )
-            compiled = bundle.setups
-            existing = {e.name.lower(): e.name for e in client.catalogue()}
-            errors = [
-                f'{n}: setup exists; use --overwrite/-o'
-                for n in compiled
-                if n.lower() in existing and not command.overwrite
-            ]
-            errors += [
-                f'{n}: differs only in case from {existing[n.lower()]}'
-                for n in compiled
-                if n.lower() in existing and existing[n.lower()] != n
-            ]
-            if errors:
-                raise compiler_errors.CompilationError(errors)
-            uploaded_names = bundle.names
-            bundle, upload_snapshot = setup_sync.prepare_upload(
-                command, bundle, trace, client, root=project_root
-            )
-            archive = source_archive.create(
-                command, trace, {n: bundle.setups[n] for n in uploaded_names}
-            )
-            bundle = setup_bundle.SetupBundle(
-                setups={
-                    n: source_archive.attach(d, archive) if n in uploaded_names else d
-                    for n, d in bundle.setups.items()
-                },
-                page_ram2=bundle.page_ram2,
-                memory=bundle.memory,
-                memory_margin=bundle.memory_margin,
-                metadata=bundle.metadata,
-            )
-            client.ok(f'CNTRL TIME {int(time.time())}')
-            failures: list[str] = []
-            unexpected: BaseException | None = None
-            try:
-                source_archive.upload(client, archive)
-                for name in bundle.names:
-                    for key, font in assets.get(name, {}).items():
-                        client.copy_font(key, font)
-                for data in movies.values():
-                    client.copy_movie(data)
-                for name, data in midi.items():
-                    client.copy_midi(name, data, command.overwrite)
-                setup_sync.check_upload(client, upload_snapshot.parent)
-                payload = bundle.pack()
-                client.copy_bundle(payload, command.overwrite or bool(existing))
-                report_bundle(bundle)
-            except (
-                *transport.USB_ERRORS,
-                transport.UsbTransferInputError,
-                setup_sync_store.SyncError,
-                setup_sync_store.SyncFileError,
-            ) as error:
-                failures.append(str(error))
-            except BaseException as error:
-                unexpected = error
-                raise
-            finally:
-                # Cancellation uses the serial connection's release path.
-                if unexpected is None or isinstance(unexpected, Exception):
-                    try:
-                        client.ok('CNTRL SETUP FINISH')
-                    except transport.USB_ERRORS as error:
-                        message = f'batch completion: {error}'
-                        if unexpected is None:
-                            failures.append(message)
-                        else:
-                            unexpected.add_note(message)
-            if failures:
-                raise compiler_errors.CompilationError(failures)
-            setup_sync.finish_upload(client, upload_snapshot, uploaded_names)
-        else:
-            entries = {e.name.lower(): e.name for e in client.catalogue()}
-            errors: list[str] = []
-            names: list[str] = []
-            requested = command.names
-            if isinstance(command, SetupDownload) and not requested:
-                requested = list(entries.values())
-            for n in requested:
+        status = client.request('CNTRL STATUS')
+        client.require_transfer(
+            binary_format.Kind.setup, binary_format.Kind.bundle, status=status
+        )
+        compiled = bundle.setups
+        existing = {e.name.lower(): e.name for e in client.catalogue()}
+        errors = [
+            f'{n}: setup exists; use --overwrite/-o'
+            for n in compiled
+            if n.lower() in existing and not command.overwrite
+        ]
+        errors += [
+            f'{n}: differs only in case from {existing[n.lower()]}'
+            for n in compiled
+            if n.lower() in existing and existing[n.lower()] != n
+        ]
+        if errors:
+            raise compiler_errors.CompilationError(errors)
+        uploaded_names = bundle.names
+        bundle, upload_snapshot = setup_sync.prepare_upload(
+            command, bundle, trace, client
+        )
+        archive = source_archive.create(
+            command, trace, {n: bundle.setups[n] for n in uploaded_names}
+        )
+        bundle = setup_bundle.SetupBundle(
+            setups={
+                n: source_archive.attach(d, archive) if n in uploaded_names else d
+                for n, d in bundle.setups.items()
+            },
+            page_ram2=bundle.page_ram2,
+            memory=bundle.memory,
+            memory_margin=bundle.memory_margin,
+            metadata=bundle.metadata,
+        )
+        client.ok(f'CNTRL TIME {int(time.time())}')
+        failures: list[str] = []
+        unexpected: BaseException | None = None
+        try:
+            source_archive.upload(client, archive)
+            for name in bundle.names:
+                for key, font in assets.get(name, {}).items():
+                    client.copy_font(key, font)
+            for data in movies.values():
+                client.copy_movie(data)
+            for name, data in midi.items():
+                client.copy_midi(name, data, command.overwrite)
+            setup_sync.check_upload(client, upload_snapshot.parent)
+            payload = bundle.pack()
+            client.copy_bundle(payload, command.overwrite or bool(existing))
+            report_bundle(bundle)
+        except (
+            *transport.USB_ERRORS,
+            transport.UsbTransferInputError,
+            setup_sync_store.SyncError,
+            setup_sync_store.SyncFileError,
+        ) as error:
+            failures.append(str(error))
+        except BaseException as error:
+            unexpected = error
+            raise
+        finally:
+            # Cancellation uses the serial connection's release path.
+            if unexpected is None or isinstance(unexpected, Exception):
                 try:
-                    data_files.validate_name(n)
-                except data_files.InvalidSetupName as error:
-                    errors.append(str(error))
-                if n.lower() not in entries:
-                    errors.append(f'{n}: no such setup')
-                elif entries[n.lower()] in names:
-                    errors.append(f'{n}: duplicate requested setup')
-                else:
-                    names.append(entries[n.lower()])
-            if not names:
-                errors.append('at least one setup name is required')
-            if errors:
-                raise compiler_errors.CompilationError(errors)
-            if isinstance(command, SetupDelete):
-                if not command.yes:
-                    print('Delete: ' + ', '.join(names))
-                    try:
-                        answer = input('Are you sure? [y/N] ')
-                    except EOFError:
-                        sys.exit('Input ended; setup deletion cancelled.')
-                    if answer.strip().lower() not in ('y', 'yes'):
-                        return
-                try:
-                    client.delete(names)
-                except transport.USB_ERRORS:
-                    try:
-                        remaining = {e.name.lower() for e in client.catalogue()}
-                        for n in names:
-                            if n.lower() not in remaining:
-                                print(
-                                    f'{n}: deleted before batch failure',
-                                    file=sys.stderr,
-                                )
-                    except transport.USB_ERRORS as error:
-                        print(
-                            f'Unable to verify partial deletion results: {error}',
-                            file=sys.stderr,
-                        )
-                    raise
-                print('Deleted: ' + ', '.join(names))
-            else:
-                files = download_files(client, names)
-                publish_download(files, command.output, command.force)
+                    client.ok('CNTRL SETUP FINISH')
+                except transport.USB_ERRORS as error:
+                    message = f'batch completion: {error}'
+                    if unexpected is None:
+                        failures.append(message)
+                    else:
+                        unexpected.add_note(message)
+        if failures:
+            raise compiler_errors.CompilationError(failures)
+        setup_sync.finish_upload(client, upload_snapshot, uploaded_names)
+
+
+def download_setups(
+    names: list[str], port: Path, output: Path, *, force: bool = False
+) -> None:
+    with transport.SerialConnection(port) as connection:
+        files = download_files(transport.SetupClient(connection), names)
+    publish_download(files, output, force)
 
 
 def download_files(
@@ -796,7 +532,7 @@ def main() -> None:
             verbose = request.verbose
             compiler_errors.verbose_validation.set(verbose)
             properties.run(request)
-            if not (request.help and request.path in (['setup'], ['project'])):
+            if not (request.help and request.path == ['project']):
                 return
             arguments = [request.path[0], '--help']
         with (
@@ -831,12 +567,10 @@ def main() -> None:
             report_bundle(compile_to_file(command, command.output))
             if (contact := device_globals.saved_contact()) is not None:
                 device_globals.sync_contact(contact, port=command.port)
-        elif isinstance(command, Songs):
-            songs.run(command.command)
-        elif isinstance(command, SetupCLI):
-            run_setup(command.command)
-        elif isinstance(command, zip_backup.ZipBackup):
-            zip_backup.run(command)
+        elif isinstance(command, history.History):
+            history.run(command)
+        elif isinstance(command, zip_backup.Backup):
+            zip_backup.run_backup(command)
         elif isinstance(command, factory.Factory):
             factory.run(command.command)
         elif isinstance(command, device_globals.GlobalCLI):
@@ -886,7 +620,6 @@ def main() -> None:
         midi_assets.MidiAssetMissingError,
         models.MidiFilenameError,
         project.ProjectError,
-        setup_create.SetupCreationCancelled,
         setup_sync_store.SyncError,
         setup_sync_store.SyncFileError,
         songs.SongLibraryError,

@@ -4,11 +4,14 @@ An instrument file is your address book for one synthesizer. It tells CNTRL wher
 
 ## Start a new project
 
-In a new folder, run `cntrl setup create` to make a setup and instrument files. For this example, name the instrument `keys`. Enter the output name and the receiving channel for each instrument. Leave the next name blank to finish. Review the files before confirming. The wizard leaves existing files alone.
+In a new folder, run `cntrl project create mc6-pro`, using your controller’s
+model. Create an `instr/` directory and save the instrument below in
+`instr/keys.toml`. Use the MIDI output and channel for your instrument.
 
 ## Name the sounds
 
-Suppose the instrument’s first three programs are Piano, a sound you don’t use, and Strings. Edit the existing table in `instr/keys.toml`. Match the alias, output and channel to your rig.
+Suppose the instrument’s first three programs are Piano, a sound you don’t
+use, and Strings.
 
 ```toml
 [instruments.keys]
@@ -28,15 +31,18 @@ banks = [['Piano', 'Flute'], ['Bass', 'Strings']]
 
 ## Use the file
 
-The wizard lists the file in the main setup. If you created the fragment yourself, add this at the top of the setup, before any tables.
+Add the instrument to the project. Give the setup a patch list that includes
+every named program on `keys`.
 
-```toml
-instrument_files = ['instr/keys.toml']
+```sh
+cntrl --offline project.configs.instr += instr/keys.toml
+cntrl --offline setup.Live = '{}'
+cntrl --offline setup.Live.patch_lists.Keys = '{instrument = "keys"}'
 ```
 
-Paths are relative to the file containing the reference. Run `cntrl setup add-patch-list show.toml` with your setup filename to choose sounds.
-
-Preview your setup with `cntrl emulate show.toml` using the same filename. Browse to Strings and press A. Look for `c0 02` in **MIDI and errors**. That selects the third program even though only two names appear.
+Preview with `cntrl emulate cntrl-project.toml`. Browse to Strings and
+press A. Look for `c0 02` in **MIDI and errors**. That selects the third
+program even though only two names appear.
 
 ## Name MIDI controllers
 

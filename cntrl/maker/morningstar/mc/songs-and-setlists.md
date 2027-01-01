@@ -144,24 +144,14 @@ a step index within the current song. Empty positions track the following set
 entry without an active song. Edits adjust these indices; undo restores
 the previous positions. There are no song, step or setlist-entry IDs.
 
-```bash
-uv run --frozen cntrl songs copy songs.toml \
-  --target cntrl/maker/morningstar/mc/browser-target.json \
-  --port /dev/cu.usbmodem144682801
-uv run --frozen cntrl songs download ./downloaded --port /dev/cu.usbmodem144682801
-```
+Add the library to a project with `cntrl --offline project.configs.song += songs.toml`.
+Add any setups it references under their project names. Then check the State
+with `cntrl project preview`.
 
-Copy requires `--overwrite` to replace an existing library and `--target` to
-compile its patches, including inline-only libraries. Referenced documents
-must accompany the library as `DOCUMENT.toml`, for example `pman.toml` beside
-`songs.toml`. They use the normal setup copy path, including font assets and its
-existing overwrite checks. Downloads include those documents and their fonts.
-A reference uses the setup's name on the pedal, rather than a host absolute path.
-
-Close the song editor before computer transfers. Transfers verify the library's
-CRC and perform byte-for-byte read-back. An incomplete library upload is not
-committed. Source setup copies and the library replacement are separate commits;
-a later failure does not roll back successfully copied source setups.
+Close the song editor before transferring the State. Use `cntrl project sync`
+to review edits made on the pedal. Use `cntrl project copy` to back up the
+pedal and replace the active State, including its song library, after
+confirmation.
 
 ## SD storage and working memory
 

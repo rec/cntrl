@@ -26,6 +26,7 @@ from . import (
     compiler_wire,
     data_files,
     device_globals,
+    devices,
     global_overlay,
     history,
     midi_assets,
@@ -52,13 +53,6 @@ class BackupError(ValueError):
 
 class BackupDirectoryExists(FileExistsError):
     """A new backup could not be started because its directory already exists."""
-
-
-class Backup(BaseModel, frozen=True):
-    """Save setups, history, assets, songs and selection to a new directory."""
-
-    directory: Annotated[Path, tyro.conf.Positional]
-    port: Path | None = None
 
 
 class Restore(BaseModel, frozen=True):
@@ -95,6 +89,33 @@ class Recover(BaseModel, frozen=True):
 
     port: Path | None = None
     root: int = Field(ge=0, le=0xFFFFFFFF)
+
+
+def run(command: Restore | Verify | Convert | Recover) -> None:
+    if isinstance(command, Convert):
+        prepare_restore(
+            command.directory,
+            command.destination,
+            read_target(command.target),
+        )
+        print(f'Converted backup: {command.destination}')
+        return
+    port = devices.select_port(command.port)
+    if isinstance(command, Recover):
+        with transport.SerialConnection(port) as connection:
+            client = transport.SetupClient(connection)
+            client.ok(f'CNTRL DEPLOY RECOVER {command.root:08x}')
+            print(client.request('CNTRL STATUS'))
+        return
+    operation = (
+        restore_setups if isinstance(command, Restore) else verify_after_flashing
+    )
+    operation(
+        command.directory,
+        port,
+        read_target(command.target),
+        preserve_memory_estimates=command.preserve_memory_estimates,
+    )
 
 
 class ConvertedFile(BaseModel, frozen=True):
@@ -231,6 +252,7 @@ def backup_pedal(
     *,
     snapshot: bool = False,
     include_sources: bool = True,
+    include_revisions: bool = True,
 ) -> None:
     _create_directory(directory)
     write_record(directory / 'backup-pending.toml', {'complete': False})
@@ -268,11 +290,20 @@ def backup_pedal(
         _write_file(directory / 'status.txt', status.encode())
         if ' starts=' in status:
             _write_file(directory / 'starts.toml', client.download_starts())
-        backup_stored_assets(client, directory)
+        report = backup_stored_assets(client, directory)
+        if include_revisions:
+            for entry in history.revision_files(report):
+                path = Path(entry.path)
+                number = history.revision_number(path)
+                content = client.download_revision(number)
+                history.unpack_state(number, content)
+                destination = directory / 'raw/cntrl/revisions' / path.name
+                with sync_files():
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                _write_file(destination, content)
         languages_valid = True
         archived_languages: list[Path] = []
         if 'language=1' in status.split():
-            report = _read_model(directory / 'storage.toml', storage_info.StorageInfo)
             language_root = (persistent_prefix(status) or '/cntrl/') + 'languages'
             for entry in report.entries:
                 stored = Path(entry.path)
@@ -516,6 +547,8 @@ def backup_state(client: transport.SetupClient, directory: Path, status: str) ->
             )
         ):
             continue
+        if logical.startswith('/cntrl/revisions/'):
+            continue
         asset = Path(logical)
         with sync_files():
             if (
@@ -587,7 +620,9 @@ def backup_assets(
             save_asset(destination, client.download_midi(name))
 
 
-def backup_stored_assets(client: transport.SetupClient, directory: Path) -> None:
+def backup_stored_assets(
+    client: transport.SetupClient, directory: Path
+) -> storage_info.StorageInfo:
     """Save readable stored assets, including those used only by older snapshots."""
 
     report = storage_info.scan(client)
@@ -648,6 +683,8 @@ def backup_stored_assets(client: transport.SetupClient, directory: Path) -> None
             directory / 'unavailable-assets.txt',
             ('\n'.join(unavailable) + '\n').encode(),
         )
+
+    return report
 
 
 def _write_file(path: Path, data: bytes) -> None:
@@ -874,10 +911,22 @@ def restore_setups(
         else:
             backup_pedal(recovery, port, connection)
         current_overlay = recovery / 'device-globals.toml'
-        if not snapshot and restored_globals is None and _exists(current_overlay):
-            restored_globals = device_globals.load_saved(
+        if _exists(current_overlay):
+            current_settings = device_globals.load_saved(
                 current_overlay, read_sync_file(current_overlay)
             )
+            if not snapshot and restored_globals is None:
+                restored_globals = current_settings
+            if (
+                snapshot
+                and restored_globals
+                and restored_globals.name_and_contact is None
+                and current_settings.name_and_contact
+            ):
+                # GLOBAL PUT retains the existing contact when omitted.
+                restored_globals = restored_globals.model_copy(
+                    update={'name_and_contact': ''}
+                )
         language_packs = {} if snapshot else read_language_packs(recovery)
         language_packs.update(data.languages)
         recovery_manifest = _read_model(recovery / 'backup.toml', BackupManifest)
@@ -972,6 +1021,14 @@ def restore_setups(
             set(history.reserved_numbers(directory))
             | (set(history.reserved_numbers(recovery)) if not snapshot else set())
         )
+        state_revisions = _glob(directory / 'raw/cntrl/revisions', '*.rev')
+        for path in state_revisions:
+            number = history.revision_number(path)
+            content = read_sync_file(path)
+            history.unpack_state(number, content)
+            existing = recovery / 'raw/cntrl/revisions' / path.name
+            if _exists(existing) and read_sync_file(existing) != content:
+                raise BackupError(f'State revision {number} conflicts with the pedal')
         report_path = recovery / 'storage.toml'
         if _exists(report_path):
             report = _read_model(report_path, storage_info.StorageInfo)
@@ -979,6 +1036,9 @@ def restore_setups(
             lengths.extend([len(library) + 28, len(library) + 28, len(undo) + 28])
             lengths.extend(len(history.pack_revision(n, r, d)) for n, r, d in revisions)
             stored = {e.path for e in report.entries if not e.directory}
+            for path in state_revisions:
+                if f'/cntrl/revisions/{path.name}' not in stored:
+                    lengths.append(len(read_sync_file(path)))
             for path in _glob(directory / 'raw/cntrl/source', '*.bin'):
                 if f'/cntrl/source/{path.name}' not in stored:
                     with sync_files():
@@ -1023,6 +1083,8 @@ def restore_setups(
             content = read_sync_file(p)
             source_archive.read(content)
             client.copy_source(p.stem, content)
+        for path in state_revisions:
+            client.copy_revision(history.revision_number(path), read_sync_file(path))
         if minimum_starts:
             client.ok(f'CNTRL STARTS ENSURE {minimum_starts}')
         if active_ready:
@@ -1177,6 +1239,13 @@ def verify_after_flashing(
         for p in _glob(directory / 'raw/cntrl/languages', '*.bin'):
             if client.download_language(p.stem) != read_sync_file(p):
                 raise BackupError(f'{p.name}: language pack differs from the backup')
+        for path in _glob(directory / 'raw/cntrl/revisions', '*.rev'):
+            if client.download_revision(
+                history.revision_number(path)
+            ) != read_sync_file(path):
+                raise BackupError(
+                    f'{path.name}: State revision differs from the backup'
+                )
         listed: dict[str, list[history.Revision]] = {}
         for name, revision, data in read_history_binaries(directory):
             _, expected = history.normalize_revision(

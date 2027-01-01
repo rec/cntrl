@@ -10,7 +10,9 @@ from cntrl.browser import (
     backups,
     cli,
     device_settings,
+    global_overlay,
     project,
+    project_copy,
     project_history,
     project_songs,
     project_sync,
@@ -24,39 +26,49 @@ from cntrl.firmware.distribution import controller_directory
 
 
 @pytest.mark.parametrize(
-    ('on_pedal', 'state'),
+    ('library', 'contact', 'state'),
     [
-        (b'previous bundle', project_sync.UploadState.unchanged),
-        (b'prepared bundle', project_sync.UploadState.verified),
-        (b'unexpected bundle', project_sync.UploadState.changed),
+        (b'old', 'Owner', project_sync.UploadState.unchanged),
+        (b'new', 'Owner', project_sync.UploadState.verified),
+        (b'new', 'Other', project_sync.UploadState.changed),
     ],
 )
-def test_interrupted_setup_copy_checks_the_pedal_before_finishing(
+def test_interrupted_copy_checks_songs_and_preferences_before_advancing_baseline(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    on_pedal: bytes,
+    library: bytes,
+    contact: str,
     state: project_sync.UploadState,
 ) -> None:
-    snapshot = tmp_path / 'upload-example' / 'uploaded'
-    snapshot.mkdir(parents=True)
-    (snapshot.parent / 'bundle.before').write_bytes(b'previous bundle')
-    pending = project_sync.PendingUpload(
-        controller='mc6-pro',
-        name='default',
-        snapshot=snapshot,
-        uploaded=['default'],
-        checksum=digest(b'prepared bundle'),
+    backup = tmp_path / 'copy-example' / 'before.zip'
+    backup.parent.mkdir()
+    before = project_copy.Image(
+        setups={},
+        selected='',
+        library=b'old',
+        preferences=global_overlay.Overlay(name_and_contact='Owner'),
     )
-    finish = Mock()
-    monkeypatch.setattr(setup_sync, 'finish_upload', finish)
+    pending = project_copy.PendingCopy(
+        controller='mc6-pro',
+        backup=backup,
+        before=before.checksum(),
+        after=before.model_copy(update={'library': b'new'}).checksum(),
+    )
+    journal = tmp_path / 'copy-pending.toml'
+    journal.write_text(tomlkit.dumps(pending.model_dump(mode='json')))
     client = Mock()
     client.request.return_value = 'CNTRL STATUS model=mc6-pro'
-    client.download_bundle.return_value = on_pedal
+    client.catalogue.return_value = []
+    client.current.return_value = ''
+    client.global_settings.return_value = global_overlay.Overlay(
+        name_and_contact=contact
+    )
+    monkeypatch.setattr(songs, 'download', Mock(return_value=library))
     assert pending.check(client) == state
-    if state == project_sync.UploadState.verified:
-        finish.assert_called_once_with(client, snapshot, ['default'])
-    else:
-        finish.assert_not_called()
+    assert (tmp_path / 'base.toml').exists() == (
+        state == project_sync.UploadState.verified
+    )
+    assert not journal.exists()
 
 
 @pytest.mark.parametrize('inherit', [False, True])

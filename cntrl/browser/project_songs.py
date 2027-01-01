@@ -1,13 +1,17 @@
 """Author and prepare a project's song library."""
 
 import struct
+from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
 from zlib import crc32
+
+from pydantic import JsonValue
 
 from ..file_lock import writer_lock
 from . import data_files, device_globals, models, project, songs
 from .setup_sync_store import digest, replace, save_asset
-from .state import Layer
+from .state import Layer, Section
 
 LIBRARY_FILE = Path('song/library.toml')
 
@@ -141,13 +145,9 @@ def add_song(folder: Path, name: str, steps: list[str], target: models.Target) -
                 'Choose patches that are in the current setup.'
             )
         combine(library.patches, {n: settings.patches[n] for n in steps})
-        layer = value.song.edit(
-            {
-                f'songs.{name}': {'name': name, 'patches': [*steps]},
-            },
-            [],
+        updated_entry(folder, value, 'songs', name, {'patches': steps}, target).save(
+            folder
         )
-        save(folder, value, layer, target)
 
 
 def add_setlist(
@@ -162,10 +162,53 @@ def add_setlist(
             raise songs.SongLibraryError(f'A setlist named {name} already exists.')
         if not entries or set(entries) - {s.name for s in library.songs}:
             raise songs.SongLibraryError('Choose songs that are in the library.')
-        layer = value.song.edit(
-            {f'setlists.{name}': {'name': name, 'songs': [*entries]}}, []
+        updated_entry(folder, value, 'setlists', name, {'songs': entries}, target).save(
+            folder
         )
-        save(folder, value, layer, target)
+
+
+def updated_entry(
+    folder: Path,
+    value: project.Project,
+    collection: str,
+    name: str,
+    fields: Mapping[str, object] | None,
+    target: models.Target,
+) -> project.Project:
+    field = f'{collection}.{name}'
+    entries: dict[str, JsonValue] = {}
+    removals: list[str] = []
+    if fields is None:
+        if collection == 'songs':
+            using_song = [
+                s.name for s in resolve(folder, value).setlists if name in s.songs
+            ]
+            if using_song:
+                raise songs.SongLibraryError(
+                    f'Remove {name} from these setlists first: {", ".join(using_song)}.'
+                )
+        if (
+            collection == 'setlists'
+            and project.device_document(folder, value).get('startup_set') == name
+        ):
+            raise songs.SongLibraryError('Clear the startup set before removing it.')
+        removals.append(field)
+    else:
+        project.check_identifier(name, 'song library')
+        songs.text(name, 64)
+        if fields.get('name', name) != name:
+            raise songs.SongLibraryError('Use the name from the property path.')
+        model = songs.Song if collection == 'songs' else songs.Setlist
+        entry = model.model_validate({**fields, 'name': name})
+        entries[field] = cast(
+            JsonValue,
+            entry.model_dump(mode='json', exclude_none=True, exclude_unset=True),
+        )
+    updated = project.updated_state(
+        folder, value, Section.song, edits=entries, removed=removals
+    )
+    encode(folder, resolve(folder, updated), target)
+    return updated
 
 
 def preview_storage(folder: Path, kind: str) -> Path:
@@ -214,20 +257,14 @@ def combine(original: dict[str, object], added: dict[str, object]) -> dict[str, 
     return original | added
 
 
-def save(
-    folder: Path, value: project.Project, layer: Layer, target: models.Target
-) -> None:
-    updated = value.model_copy(update={'song': layer})
-    encode(folder, resolve(folder, updated), target)
-    updated.save(folder)
-
-
 def encode(
     folder: Path,
     library: songs.Library,
     target: models.Target,
     assets: dict[int, bytes] | None = None,
     movies: dict[int, bytes] | None = None,
+    *,
+    trace: data_files.Trace | None = None,
 ) -> bytes:
     return songs.encode(
         library,
@@ -235,4 +272,5 @@ def encode(
         assets=assets,
         movie_assets=movies,
         authoring=data_files.DataFile(name='Songs', paths=[folder / LIBRARY_FILE]),
+        trace=trace,
     )

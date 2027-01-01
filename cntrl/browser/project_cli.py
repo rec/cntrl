@@ -7,10 +7,11 @@ from typing import Annotated
 import tyro
 from pydantic import BaseModel, Field
 
+from ..file_lock import writer_lock
 from ..firmware.distribution import controller_directory
 from ..target_process import TargetAdapterError
 from . import devices, models, project, project_copy, project_history, project_sync
-from .setup_sync_store import read_review
+from .setup_sync_store import read_review, recover
 
 
 class Create(BaseModel, frozen=True):
@@ -45,11 +46,13 @@ class Publish(WebState, frozen=True):
 
 
 class Sync(BaseModel, frozen=True):
-    """Review the whole pedal State or apply a review to this project."""
+    """Review the pedal State, apply a review or recover an interrupted apply."""
 
     port: Path | None = None
     folder: Path = Path('.')
     apply: Path | None = None
+    recover: Path | None = None
+    """Restore the files and baseline recorded in an interrupted apply journal."""
 
 
 class SaveChanges(BaseModel, frozen=True):
@@ -77,6 +80,19 @@ def run(
     command: Create | Copy | Sync | SaveChanges | Preview | Publish,
 ) -> None:
     folder = command.folder.resolve()
+    if isinstance(command, Sync) and command.recover is not None:
+        if command.apply is not None or command.port is not None:
+            raise project.ProjectError(
+                '--recover uses the journal. Omit --apply and --port.'
+            )
+        path = (folder / command.recover).resolve()
+        project_folder = path.parent.parent.parent
+        if project.sync_root(project_folder) == path.parent:
+            with writer_lock(project_folder / '.cntrl', operation='recover State'):
+                recover(path)
+        else:
+            recover(path)
+        return
     if isinstance(command, (Preview, Publish)):
         from ..emulator import web_state
 

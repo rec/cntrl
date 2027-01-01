@@ -1,12 +1,10 @@
 """A download refuses the entire batch when any destination already exists."""
 
-import sys
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-import tyro
 
 from cntrl.browser import (
     cli,
@@ -79,19 +77,6 @@ def test_unwritable_directory_shape_is_detected_before_any_file_is_written(
     assert (tmp_path / 'fonts').read_bytes() == b'not a directory'
 
 
-def test_download_options_default_to_all_setups_and_current_directory() -> None:
-    command = tyro.cli(cli.SetupDownload, args=['--port', 'device'])
-    assert command.names == []
-    assert command.output == Path('.')
-    assert command.force is False
-    command = tyro.cli(
-        cli.SetupDownload, args=['Show', '-o', 'destination', '-f', '--port', 'device']
-    )
-    assert command.names == ['Show']
-    assert command.output == Path('destination')
-    assert command.force is True
-
-
 def test_output_failure_names_destination_and_removes_temporary_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -106,7 +91,7 @@ def test_output_failure_names_destination_and_removes_temporary_file(
 
 
 @pytest.mark.parametrize('error_type', [ValueError, OSError])
-def test_download_cli_preserves_unexpected_failures(
+def test_download_preserves_unexpected_failures(
     monkeypatch: pytest.MonkeyPatch, error_type: type[Exception]
 ) -> None:
     failure = error_type('unexpected download failure')
@@ -117,11 +102,8 @@ def test_download_cli_preserves_unexpected_failures(
     monkeypatch.setattr(transport, 'SerialConnection', Mock(return_value=nullcontext()))
     monkeypatch.setattr(transport, 'SetupClient', Mock(return_value=client))
     monkeypatch.setattr(cli, 'download_files', Mock(side_effect=failure))
-    monkeypatch.setattr(
-        sys, 'argv', ['cntrl', 'setup', 'download', 'Show', '--port', '/unused']
-    )
     with pytest.raises(error_type) as caught:
-        cli.main()
+        cli.download_setups(['Show'], Path('/unused'), Path('.'))
     assert caught.value is failure
 
 

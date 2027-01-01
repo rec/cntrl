@@ -1,9 +1,6 @@
 """Songs serialize both selection kinds and exchange with the real C++ receiver."""
 
-import io
 import struct
-import sys
-from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock
 from zlib import crc32
@@ -14,7 +11,6 @@ from PIL import Image
 
 from cntrl.browser import (
     binary_format,
-    cli,
     compiler_errors,
     compiler_inputs,
     data_files,
@@ -47,32 +43,6 @@ def test_automatic_title_color_uses_the_pixels_under_the_letters(
         song_artwork.title_contrast('Title', 160, 64, bitmap, None, compact=False)
         == mode
     )
-
-
-def test_new_song_starts_with_a_scene_by_default(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = tmp_path / 'First Light.toml'
-    monkeypatch.setattr(sys, 'argv', ['cntrl', 'songs', 'new', str(path)])
-    cli.main()
-    document = compiler_inputs.read_document(path)
-    assert document['patches'] == {'Verse': {'display_name': 'Verse', 'scene': {}}}
-    assert document['songs'] == [{'name': 'First Light', 'patches': ['Verse']}]
-
-
-def test_new_song_reuses_scene_definitions(
-    tmp_path: Path, target: models.Target
-) -> None:
-    path = tmp_path / 'First Light.toml'
-    command = songs.New(document=path, scenes=['Verse', 'Chorus', 'Verse'])
-    songs.run(command)
-    library = songs.Library.model_validate(compiler_inputs.read_document(path))
-    assert list(library.patches) == ['Verse', 'Chorus']
-    assert library.patches['Verse'] == {'display_name': 'Verse', 'scene': {}}
-    restored = songs.decode(songs.encode(library, target))
-    assert restored.songs[0].patches[0] == restored.songs[0].patches[2]
-    with pytest.raises(songs.SongLibraryError, match='exists'):
-        songs.run(command)
 
 
 def test_repeated_scenes_keep_song_presentation_and_navigation(
@@ -640,66 +610,3 @@ def test_bad_song_library_header_stops_before_reading_payload(reply: str) -> Non
     with pytest.raises(transport.UsbReplyError, match='invalid song library response'):
         songs.download(client)
     client.request_data.assert_not_called()
-
-
-@pytest.mark.parametrize('bad_document', [None, '[invalid'])
-def test_song_copy_reports_a_bad_source_before_opening_usb(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad_document: str | None
-) -> None:
-    path = tmp_path / 'library.toml'
-    if bad_document is not None:
-        path.write_text(bad_document)
-    connect = Mock(side_effect=AssertionError('unexpected USB open'))
-    monkeypatch.setattr(transport, 'SerialConnection', connect)
-    monkeypatch.setattr(
-        sys, 'argv', ['cntrl', 'songs', 'copy', str(path), '--port', '/unused']
-    )
-    with pytest.raises(SystemExit, match='library.toml'):
-        cli.main()
-    connect.assert_not_called()
-
-
-@pytest.mark.parametrize('error_type', [ValueError, OSError])
-def test_song_cli_preserves_unexpected_failures(
-    monkeypatch: pytest.MonkeyPatch, error_type: type[Exception]
-) -> None:
-    failure = error_type('unexpected song library failure')
-    monkeypatch.setattr(songs, 'run', Mock(side_effect=failure))
-    monkeypatch.setattr(
-        sys, 'argv', ['cntrl', 'songs', 'download', 'output', '--port', '/unused']
-    )
-    with pytest.raises(error_type) as caught:
-        cli.main()
-    assert caught.value is failure
-
-
-def test_downloaded_song_source_preserves_unicode(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from cntrl.browser import cli
-
-    monkeypatch.setattr(
-        io, 'text_encoding', lambda encoding, *args: encoding or 'cp1252'
-    )
-    original = library()
-    value = original.model_copy(
-        update={
-            'songs': [
-                songs.Song(
-                    name='Simple',
-                    patches=[original.songs[0].patches[0] | {'display_name': 'Café А'}],
-                )
-            ],
-            'setlists': [],
-        }
-    )
-    monkeypatch.setattr(
-        cli.transport, 'SerialConnection', lambda *a, **k: nullcontext(Mock())
-    )
-    data = songs.encode(songs.Library())
-    monkeypatch.setattr(songs, 'download', lambda client: data)
-    monkeypatch.setattr(songs, 'decode', lambda data: value)
-    songs.run(songs.Download(directory=tmp_path, port=Path('unused')))
-    path = tmp_path / 'songs.toml'
-    assert 'Café А'.encode() in path.read_bytes()
-    assert songs.Library.model_validate(compiler_inputs.read_document(path)) == value

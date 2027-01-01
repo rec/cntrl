@@ -58,6 +58,17 @@ class Image(BaseModel, frozen=True):
             preferences=client.global_settings(),
         )
 
+    @classmethod
+    def from_snapshot(cls, folder: Path) -> 'Image':
+        return cls(
+            setups=backups.read_setup_binaries(folder),
+            selected=(folder / 'selected.txt').read_text(),
+            preferences=device_globals.load(
+                (folder / 'device-globals.toml').read_bytes()
+            ),
+            library=(folder / 'songs.bin').read_bytes(),
+        )
+
     def checksum(self) -> str:
         items = [
             digest(self.library),
@@ -286,6 +297,7 @@ def copy(
     *,
     assignment: tuple[project.Project, project.Project] | None = None,
     on_saved: Callable[[], None] | None = None,
+    confirm_changes: bool = False,
 ) -> str:
     folder = folder.resolve()
     root = project.sync_root(folder)
@@ -344,7 +356,7 @@ def copy(
             review = confirmation(
                 before, prepared.image, root, clear_undo=clear_undo, matched=matched
             )
-            if (not matched or clear_undo) and not confirm(review):
+            if (confirm_changes or not matched or clear_undo) and not confirm(review):
                 if assignment:
                     raise SyncError(
                         'Assignment cancelled. Project and pedal '
@@ -368,16 +380,13 @@ def copy(
                     saved, backups.read_target(target), zip_snapshot=True
                 )
                 if (
-                    backups.read_setup_binaries(saved) != before.setups
+                    Image.from_snapshot(saved) != before
                     or (
                         (saved / 'songs-undo.bin').read_bytes()
                         if (saved / 'songs-undo.bin').exists()
                         else b''
                     )
                     != undo
-                    or original.selected != before.selected
-                    or original.preferences != before.preferences
-                    or (saved / 'songs.bin').read_bytes() != before.library
                 ):
                     raise SyncError(
                         'The pedal changed during backup. Review the copy again.'

@@ -1,6 +1,9 @@
 # Put your first setup on the pedal
 
-After [trying show.toml](patches.md) on your computer, copy it to a [pedal running CNTRL](firmware.md). Copying adds the setup to the pedal’s collection. Selecting it makes it the one you play.
+After [trying show.toml](patches.md) on your computer, add it to a project.
+Copy the project’s State to a [pedal running CNTRL](firmware.md) to play it.
+State includes all the setups, the selected setup, the song library and
+device preferences.
 
 ## Identify the pedal
 
@@ -8,28 +11,40 @@ Connect the pedal to the computer by USB. Close the emulator and any editor or t
 
 Use `--port` to select an endpoint explicitly, for example `--port COM4` on Windows, `--port /dev/cu.usbmodem1234` on macOS, or `--port /dev/ttyACM0` on Linux. Use it in scripts when several pedals are connected.
 
-CNTRL normally chooses the **target** file from the connected pedal’s controller model. To choose a file explicitly, pass `--target`. For the bundled MC6 Pro target, use `cntrl/maker/morningstar/mc/distribution/target.toml` from the repository root. Leave the target file beside its fonts.
+For commands such as `compile` that need a controller target file, the
+bundled MC6 Pro target is
+`cntrl/maker/morningstar/mc/distribution/target.toml` from the repository root.
+Leave the target file beside its fonts.
 
 ## Copy, check and play
 
-Run these commands from the directory containing `show.toml`. Stop if a command reports an error.
+Run these commands from the directory containing `show.toml`. Use the
+controller model of your pedal and skip the first command if you already
+have a project.
 
 ```sh
-cntrl setup copy show.toml
-cntrl setup
+cntrl project create mc6-pro
+cntrl --offline project.configs.setup.show += show.toml
 ```
 
-Look for `show` in the list. If it already existed, [check for edits on the pedal](sync.md) before adding `--overwrite` to the copy command. Other setups stay on the pedal.
+The assignment adds `show.toml` and selects `show`. Run `cntrl project` to
+check the result. If you have setups, songs or preferences on the pedal
+that you want to keep, [bring them into the project](sync.md) before copying.
 
 ```sh
-cntrl setup.current=show
+cntrl project copy
 ```
 
-Find Live in Browser. Press B to highlight Flute and A to send it. Play a note on your instrument to check the sound.
+Review the listed changes before confirming. CNTRL backs up the pedal and
+replaces its whole State. Find Live in Browser, press B to highlight Flute
+and press A to send it. Play a note on your instrument to check the sound.
 
 ## Work from another computer
 
-Use `cntrl setup download -o recovered` to get editable files in a fresh directory. Keep the TOML files and their assets together. For an earlier version, see [revision history](setup-revision-history.md). To save the whole collection and preferences, [make a ZIP backup](backup.md).
+Open a copy of the project or create an empty one for the same controller.
+Use [project sync](sync.md) to recover setups and other State from the
+pedal into editable files. To keep a snapshot for recovery,
+[make a ZIP backup](backup.md).
 
 ## Organize more than one setup
 

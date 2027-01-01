@@ -171,7 +171,7 @@ def check_pending(root: Path) -> None:
         pending = (root / 'pending.toml').exists()
     if pending:
         raise SyncError(
-            f'interrupted apply: cntrl setup sync --recover {root / "pending.toml"}'
+            f'interrupted apply: cntrl project sync --recover "{root / "pending.toml"}"'
         )
 
 

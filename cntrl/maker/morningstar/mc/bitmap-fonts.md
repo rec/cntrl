@@ -110,7 +110,7 @@ when combining several documents with `+`. Names must differ from built-in font
 names. A declaration can be selected anywhere `font_name` is supported, including
 page and line styles.
 
-The normal `cntrl setup copy` command shapes text with HarfBuzz and rasterizes
+The `cntrl project copy` command shapes text with HarfBuzz and rasterizes
 it with FreeType on the development machine. Only glyphs actually used by the
 show, at the sizes selected by automatic fitting, are uploaded to
 `/cntrl/fonts/` on the pedal's SD card. The bundled families instead use their
@@ -170,8 +170,8 @@ The SD card itself also uses flash storage; this feature avoids firmware writes,
 not all flash writes.
 
 `cntrl compile --output PATH` also writes assets under `fonts/` beside its binary
-output. `cntrl setup download` downloads the show's bitmap assets beside its TOML,
-with declarations pointing to those `.cfont` files. They can be recompiled with
+output. When `cntrl project sync` imports a setup, it recovers that setup’s
+bitmap assets and the declarations pointing to those `.cfont` files. They can be recompiled with
 their existing text, sizes and styling without the original outline fonts.
 Adding text or choosing a size absent from a subset requires rebuilding with
 the original TTF/OTF file. Original outline files are not stored on the pedal.
@@ -240,17 +240,19 @@ the screensaver and startup animation. Initially the candidate display shows
 the samples. It uses the normal performance controls; pressing C sends program
 1 on DIN MIDI channel 1, so viewing the demo does not require pressing C.
 
-Compile and copy it as a separate named setup:
+Use your project folder. Add the demo as a named setup, then either preview
+it on the computer or copy the project’s State to the pedal.
 
 ```bash
-uv run --frozen cntrl setup copy cntrl/maker/morningstar/mc/font-demo.toml \
-  --target cntrl/maker/morningstar/mc/browser-target.json \
-  --port /dev/cu.usbmodem144682801
-uv run --frozen cntrl setup.current=font-demo --port /dev/cu.usbmodem144682801
+cntrl --offline project.configs.setup.font-demo += PATH_TO_FONT_DEMO
+cntrl project preview
 ```
 
-Return to the saved performance setup with `cntrl setup.current=pman --port
-/dev/cu.usbmodem144682801`, or select it through the pedal's A+D management menu.
+Replace `PATH_TO_FONT_DEMO` with the path to `font-demo.toml` in the
+repository. If copying to the pedal, first import any setups you want to keep
+with `cntrl project sync`. Then use `cntrl project copy` and confirm only after
+checking the proposed replacements and removals. Return to your performance
+setup with `cntrl setup.current=pman` if it is in the project.
 [Firmware installation](firmware-distribution.md) preserves dual boot by
 composing the combined stock/CNTRL image.
 

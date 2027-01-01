@@ -4,11 +4,10 @@ from collections.abc import MutableMapping
 from difflib import unified_diff
 from pathlib import Path
 from tempfile import mkdtemp
-from typing import Annotated, cast
+from typing import cast
 
 import tomlkit
-import tyro
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 from tomlkit.exceptions import ParseError
 
 from ..file_lock import writer_lock
@@ -22,7 +21,6 @@ from . import (
     data_files,
     device_globals,
     device_settings,
-    devices,
     global_config,
     global_overlay,
     models,
@@ -59,7 +57,6 @@ from .setup_sync_store import (
     publish,
     read_review,
     read_sync_file,
-    recover,
     sync_files,
     write_record,
 )
@@ -67,20 +64,6 @@ from .setup_sync_store import (
 
 class UploadReviewRequired(SyncError):
     """The copy would replace changes that have not been reviewed."""
-
-
-class Sync(data_files.Sources, frozen=True):
-    """Preview saved pedal edits, then apply a reviewed TOML report to source files.
-
-    Edit each unresolved choice in review.toml to host or pedal, then use --apply.
-    --recover restores the originals from an interrupted apply.
-    """
-
-    document: Annotated[list[str], tyro.conf.Positional] = Field(default_factory=list)
-    target: list[str] = Field(default_factory=list)
-    port: Path | None = None
-    apply: Path | None = None
-    recover: Path | None = None
 
 
 def canonical(data: bytes) -> dict[str, object]:
@@ -839,26 +822,6 @@ def compile_review(review: Review) -> dict[Path, bytes]:
     return candidates
 
 
-def run(command: Sync) -> None:
-    if command.apply is not None and command.recover is not None:
-        raise SyncError('choose either --apply or --recover')
-    if (command.apply is not None or command.recover is not None) and (
-        command.document or command.target or command.port is not None
-    ):
-        raise SyncError(
-            '--apply and --recover use stored inputs; omit documents, target and port'
-        )
-    if command.recover is not None:
-        recover(command.recover)
-    elif command.apply is not None:
-        apply_review(command.apply)
-    else:
-        with transport.SerialConnection(
-            devices.select_port(command.port)
-        ) as connection:
-            preview(command, transport.SetupClient(connection))
-
-
 def prepare_upload(
     inputs: data_files.Sources,
     bundle: setup_bundle.SetupBundle,
@@ -893,7 +856,7 @@ def prepare_upload(
                 prepared[n] = existing[n]
         if n in existing and n in bases and not same_saved_setup(existing[n], bases[n]):
             raise UploadReviewRequired(
-                f'{n}: unreconciled pedal edits; run cntrl setup sync first. '
+                f'{n}: unreconciled pedal edits; review with cntrl project sync. '
                 f'Backup: {folder}'
             )
         if (
@@ -902,7 +865,7 @@ def prepare_upload(
             and not same_saved_setup(existing[n], bundle.setups[n])
         ):
             raise UploadReviewRequired(
-                f'{n}: no synchronization baseline; run cntrl setup sync and '
+                f'{n}: no synchronization baseline; review with cntrl project sync and '
                 f'review the differences before uploading. Backup: {folder}'
             )
     combined = setup_bundle.reindex(existing | prepared)

@@ -36,9 +36,14 @@ the matching CNTRL firmware.
 cntrl emulate cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml
 ~~~
 
+To copy to the pedal, open your MC6 Pro project folder. Use the path to
+`rehearsal.toml` from that folder. If you have setups or songs on the pedal
+that you want to keep, [import them into the project](../../../../../doc/sync.md)
+before copying the whole State.
+
 ~~~sh
-cntrl setup copy cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml --target cntrl/maker/morningstar/mc/distribution/target.toml
-cntrl setup.current=rehearsal
+cntrl --offline project.configs.setup.rehearsal += PATH_TO_REHEARSAL_TOML
+cntrl project copy
 ~~~
 
 ## Try the downloaded pack
@@ -69,19 +74,15 @@ Program Changes select scenes locally and do not appear in the outgoing log.
 For pedal installation, use the matching `distribution` folder. Add
 `--resources distribution` to the flash command in the
 [MC6 Pro installation guide](../../../morningstar/mc/firmware-distribution.md),
-including when following the first-install procedure. Once CNTRL is running,
-copy and select the rehearsal setup with the target from that folder.
-
-~~~sh
-cntrl setup copy cntrl/maker/roland/fantom-07/rehearsal/rehearsal.toml --target distribution/target.toml
-cntrl setup.current=rehearsal
-~~~
+including when following the first-install procedure. With matching firmware
+and CLI installed, add the rehearsal setup to a project and copy the State
+using the same commands above.
 
 In the emulator, you can select the scenes manually from the **Rehearsal**
 list in Browser. The Browser selection procedure also works on the pedal.
 Select the corresponding Scene on the FANTOM first when using this procedure
 with the rig. [Browser controls](../../../../../doc/control-bindings.md) ·
-[Setup transfer](../../../../../doc/setup-sync.md)
+[State transfer](../../../../../doc/setup-sync.md)
 
 ## Choose the song from the chain
 

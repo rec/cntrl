@@ -495,7 +495,7 @@ def prepare(profile: Profile, root: Path, evidence: Evidence) -> None:
         backups.backup_pedal(root / 'before', profile.port, connection)
     fixture = Path(__file__).parent / 'qualification/dynamic-memory-thru.toml'
     with RecordedConnection(profile.port, evidence) as connection:
-        cli.run_setup(
+        cli.copy_setups(
             cli.SetupCopy(
                 document=[f'{n}={fixture}' for n in SETUPS],
                 target=[str(profile.target_export / 'target.toml')],
@@ -1077,12 +1077,22 @@ def recovery_commands(
         return []
     if tomlkit.parse((before / 'backup.toml').read_text()).get('complete') is not True:
         return []
-    base = ['cntrl', 'setup']
+    base = ['cntrl', 'backup']
     port = ['--port', str(profile.port)]
     selected = (before / 'selected.txt').read_text()
     commands = [['cntrl', 'setup.current', '=', selected, *port]] if selected else []
     if temporary:
-        commands.append(base + ['del', *SETUPS, *port, '--yes'])
+        commands.append(
+            [
+                'cntrl',
+                'qualify',
+                '--target-dir',
+                str(Path(__file__).parent),
+                '--',
+                '--cleanup-reliability',
+                str(directory),
+            ]
+        )
     for action in ('restore', 'verify'):
         commands.append(
             base
@@ -1096,6 +1106,21 @@ def recovery_commands(
             ]
         )
     return commands
+
+
+def cleanup_fixtures(directory: Path) -> None:
+    """Delete only the temporary setups created by this qualification."""
+    profile = load_profile(directory / 'profile.toml')
+    saved = directory / 'before'
+    backups.validate_manifest(saved)
+    if set(backups.read_setup_binaries(saved)) & set(SETUPS):
+        raise ValueError('The backup contains a qualification setup. Keep it intact.')
+    require_inventory(profile)
+    with SerialConnection(profile.port) as connection:
+        client = SetupClient(connection)
+        names = [e.name for e in client.catalogue() if e.name in SETUPS]
+        if names:
+            client.delete(names)
 
 
 SETUPS = ['usb-reliability-a', 'usb-reliability-b']

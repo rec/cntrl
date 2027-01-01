@@ -1,19 +1,29 @@
-# Restore an earlier setup
+# Restore an earlier State
 
-A **revision** is a saved version of one setup on the pedal. Keep one before rehearsal so you can undo a whole evening’s edits without rolling back other setups.
+A **State revision** saves the pedal’s setups, selected setup, songs,
+setlists, preferences and playback assets together. Save one before a
+rehearsal if you want to return to the same State later.
 
-Connect the pedal over USB. Save any pending changes in [show](setup-sync.md). The first command names the current version Rehearsal. The second lists the available versions.
-
-```sh
-cntrl setup history show save --label Rehearsal
-cntrl device.history.show
-```
-
-Find Rehearsal in the list. Replace `3` below with its number. Run the first command and check the differences. Only run the second if you want to replace the current version.
+Connect the pedal over USB and save any pending changes on it. Use
+[current firmware](firmware.md) for whole-State history.
 
 ```sh
-cntrl setup history show compare --revision 3
-cntrl setup history show restore --revision 3
+cntrl history save --label Rehearsal
+cntrl device.history
 ```
 
-Try the restored sound in Browser. Revisions live on the same pedal as the setup. For a copy you can keep away from the pedal, [make a ZIP backup](backup.md).
+Find Rehearsal in the list and replace `3` below with its revision number.
+Compare the revision with the active State before you restore it.
+
+```sh
+cntrl history compare --revision 3
+cntrl history restore --revision 3
+```
+
+Restore replaces the whole active State after you confirm. Try the restored
+sound in Browser. To keep a revision away from the pedal, use
+`cntrl history download --revision 3 --output rehearsal.zip`.
+
+State revisions are stored on the pedal separately from the setup snapshots
+created by the pedal’s own editor. Use `cntrl project.history` to see the
+local revisions of your project files.

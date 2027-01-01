@@ -55,14 +55,16 @@ def test_comparison_reports_configuration_paths_and_preserves_order() -> None:
         compiler_inputs.read_document(root / 'target.json')
     )
     after = compiler.compile_show(source, {}, [], target)
-    changes = history.compare(before, after)
+    first = history.setup_document(before)
+    second = history.setup_document(after)
+    changes = history.differences(first, second)
     assert any(c.path == 'brightness' and c.after == 23 for c in changes)
     assert any('patch_lists.wind[' in c.path for c in changes)
-    assert history.compare(before, before) == []
+    assert history.differences(first, first) == []
     source['patch_lists']['wind'].pop()
-    shortened = compiler.compile_show(source, {}, [], target)
-    for old, new in ((before, shortened), (shortened, before)):
-        changes = history.compare(old, new)
+    shortened = history.setup_document(compiler.compile_show(source, {}, [], target))
+    for old, new in ((first, shortened), (shortened, first)):
+        changes = history.differences(old, new)
         assert any(
             'patch_lists.wind[' in c.path and (c.before is None or c.after is None)
             for c in changes
@@ -73,9 +75,8 @@ def test_comparison_reports_configuration_paths_and_preserves_order() -> None:
 def test_history_command_accepts_the_documented_positional_action() -> None:
     import tyro
 
-    command = tyro.cli(history.History, args=['Example', 'save', '--port', '/unused'])
+    command = tyro.cli(history.History, args=['save', '--port', '/unused'])
     assert command.action == history.Command.save
-    assert command.name == 'Example'
 
 
 @pytest.mark.parametrize(
@@ -83,6 +84,9 @@ def test_history_command_accepts_the_documented_positional_action() -> None:
     [
         ('download', ['--revision', '1'], 'download requires --output'),
         ('restore', [], 'choose --revision'),
+        ('save', ['--yes'], 'only for restore'),
+        ('clear', ['--revision', '1'], 'does not accept --revision'),
+        ('download', ['--revision', '1', '--output', 'setup.bin'], 'FILE.zip'),
         ('save', ['--label', 'bad/name'], 'invalid setup name'),
     ],
 )
@@ -94,7 +98,7 @@ def test_history_rejects_bad_arguments_before_usb(
     monkeypatch.setattr(
         sys,
         'argv',
-        ['cntrl', 'setup', 'history', 'Example', action, '--port', '/unused', *options],
+        ['cntrl', 'history', action, '--port', '/unused', *options],
     )
     with pytest.raises(SystemExit, match=message):
         cli.main()
@@ -110,7 +114,7 @@ def test_history_cli_preserves_unexpected_failures(
     monkeypatch.setattr(
         sys,
         'argv',
-        ['cntrl', 'setup', 'history', 'Example', 'save', '--port', '/unused'],
+        ['cntrl', 'history', 'save', '--port', '/unused'],
     )
     with pytest.raises(error_type) as caught:
         cli.main()
@@ -121,7 +125,7 @@ def test_history_compare_reports_damaged_compiled_setup() -> None:
     with pytest.raises(
         history.HistoryError, match='cannot decode setup for comparison'
     ):
-        history.compare(b'truncated', b'truncated')
+        history.setup_document(b'truncated')
 
 
 def test_history_compare_preserves_unexpected_decoder_failure(
@@ -130,7 +134,7 @@ def test_history_compare_preserves_unexpected_decoder_failure(
     failure = ValueError('unexpected setup decoder failure')
     monkeypatch.setattr(resolved, 'export', Mock(side_effect=failure))
     with pytest.raises(ValueError) as caught:
-        history.compare(b'before', b'after')
+        history.setup_document(b'before')
     assert caught.value is failure
 
 
@@ -144,7 +148,7 @@ def test_end_of_input_cancels_history_deletion_before_usb(
     monkeypatch.setattr(
         sys,
         'argv',
-        ['cntrl', 'setup', 'history', 'Example', 'clear', '--port', '/unused'],
+        ['cntrl', 'history', 'clear', '--port', '/unused'],
     )
     with pytest.raises(SystemExit, match='Input ended; history deletion cancelled'):
         cli.main()

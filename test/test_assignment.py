@@ -54,6 +54,119 @@ def test_select(show: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]) ->
     assert project.load(show).current == 'Live'
 
 
+def test_create_edit_and_remove_setup(
+    show: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    invoke(monkeypatch, '--offline', 'setup.Encore={brightness=100}')
+    assert capsys.readouterr().out == 'Encore\n'
+    value = project.load(show)
+    assert value.setup['Encore'].configs == []
+    assert value.current == 'Encore'
+    invoke(monkeypatch, '--offline', 'setup.Encore.brightness=145')
+    assert project.current_settings(show, project.load(show)).brightness == 145
+    invoke(monkeypatch, '--offline', 'setup', '-=', 'Encore')
+    value = project.load(show)
+    assert value.current == 'Friday Set'
+    assert 'Encore' not in value.setup
+
+
+def test_removing_last_setup_requires_moving_its_song_patches(
+    show: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invoke(monkeypatch, '--offline', 'song.Intro={patches=["Piano"]}')
+    invoke(monkeypatch, '--offline', 'setup-=Friday Set')
+    assert project.load(show).current == 'Live'
+    before = project.state_file(show).read_bytes()
+    with pytest.raises(SystemExit, match='Piano'):
+        invoke(monkeypatch, '--offline', 'setup-=Live')
+    assert project.state_file(show).read_bytes() == before
+    invoke(monkeypatch, '--offline', 'song-=Intro')
+    invoke(
+        monkeypatch,
+        '--offline',
+        'song.Signal={patches=[{output="din",channel=1,controller=7,value=100}]}',
+    )
+    invoke(monkeypatch, '--offline', 'setup-=Live')
+    assert project.load(show).current == ''
+    assert not project.load(show).setup
+    assert project_songs.load(show).songs[0].name == 'Signal'
+    assert (show / 'setup/Live.toml').is_file()
+
+
+def test_empty_setup_can_take_named_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(global_config, 'user_path', lambda: tmp_path / 'global.toml')
+    project.create(tmp_path, 'Concert', 'mc6-pro')
+    invoke(monkeypatch, '--offline', 'setup.Live={}')
+    assert project.current_settings(tmp_path, project.load(tmp_path)).patch_lists == {}
+    invoke(monkeypatch, '--offline', 'instr.keys={output="din",channel=1}')
+    invoke(monkeypatch, '--offline', 'patch.Piano={instrument="keys",program=1}')
+    invoke(monkeypatch, '--offline', 'setup.Live.patch_lists.Bass=["Piano"]')
+    with pytest.raises(SystemExit, match='uses the default pages'):
+        invoke(monkeypatch, '--offline', 'setup.Live.pages.Check={type="status"}')
+    invoke(
+        monkeypatch,
+        '--offline',
+        'setup.Live={pages={Check={type="midi-monitor"}},regions={traffic={pages=["Check"]}}}',
+    )
+    invoke(monkeypatch, '--offline', 'setup.Live.pages.Check={type="status"}')
+    settings = project.current_settings(tmp_path, project.load(tmp_path))
+    assert settings.patch_lists['Bass'] == ['Piano']
+    assert settings.regions['traffic'].pages == ['Check']
+    assert settings.pages['Check'].type == 'status'
+    before = project.state_file(tmp_path).read_bytes()
+    with pytest.raises(SystemExit, match='Piano'):
+        invoke(monkeypatch, '--offline', 'patch-=Piano')
+    assert project.state_file(tmp_path).read_bytes() == before
+    invoke(monkeypatch, '--offline', 'setup.Live.patch_lists-=Bass')
+    invoke(monkeypatch, '--offline', 'patch-=Piano')
+    assert not project.current_settings(tmp_path, project.load(tmp_path)).patches
+
+
+def test_add_and_remove_song_and_setlist(
+    show: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invoke(monkeypatch, '--offline', 'song.Intro={patches=["piano","Flute"]}')
+    invoke(monkeypatch, '--offline', 'setlist.Show={songs=["intro"]}')
+    library = project_songs.load(show)
+    assert library.songs[0].patches[0]['patch'] == 'Piano'
+    assert library.setlists[0].songs == ['Intro']
+    before = project.state_file(show).read_bytes()
+    with pytest.raises(SystemExit, match='Intro'):
+        invoke(monkeypatch, '--offline', 'song-=Intro')
+    assert project.state_file(show).read_bytes() == before
+    invoke(monkeypatch, '--offline', 'setlist-=Show')
+    invoke(monkeypatch, '--offline', 'song-=Intro')
+    assert not project_songs.load(show).songs
+
+
+def test_relative_selection_wraps(show: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    invoke(monkeypatch, '--offline', 'setup.current', '-=', '1')
+    assert project.load(show).current == 'Live'
+    invoke(monkeypatch, '--offline', 'setup.current+=1')
+    assert project.load(show).current == 'Friday Set'
+    with pytest.raises(SystemExit, match='Move one setup'):
+        invoke(monkeypatch, '--offline', 'setup.current+=2')
+    assert project.load(show).current == 'Friday Set'
+
+
+def test_relative_selection_outside_project_is_atomic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(global_config, 'user_path', lambda: tmp_path / 'global.toml')
+    client = Mock()
+    client.current.return_value = 'Live'
+    monkeypatch.setattr(transport, 'SerialConnection', nullcontext)
+    monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
+    invoke(monkeypatch, 'setup.current-=1', '--port', 'unused')
+    client.ok.assert_called_once_with('CNTRL SETUP BACKWARD')
+    client.select.assert_not_called()
+    assert capsys.readouterr().out == 'Live\n'
+
+
 def test_lookup_requires_unique_fallback() -> None:
     names = ['Piano', 'PIANO']
     assert match_name('Piano', names, True) == 'Piano'
@@ -195,8 +308,10 @@ def test_choose_port_and_offline(show: Path, monkeypatch: pytest.MonkeyPatch) ->
         *,
         assignment: tuple[project.Project, project.Project],
         on_saved: Callable[[], None],
+        confirm_changes: bool,
     ) -> str:
         assert port == Path('b')
+        assert not confirm_changes
         previous, changed = assignment
         assert project.load(folder) == previous
         assert project.device_document(folder, changed)['language'] == 'de'

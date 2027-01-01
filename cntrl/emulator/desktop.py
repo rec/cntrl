@@ -29,7 +29,7 @@ from ..browser import (
     transport,
     zip_backup,
 )
-from ..browser.cli import SetupDownload, Version, compile_to_file, run_setup
+from ..browser.cli import Version, compile_to_file, download_setups
 from ..browser.models import ControlChange, PageRegion, Setup
 from ..browser.setup_sync_store import read_review, write_record
 from ..browser.state import Section
@@ -50,7 +50,7 @@ from .switch_editor import SwitchDraft, SwitchEditor
 
 class PedalCopy(BaseModel, frozen=True):
     device: devices.Device
-    upload: project_copy.PendingCopy | project_sync.PendingUpload
+    upload: project_copy.PendingCopy
 
 
 class PedalPreview(BaseModel, frozen=True):
@@ -1335,23 +1335,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             with transport.SerialConnection(device.port) as connection:
                 state = pending.upload.check(transport.SetupClient(connection))
             self.clear_pedal_copy()
-            if isinstance(pending.upload, project_copy.PendingCopy):
-                self.statusBar().showMessage(
-                    project_copy.outcome(state, pending.upload.backup)
-                )
-            elif state == project_sync.UploadState.verified:
-                self.statusBar().showMessage(
-                    f'Verified {pending.upload.name} on {device.label}.'
-                )
-            else:
-                message = (
-                    'The pedal still has the previous setups. '
-                    'You can try Copy to Pedal again.'
-                    if state == project_sync.UploadState.unchanged
-                    else 'The pedal setup changed. Choose Get Changes from Pedal '
-                    'before copying.'
-                )
-                self.statusBar().showMessage(message)
+            self.statusBar().showMessage(
+                project_copy.outcome(state, pending.upload.backup)
+            )
         except (OSError, ValueError, ParseError) as error:
             self.report(error)
 
@@ -1566,7 +1552,7 @@ class DesktopWindow(QtWidgets.QMainWindow):
             raise project.ProjectError(
                 f'{destination} already contains recovered files.'
             )
-        run_setup(SetupDownload(names=[name], port=device.port, output=destination))
+        download_setups([name], device.port, destination)
         project.add_setup(self.folder, name, sources=[relative / f'{name}.toml'])
         self.record_history(self.folder, f'Recover setup {name} from pedal', [relative])
         self.preferences = self.preferences.model_copy(update={'pedal_preview': None})

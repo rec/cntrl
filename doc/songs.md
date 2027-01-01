@@ -24,7 +24,8 @@ keeps its current entries and makes the list explicit when exported.
 
 ## Read the example
 
-Open `examples/browser/scenes.toml` in the project directory. It uses the same verse and chorus as the scene lesson. This file is a song library, which the pedal stores separately from your setup. Look near the end.
+Open `examples/browser/scenes.toml` in the CNTRL repository. It uses the same
+verse and chorus as the scene lesson. Look near the end of the song library.
 
 ```toml
 [[songs]]
@@ -36,18 +37,29 @@ name = 'Evening'
 songs = ['First Light']
 ```
 
-The two verses share one definition. Change the volume in `[patches.soft]` once and both verses will use it. To write your own library from scratch, `cntrl songs new song.toml --scenes Verse Chorus Verse` creates the steps for you to fill in.
+The two verses share one definition. Change the volume in `[patches.soft]`
+once and both verses will use it. To add a song to your State, assign its
+steps using patches you have already defined. For example, after loading
+the library below, try `cntrl --offline song.Reprise = '{patches = ["chorus", "verse"]}'`.
 
 ## Load the library
 
-Connect a [pedal running CNTRL](firmware.md) by USB. Use your [controller target](setup-sync.md) in place of `target.toml`. Save the existing library in a fresh directory first.
+Copy `scenes.toml` into your project folder. Use a project with an active
+setup, such as the one from [the two-sound lesson](setup-sync.md).
 
 ```sh
-cntrl songs download saved-songs
-cntrl songs copy examples/browser/scenes.toml --target target.toml
+cntrl --offline project.configs.song += scenes.toml
 ```
 
-If a library already exists, check the download before adding `--overwrite` to the copy command. That replaces the library, including your other songs.
+Connect a [pedal running CNTRL](firmware.md) by USB. If it has work you want
+to keep, [bring its changes into the project](sync.md) before copying.
+
+```sh
+cntrl project copy
+```
+
+Review the changes before confirming. The copy replaces the whole State,
+including the setups, song library and preferences.
 
 ## Perform Evening
 

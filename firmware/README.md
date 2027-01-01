@@ -83,29 +83,20 @@ cntrl compile examples/browser/patches.toml \
   --table examples/browser/tags.toml \
   --target TARGET.json --output patches.bin
 
-cntrl setup copy Evening=examples/browser/patches.toml \
-  --definitions examples/browser/definitions.toml \
-  --table examples/browser/table.toml \
-  --target TARGET.json --port /dev/YOUR_SERIAL_PORT
-cntrl setup --port /dev/YOUR_SERIAL_PORT
-cntrl setup.current=Evening --port /dev/YOUR_SERIAL_PORT
-cntrl setup rotate -b --port /dev/YOUR_SERIAL_PORT
-cntrl setup download Evening --port /dev/YOUR_SERIAL_PORT
-cntrl setup backup backups/before-flash --port /dev/YOUR_SERIAL_PORT
-cntrl setup restore backups/before-flash --port /dev/YOUR_SERIAL_PORT
-cntrl setup verify backups/before-flash --port /dev/YOUR_SERIAL_PORT
-cntrl setup del Evening --port /dev/YOUR_SERIAL_PORT
+cntrl backup --directory backups/before-flash --port /dev/YOUR_SERIAL_PORT
+cntrl backup restore backups/before-flash --target TARGET.toml --port /dev/YOUR_SERIAL_PORT
+cntrl backup verify backups/before-flash --target TARGET.toml --port /dev/YOUR_SERIAL_PORT
 cntrl device.status
 cntrl status disk-speed
 ```
 
-Compilation never opens a device. `setup copy` compiles and copies data to the
-running application; it cannot flash firmware. The old single-show `upload`
-command is replaced by named setup management. Close other serial users before
+Use [project copy](../doc/state.md#copy-the-whole-state-to-the-pedal) to compile
+and transfer the whole State to the running application.
+[Project sync](../doc/sync.md) brings changes back to the project. Close other serial users before
 transferring data. A status response reports format version, active byte
 count and CRC32. Recheck status after a power cycle to verify persistence.
 
-`setup backup` reads the pedal without changing its saved data. The destination
+`backup --directory` reads the pedal without changing its saved data. The destination
 must not exist. It receives `selected.txt`, `catalogue.txt`, `status.txt`,
 `songs.bin`, retained song undo data, history snapshots and reservations, and a
 `setups/` directory containing current setup binaries and editable TOML exports.
@@ -116,15 +107,15 @@ prevents the backup from being accepted as complete. Interrupted backups remain
 marked incomplete; use a new destination when trying again. Firmware images
 must be retained separately using the existing build/flash tools.
 
-`setup convert` upgrades a supported development backup offline into a separate
-directory and records its digests in `conversion.toml`. `setup restore` first
+`backup convert` upgrades a supported development backup offline into a separate
+directory and records its digests in `conversion.toml`. `backup restore` first
 retains a recovery backup of the pedal, then stages the merged setup bundle,
 history, song library and selection for one journaled activation. Referenced
 assets must be present, space for staging is checked, unrelated setups and
 history are retained, and recording-name collisions with different bytes fail.
 See [Restore a directory backup](../doc/recovery.md) for recovery commands.
 
-After flashing, `setup verify` requires a READY response for the document version
+After flashing, `backup verify` requires a READY response for the document version
 used by the installed host code, the same selection and catalogue, and identical
 setup binaries, font and animation assets, and song-library bytes. It reports the first mismatch
 as an error and never restores or recompiles data. A backup from an older format
@@ -132,12 +123,10 @@ must be converted separately before it can pass verification against new-format
 firmware. Verification compares normalized supported documents while retaining
 opaque records; it does not recompile musical operations from current defaults.
 
-Data files can be combined using a standalone ` + ` argument wherever the CLI
-accepts them. Put positional expressions before options, for example
-`cntrl setup copy Evening=jazz.toml + classical.toml ...`. Separate expressions
-create separate setups. Default names join file stems with `+`. `NAME=` names
-the whole expression and is allowed only before its first operand. Escape an
-equals sign within a name as `==` or `\=`; quote backslashes for the shell.
+Add files to the same setup with `cntrl --offline project.configs.setup.Evening += jazz.toml`
+and `cntrl --offline project.configs.setup.Evening += classical.toml`.
+When compiling directly, use a standalone ` + ` to combine expressions,
+as in `cntrl compile jazz.toml + classical.toml --target TARGET.toml --output patches.bin`.
 The host setting `avoid_confict` defaults to true: recursively merge dictionaries,
 concatenate lists and let later scalars overwrite earlier values. With
 `--no-avoid-confict`, differing lists/scalars are errors; equal values are retained
@@ -146,17 +135,14 @@ any uploads. `--table` remains repeatable and each occurrence accepts expression
 
 Names are 1..63 filename-safe printable ASCII characters, ordered and matched
 case-insensitively, with display capitalization retained. Case-only duplicates
-are rejected. Copy and download refuse collisions unless `--overwrite/-o` is
-given. Downloads default to the current directory and produce `NAME.toml`.
-Each export contains resolved patch names, instrument identities and bank
-definitions, so it recompiles without the original definitions or tables.
-It does not reconstruct source regexes, comments, paths or original formatting.
+are rejected. For editable files, bring the pedal’s State into a project
+with `cntrl project sync` and apply the reviewed import.
 
-`setup set` without a name only prints the persistent selection. `rotate` wraps
-alphabetically, with `--backward/-b` reversing direction; fewer than two valid
-setups is an error. Selection never sends MIDI. Delete confirms once for the
-whole batch unless `--yes/-y` is supplied. Deleting the active setup selects the
-earliest valid survivor outside the batch. Deleting the final setup is legal:
+`cntrl setup.current` prints the persistent selection. Assign a name to select
+it, or use `+= 1` or `-= 1` to cycle alphabetically. Selection never sends MIDI.
+In a project, `cntrl setup -= Evening` removes Evening from the State.
+Deleting the active setup selects the earliest remaining name. Deleting the
+final setup is legal. When the resulting State is copied to the pedal,
 all three screens say `No setups`, normal controls are silent and management
 remains available. Invalid catalogue entries are reported rather than silently
 treated as an empty card. No automatic migration of old single-show files occurs.

@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Literal
 
 import tomlkit
 from pydantic import BaseModel
@@ -15,7 +16,7 @@ from .state import ProjectError
 class Assignment(BaseModel, frozen=True):
     path: list[str]
     value: str | None = None
-    append: bool = False
+    operator: Literal['=', '+=', '-='] | None = None
     offline: bool = False
     folder: Path = Path('.')
     port: Path | None = None
@@ -39,7 +40,7 @@ def parse(arguments: list[str]) -> Assignment | None:
             options[key.removeprefix('no-')] = key != 'no-verbose'
         else:
             if not words:
-                root = re.split(r'[.=]', argument, maxsplit=1)[0].casefold()
+                root = re.split(r'\.|[+-]?=', argument, maxsplit=1)[0].casefold()
                 if argument == 'factory' and arguments[index + 1 : index + 2] in (
                     ['enable'],
                     ['disable'],
@@ -65,7 +66,7 @@ def parse(arguments: list[str]) -> Assignment | None:
                         and (len(following) == 2 or following[2:3] == ['list'])
                     ):
                         raise ProjectError(
-                            'Use cntrl device.history.NAME to list revisions.'
+                            'Use cntrl device.history to list State revisions.'
                         )
                     if (
                         argument == 'setup'
@@ -92,13 +93,14 @@ def parse(arguments: list[str]) -> Assignment | None:
         return None
     name, separator, value = words.pop(0).partition('=')
     if not separator and words:
-        if not words[0].startswith(('=', '+=')):
-            raise ProjectError('Expected PATH or PATH = VALUE.')
+        if not words[0].startswith(('=', '+=', '-=')):
+            raise ProjectError('Expected PATH or an assignment such as PATH = VALUE.')
         suffix, separator, value = words.pop(0).partition('=')
         name += suffix
-    append = bool(separator and name.endswith('+'))
-    if append:
-        name = name[:-1]
+    operator = separator or None
+    if separator and name.endswith(('+', '-')):
+        operator = name[-1] + separator
+        name = name[:-1].rstrip()
     if separator and not value and words:
         value = words.pop(0)
     if words or separator and not value:
@@ -110,7 +112,7 @@ def parse(arguments: list[str]) -> Assignment | None:
         | {
             'path': components(name),
             'value': value if separator else None,
-            'append': append,
+            'operator': operator,
         }
     )
 

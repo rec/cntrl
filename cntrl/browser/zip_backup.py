@@ -35,10 +35,63 @@ class ZipBackup(BackupOptions, frozen=True):
     """Restore the archived startup count explicitly."""
 
 
+class Backup(ZipBackup, frozen=True):
+    """Create, restore, verify or recover a pedal backup."""
+
+    directory: Path | None = None
+    """Create a directory backup instead of a ZIP archive."""
+    command: Annotated[
+        Annotated[
+            backups.Restore, tyro.conf.subcommand(name='restore', prefix_name=False)
+        ]
+        | Annotated[
+            backups.Verify, tyro.conf.subcommand(name='verify', prefix_name=False)
+        ]
+        | Annotated[
+            backups.Convert, tyro.conf.subcommand(name='convert', prefix_name=False)
+        ]
+        | Annotated[
+            backups.Recover, tyro.conf.subcommand(name='recover', prefix_name=False)
+        ]
+        | None,
+        tyro.conf.DisallowNone,
+    ] = None
+
+
 class BackupContents(BaseModel, frozen=True):
     controller: str
     setups: list[str]
     device_preferences: bool
+
+
+def run_backup(options: Backup) -> None:
+    command = options.command
+    if command is not None:
+        if (
+            options.file
+            or options.restore
+            or options.directory
+            or options.include_sources
+            or options.set_starts
+            or options.port
+        ):
+            raise backups.BackupError(
+                'Pass directory backup options after the subcommand.'
+            )
+        backups.run(command)
+    elif options.directory is not None:
+        if (
+            options.file
+            or options.restore
+            or options.set_starts
+            or options.include_sources
+        ):
+            raise backups.BackupError(
+                '--directory cannot be combined with ZIP backup options'
+            )
+        backups.backup_pedal(options.directory, devices.select_port(options.port))
+    else:
+        run(options)
 
 
 def run(command: ZipBackup) -> None:
@@ -236,6 +289,11 @@ def archive_member(name: str) -> bool:
         return False
     return (
         name in SNAPSHOT_FILES
+        or (
+            len(parts) == 4
+            and parts[:3] == ['raw', 'cntrl', 'revisions']
+            and extension == '.rev'
+        )
         or (len(parts) == 2 and parts[0] == 'setups' and name.endswith('.bin'))
         or (len(parts) == 3 and parts[0] == 'history' and name.endswith('.bin'))
         or (len(parts) == 3 and parts[:2] == ['setups', 'midi'])

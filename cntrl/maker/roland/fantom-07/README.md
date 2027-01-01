@@ -24,8 +24,10 @@ cntrl import --target-dir cntrl/maker/roland/fantom-07 -- SoundList.pdf --output
 ```
 
 Use catalogue tags with `--scene-lists` and `--tone-lists`. The `E.Piano` Tone
-tag includes both factory electric-piano categories. In your own setup, run
-`cntrl setup add-patch-list show.toml` and choose the instrument and tag.
+tag includes both factory electric-piano categories. To make a list in your
+own project, set the instrument alias and tag. For example, with a setup
+named `Live` and a Tone instrument named `fantom07-tones`, use
+`cntrl --offline setup.Live.patch_lists.Pianos = '{instrument = "fantom07-tones", tag = "E.Piano"}'`.
 
 Preview the generated example with `cntrl emulate fantom/setup.toml`. It
 includes just the programs in the lists you selected, so you can fit the
@@ -56,19 +58,18 @@ Connect the controller’s **MIDI Out** to the FANTOM’s **MIDI In** with a
 **Scene Control Channel**. The example uses channel 16. If you use another
 channel, change `channel` under `[instruments.fantom07-scenes]` in `songs.toml` to match.
 
-Use a pedal running CNTRL with **Songs and setlists** in its setup. From
-the CNTRL project directory, back up its current song library and copy the
-example. These commands use the MC6 Pro target. See
-[connecting a pedal](../../../../doc/setup-sync.md) for other targets or
-an explicit serial port.
+Use a project for your controller with **Songs and setlists** in its active
+setup. Add the example from the CNTRL checkout, using the path to `songs.toml`
+from your project folder. Before copying, review any edits you want to keep
+with [project sync](../../../../doc/sync.md).
 
 ```sh
-cntrl songs download saved-songs
-cntrl songs copy cntrl/maker/roland/fantom-07/songs.toml --target cntrl/maker/morningstar/mc/distribution/target.toml
+cntrl --offline project.configs.song += PATH_TO_SONGS_TOML
+cntrl project copy
 ```
 
-If the copy reports an existing library, check your backup before repeating
-the copy with `--overwrite`. That replaces the song library on the pedal.
+Check the proposed changes before confirming. CNTRL backs up the pedal and
+replaces its whole State, including its setups and song library.
 
 ## Play the set
 

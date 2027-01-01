@@ -76,9 +76,15 @@ class Options(BaseModel, frozen=True):
     """Save serial inspection or before/after run diagnostics as TOML."""
     reliability: Path | None = None
     """Preview a reliability profile; add --run to access the pedal."""
+    cleanup_reliability: Path | None = None
+    """Remove temporary setups from a failed reliability qualification."""
 
     @model_validator(mode='after')
     def stress_run(self) -> 'Options':
+        if self.cleanup_reliability is not None and (
+            self.model_fields_set - {'cleanup_reliability'}
+        ):
+            raise ValueError('--cleanup-reliability is a separate recovery operation.')
         if self.reliability is not None and (
             self.report is None
             or self.inspect
@@ -612,6 +618,11 @@ def capture_startup(midi: Midi, report: dict[str, object], path: Path | None) ->
 
 
 def run(options: Options) -> None:
+    if options.cleanup_reliability is not None:
+        from .usb_reliability import cleanup_fixtures
+
+        cleanup_fixtures(options.cleanup_reliability)
+        return
     if options.reliability is not None:
         from .usb_reliability import run_reliability
 
