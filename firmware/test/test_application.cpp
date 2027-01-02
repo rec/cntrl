@@ -790,9 +790,94 @@ static void doom_launches_only_from_its_utility_page(cntrl::Documents &documents
     assert(!host.page_button(2, true) && platform.doom_launches == 1);
 }
 
+static void state_history_controls_restore_without_a_setup(const std::filesystem::path &root) {
+    struct StateHardware : Hardware {
+        cntrl::Pane panes[3];
+        unsigned history_handoffs = 0;
+        void show(unsigned pane, const cntrl::Pane &content) override { panes[pane] = content; }
+        bool configuration_handoff() override { ++history_handoffs; return idle; }
+    } hardware;
+    TestFileSystem disk(root);
+    cntrl::Deployment deployment(disk);
+    assert(disk.make_directory("/cntrl/songs"));
+    std::ofstream(disk.path("/cntrl/songs/0.bin"), std::ios::binary).put('X');
+    assert(deployment.boot());
+    cntrl::GlobalSettings preferences(disk);
+    assert(preferences.boot());
+    cntrl::GlobalSettings::Values captured;
+    assert(preferences.candidate(0, 100, false, captured) && preferences.commit(captured));
+    TestStorage setup_storage, song_storage;
+    cntrl::Controller primary(hardware, hardware, hardware);
+    cntrl::Documents documents(setup_storage, hardware, primary, hardware, &preferences);
+    cntrl::Songs songs(song_storage, hardware);
+    cntrl::ui::Application app(hardware, documents, primary, hardware, hardware, songs, hardware, false);
+    cntrl::StateHistory history(disk, deployment, &preferences,
+        [](void *context) { return static_cast<cntrl::GlobalSettings *>(context)->boot(); });
+    documents.bind_history(history);
+    auto open = [&] {
+        assert(!documents.document().valid());
+        assert(app.settings_shortcut(hardware));
+        app.setups.poll(0);
+        assert(!std::strcmp(hardware.panes[2].lines[0].text, "State history"));
+    };
+    using Op = cntrl::ui::Operation;
+    auto button = [&](Op op) { assert(app.operation_ui(op, hardware)); };
+    auto confirm = [&] { button(Op::setup_confirm); };
+    auto back = [&] { button(Op::setup_back); };
+    auto next = [&] { button(Op::setup_next); };
+    open();
+    confirm(); // Open State history.
+    confirm(); // Save current State.
+    cntrl::Revision revision{};
+    assert(history.next(UINT64_MAX, revision) && revision.number == 1);
+    cntrl::GlobalSettings::Values newer;
+    assert(preferences.candidate(0, 42, false, newer) && preferences.commit(newer));
+    confirm(); // Revision actions.
+    confirm(); // Compare to current.
+    next(); next(); next(); // Setups, selection, songs, settings.
+    assert(!std::strcmp(hardware.panes[2].lines[0].text, "Settings"));
+    assert(!std::strcmp(hardware.panes[2].lines[1].text, "changed"));
+    back();
+    next(); // Restore.
+    confirm();
+    assert(!std::strcmp(hardware.panes[1].lines[1].text, "Replace active State?"));
+    back();
+    assert(preferences.values().values[0] == 42 && !hardware.history_handoffs);
+    confirm();
+    hardware.transfer_busy = true;
+    confirm(); // An active transfer blocks restore before the MIDI handoff.
+    assert(preferences.values().values[0] == 42 && !hardware.history_handoffs);
+    hardware.transfer_busy = false;
+    hardware.idle = false;
+    confirm();
+    assert(app.setups.open() && hardware.history_handoffs == 1);
+    assert(preferences.values().values[0] == 42);
+    hardware.idle = true;
+    app.setups.poll(0);
+    assert(!app.setups.open() && preferences.values().values[0] == 100);
+    assert(hardware.history_handoffs == 2);
+    assert(history.next(UINT64_MAX, revision) && revision.number == 2);
+    app.finish_tool();
+    open();
+    confirm(); next(); confirm(); next(); next(); // Delete revision 2.
+    confirm(); back();
+    assert(history.next(UINT64_MAX, revision) && revision.number == 2);
+    confirm(); confirm();
+    assert(history.next(UINT64_MAX, revision) && revision.number == 1);
+    button(Op::setup_previous_section); back(); // Cancel clearing all revisions.
+    assert(history.next(UINT64_MAX, revision) && revision.number == 1);
+    button(Op::setup_previous_section); confirm();
+    assert(history.next(UINT64_MAX, revision) && !revision.number);
+    assert(preferences.values().values[0] == 100);
+    cntrl::persistent_root = 0;
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2 || argc == 3); selecting_pages_preserves_state_and_background_work(argv[1]);
-    if (argc == 3) legacy_single_browser_preserves_performance_while_cycling_tools(argv[2]);
+    if (argc == 3) {
+        legacy_single_browser_preserves_performance_while_cycling_tools(argv[2]);
+        state_history_controls_restore_without_a_setup(std::filesystem::path(argv[2]).parent_path() / "state-history");
+    }
     Hardware hardware; TestStorage setup_storage, song_storage;
     cntrl::Controller primary(hardware, hardware, hardware);
     cntrl::Documents documents(setup_storage, hardware, primary, hardware);

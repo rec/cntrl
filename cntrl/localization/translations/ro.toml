@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: mufă {cancel:s}: anulează' }
 working = { text = 'Se lucrează...' }
 no_setups = { text = 'Nicio configurație' }
 action = { text = 'Acțiune' }
-history = { text = 'Istoric' }
+history = { text = 'Istoric de stare' }
 edit = { text = 'Editează' }
 select = { text = 'Selectează' }
 patch = { text = 'Sunet' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Așteaptă, te rog' }
 changing_setup = { text = 'Schimbare configurație' }
 operation_failed = { text = 'Operație eșuată' }
 revision = { text = 'Revizie' }
-current_snapshot = { text = 'Actual: {prompt:.54s}' }
-snapshot = { text = 'instantaneu' }
+older_revision = { text = 'mai veche' }
+selected_setup = { text = 'Configurație selectată' }
 compare_current = { text = 'Compară cu actualul' }
-change = { text = 'Modificare' }
-changed_patches = { text = 'Sunete modificate: {count:u}' }
-changed_routes = { text = 'Rute modificate: {count:u}' }
-settings_change = { text = 'Setări: {state:s}' }
-authored_data_change = { text = 'Date proprii: {state:s}' }
+language_packs = { text = 'Pachete lingvistice' }
+replace_state = { text = 'Înlocuiți starea activă?' }
+delete_revision = { text = 'Șterge revizia' }
+delete_all_revisions = { text = 'Șterge toate reviziile' }
 changed = { text = 'modificat' }
 same = { text = 'identic' }
 restore = { text = 'Restaurează' }

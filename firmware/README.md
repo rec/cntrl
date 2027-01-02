@@ -3,7 +3,8 @@
 The portable C++ implementation is under `include/cntrl/`. It contains no
 Arduino headers or target pin numbers. `Hardware` accepts complete MIDI message
 sequences and semantic panes; `BundledStorage` exposes setup records from one
-indexed bundle, plus per-setup history and a persistent selection record.
+indexed bundle and a persistent selection record. The State history stores
+the bundle, selection, songs, preferences and language packs together.
 `PatchExecutor` owns executable dispatch, ordered composition, pending delivery
 and source pinning. Switch timing, browser activation and songs all use it.
 The controller owns navigation, gestures, known program Undo and layout. A board adapter owns
@@ -490,7 +491,7 @@ The contents have their own checks.
 | [Setup bundle](include/cntrl/setup_table.h) | `CSTB` version 1. The memory estimates must also fit the target and agree with its runtime requirements. |
 | [Songs](include/cntrl/songs.h) | Firmware requires the `CSP9` marker and writes `CSG8` journals. It rejects committed `CSG6` and `CSG7` records and checks the contents of legacy `CSG5` records. The [host](../cntrl/browser/songs.py) recognizes song payloads from `CSP5` through `CSP9`. |
 | [Device preferences](include/cntrl/global_settings.h) | `CGLO` versions 1 through 4 must match their record sizes. Version 2 added language, 3 added startup set and 4 added contact details. |
-| Journals | Current setup `CNST`, history `CREV`, selection `CSEL` and deployment `CDEP` have separate record signatures and integrity checks. Their sequence numbers track writes. |
+| Journals | Current setup `CNST`, selection `CSEL` and deployment `CDEP` have separate record signatures and integrity checks. Their sequence numbers track writes. A State revision `CST2` saves the active collection’s journal slots and language packs. |
 | Assets | Fonts require `CFN2`, animations `CNSA` version 2 and [language packs](include/cntrl/ui/languages.h) `CLNG` version 3 with matching message count and catalogue schema. |
 
 On the computer, [project loading](../cntrl/browser/project.py) rejects the

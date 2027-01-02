@@ -57,7 +57,6 @@ def test_setup_change_stops_looping_file_and_lfo(tmp_path: Path) -> None:
         cli.save(session, tmp_path / 'playing')
         press('c')  # Setups.
         press('b')  # Browse from active to quiet.
-        press('c')  # Actions for quiet.
         cli.save(session, tmp_path / 'choosing')
         notes = [
             e for e in session.messages if e.data in (b'\x90\x3c\x64', b'\x80\x3c\x00')

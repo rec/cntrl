@@ -266,7 +266,7 @@ The rules name individual functions, not entire drivers or processing classes:
 | `Document::prepare_fonts`, `font_assets::valid_pixels` | Setup font staging and pixel validation before publication. Glyph lookup and drawing retain their placement. |
 | `midi::Runtime::status` | Formats an explicit MIDI status reply. Counter capture, input processing and service are not selected by this rule. |
 | `Document::gestures_valid`, `output_valid`, `output_mask_valid`, `graphics_valid` | Called only by document loading and graph validation, before publishing a setup. Live getters and patch execution retain their placement. |
-| `HistoryImport::decode_name`, `valid_record`, `Deployment::recover`, `commit` | Explicit history-import and deployment commands. Their callers already execute from flash; these rules cover remaining out-of-line helpers. |
+| `Deployment::recover`, `commit` | Explicit deployment commands. Their callers already execute from flash; these rules cover remaining out-of-line helpers. The per-setup history import routines audited here were removed when State history replaced them. |
 | `Songs` constructors | Startup object construction, including member initialization. Song selection, cursor movement and patch dispatch retain their placement. |
 
 The linked diagnostic ELF places these routines at flash addresses beginning
@@ -1389,9 +1389,9 @@ without including unfinished shared continuation changes. Keep the resulting
 image and ELF together; generated source exports and reports under `build/` are
 disposable and derive from the tracked Git sources.
 
-The tracked `qualification/dynamic-memory-thru.toml` setup enables the ordinary
-interface. Copy it with `cntrl setup copy`, using the built `target.toml`, then
-select `dynamic-memory-thru` with `cntrl setup.current=dynamic-memory-thru`. Run:
+The qualification used `qualification/dynamic-memory-thru.toml` to enable the
+ordinary interface, compiled against the diagnostic target’s `target.toml`.
+The following check assumes that setup is active.
 
 ```bash
 uv run --frozen cntrl qualify --target-dir cntrl/maker/morningstar/mc -- --run --expect-enabled --destination 'cntrl experimental DIN' --source 'cntrl experimental DIN' --report build/dynamic-memory-thru-physical.toml

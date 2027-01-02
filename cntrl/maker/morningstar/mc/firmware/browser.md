@@ -745,15 +745,19 @@ This section records the original build-only verification. The module was later
 included in combined firmware uploads; dedicated physical forwarding and UI
 qualification remains pending.
 
-## Setup revisions
+## State revisions
 
-Revision records live at `/cntrl/history/SETUP/REVISION/0.bin`, with revision
-numbers encoded as 16 hexadecimal digits. The record contains the label,
-timestamp, complete setup, checksums and completion marker. Deleted record files
-leave their directories to reserve numbers. These directories are separate from
-`/cntrl/setups`, so history does not enter the performance setup catalogue.
-See [revision history](../../../../../doc/setup-revision-history.md) for commands
-and pedal controls. This implementation was built and tested without flashing.
+State revision records live at `/cntrl/states/REVISION.rev`, with revision
+numbers encoded as 16 hexadecimal digits. The `CST2` record contains the label,
+timestamp, active collection’s journal slots, language packs, checksum and
+completion marker. Deleting a record leaves a number reservation. Restoring
+stages a new deployment root and activates it after the runtime loads it.
+See [revision history](../../../../../doc/setup-revision-history.md) for
+commands and pedal controls.
+
+### Earlier setup snapshots
+
+The following checks refer to the former per-setup snapshot implementation.
 
 The cooperative history follow-up was flashed on
 2026-10-27. Combined image SHA-256:

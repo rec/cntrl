@@ -150,6 +150,7 @@ struct Hardware : RelayDriver {
     virtual bool supports_trs_mode(unsigned, midi::TrsMode mode) const { return mode == midi::TrsMode::off; }
     virtual bool output_idle() const { return true; }
     virtual bool configuration_handoff() { return output_idle(); }
+    virtual void finish_state_restore() {}
     virtual unsigned switch_capacity() const { return 0; }
     virtual bool configuration_locked() const { return false; }
     virtual bool supports(const char *output) const = 0;
@@ -216,10 +217,6 @@ struct SetupStorage : Storage {
     virtual unsigned setup_count() const { return 0; }
     virtual const char *setup_name_at(unsigned) const { return nullptr; }
     virtual uint32_t setup_names_signature() const { return 0; }
-    virtual void choose_revision(const char *name, uint64_t number) = 0;
-    virtual void revision_scan(const char *name, uint64_t before, bool records_only) = 0;
-    virtual bool revision_scan_step(uint64_t &best) = 0;
-    virtual bool remove_revision(const char *name, uint64_t number) = 0;
     virtual bool available() const = 0;
     virtual void choose(const char *name) = 0;
     virtual bool next(const char *after, char *name) = 0;

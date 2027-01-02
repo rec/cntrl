@@ -1,11 +1,11 @@
-"""File-backed setup history and append/patch behavior through storage services."""
+"""Verify file-backed setup writes, positional patches, and commit behavior."""
 
 from pathlib import Path
 
 from cntrl.firmware import native_tests
 
 
-def test_setup_history_preserves_commits_and_reserved_revisions(tmp_path: Path) -> None:
+def test_setup_patch_preserves_the_append_position(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     executable = tmp_path / 'setup-files'
     native_tests.compile_native(

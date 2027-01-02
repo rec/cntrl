@@ -1,14 +1,13 @@
-"""State revisions and the pedal's independent per-setup snapshots."""
+"""Whole-State revision commands and the firmware snapshot format."""
 
+import re
 import struct
 import sys
 import time
 from enum import StrEnum, auto
-from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated
-from zipfile import BadZipFile
 from zlib import crc32
 
 import tomlkit
@@ -19,15 +18,16 @@ from . import (
     binary_format,
     data_files,
     device_globals,
+    device_settings,
     devices,
-    display,
+    global_overlay,
     resolved,
     setup_bundle,
     songs,
+    source_archive,
     storage_info,
     transport,
 )
-from .usb_frames import Kind
 
 
 class HistoryError(ValueError):
@@ -57,145 +57,8 @@ class History(BaseModel, frozen=True):
 class Revision(BaseModel, frozen=True):
     number: int = Field(gt=0, lt=2**64 - 1)
     modified: int = Field(ge=0, le=0xFFFFFFFF)
-    length: int = Field(ge=116, le=0xFFFFFFFF)
+    length: int = Field(ge=0, le=0xFFFFFFFF)
     label: str = ''
-
-
-def revisions(client: transport.SetupClient, name: str) -> list[Revision]:
-    """Read every valid snapshot and its original number, time, and label."""
-    encoded = data_files.validate_name(name).encode('ascii').hex()
-    before = 2**64 - 1
-    result = []
-    while True:
-        response = client.request(f'CNTRL HISTORY LIST {encoded} {before}')
-        if response == 'CNTRL END':
-            return result
-        fields = response.split()
-        if len(fields) != 6 or fields[:2] != ['CNTRL', 'REVISION']:
-            raise transport.UsbReplyError(f'invalid revision response: {response}')
-        try:
-            number, modified, length = map(int, fields[2:5])
-            label = '' if fields[5] == '-' else bytes.fromhex(fields[5]).decode('ascii')
-        except ValueError as error:
-            raise transport.UsbReplyError(
-                f'invalid revision response: {response}'
-            ) from error
-        try:
-            revision = Revision(
-                number=number, modified=modified, length=length, label=label
-            )
-        except ValidationError as error:
-            raise transport.UsbReplyError(
-                f'invalid revision response: {response}'
-            ) from error
-        if revision.number >= before:
-            raise transport.UsbReplyError('invalid revision order')
-        result.append(revision)
-        before = revision.number
-
-
-def normalize_revision(name: str, data: bytes) -> tuple[list[str], bytes]:
-    """Give a historical graph its own name table, independent of the live bundle."""
-    names = {data_files.validate_name(name)}
-    source = display.read_source(data, resolved.graph_offset(data))
-    metadata = source.get('patch_metadata', {})
-    if isinstance(metadata, dict):
-        for value in metadata.values():
-            if isinstance(value, dict) and isinstance(
-                document := value.get('_document'), str
-            ):
-                names.add(data_files.validate_name(document))
-    ordered = sorted(names, key=str.lower)
-    return ordered, setup_bundle.reindex({n: data for n in ordered})[name]
-
-
-def pack_revision(name: str, revision: Revision, data: bytes) -> bytes:
-    names, normalized = normalize_revision(name, data)
-    table = b''.join(n.encode('ascii').ljust(64, b'\0') for n in names)
-    label = (
-        data_files.validate_name(revision.label).encode('ascii')
-        if revision.label
-        else b''
-    )
-    payload = table + normalized
-    header = struct.pack(
-        '<4s4I64s',
-        b'CREV',
-        len(normalized),
-        crc32(payload),
-        revision.modified,
-        len(names),
-        label,
-    )
-    return header + struct.pack('<I', crc32(header)) + payload + b'DONE'
-
-
-def import_revision(
-    client: transport.SetupClient, name: str, revision: Revision, data: bytes
-) -> bytes:
-    record = pack_revision(name, revision, data)
-    encoded = data_files.validate_name(name).encode('ascii').hex()
-    response = client.request(
-        f'CNTRL HISTORY IMPORT {encoded} {revision.number} '
-        f'{len(record)} {crc32(record):08x}'
-    )
-    if response != 'CNTRL SEND':
-        raise transport.UsbReplyError(f'unexpected history import response: {response}')
-    for offset in range(0, len(record), client.connection.usb_block_size):
-        client.send_data(
-            Kind.history, record[offset : offset + client.connection.usb_block_size]
-        )
-    if (response := client.request('CNTRL HISTORY END')) not in (
-        'CNTRL OK',
-        'CNTRL EXISTS',
-    ):
-        raise transport.UsbReplyError(f'unexpected history import response: {response}')
-    body = record[88 + struct.unpack_from('<I', record, 16)[0] * 64 : -4]
-    if client.download(name, revision.number) != body:
-        raise transport.UsbReplyError(
-            f'{name}/{revision.number}: restored history differs'
-        )
-    return body
-
-
-def reserved_numbers(directory: Path) -> list[tuple[str, int]]:
-    """Recover empty and populated revision directories recorded by the card scan."""
-    from .backups import persistent_prefix
-    from .setup_sync_store import parse_record, read_sync_file, sync_files
-
-    path = directory / 'storage.toml'
-    status = directory / 'status.txt'
-    with sync_files():
-        if not path.exists():
-            return []
-        has_status = status.exists()
-    report = parse_record(path, read_sync_file(path)).unwrap()
-    try:
-        prefix = (
-            persistent_prefix(read_sync_file(status).decode()) if has_status else ''
-        )
-    except UnicodeDecodeError as error:
-        raise HistoryError(f'{status}: {error}') from error
-    result: set[tuple[str, int]] = set()
-    for entry in report.get('entries', []):
-        if not isinstance(entry, dict) or not entry.get('directory'):
-            continue
-        value = str(entry['path'])
-        if prefix:
-            if not value.startswith(prefix):
-                continue
-            value = '/cntrl/' + value[len(prefix) :]
-        parts = value.split('/')
-        if len(parts) != 5 or parts[:3] != ['', 'cntrl', 'history']:
-            continue
-        if len(parts[4]) != 16 or any(
-            c not in '0123456789abcdefABCDEF' for c in parts[4]
-        ):
-            continue
-        number = int(parts[4], 16)
-        if 0 < number < 2**64 - 1:
-            result.add((data_files.validate_name(parts[3]), number))
-    return sorted(result, key=lambda r: (r[0].lower(), r[1]))
 
 
 class Change(BaseModel, frozen=True):
@@ -264,7 +127,7 @@ def revision_files(report: storage_info.StorageInfo) -> list[storage_info.CardEn
         e
         for e in report.entries
         if not e.directory
-        and (path := Path(e.path)).parent.as_posix() == '/cntrl/revisions'
+        and (path := Path(e.path)).parent.as_posix() == '/cntrl/states'
         and path.suffix == '.rev'
         and not path.name.startswith('.cntrl-')
     ]
@@ -284,7 +147,7 @@ def state_revisions(client: transport.SetupClient) -> list[Revision]:
                 raise HistoryError(f'Truncated State revision {number}')
             header.extend(chunk)
         revision = metadata(number, header)
-        if revision.length + HEADER.size + 32 != entry.size_bytes:
+        if revision.length + HEADER.size + FOOTER.size != entry.size_bytes:
             raise HistoryError(f'State revision {number} has the wrong length')
         result.append(revision)
     return sorted(result, key=lambda r: r.number, reverse=True)
@@ -294,7 +157,7 @@ def metadata(number: int, data: bytes | bytearray) -> Revision:
     if len(data) < HEADER.size:
         raise HistoryError(f'Truncated State revision {number}')
     magic, saved, modified, length, label = HEADER.unpack_from(data)
-    if magic != b'CST1' or saved != number:
+    if magic != b'CST2' or saved != number:
         raise HistoryError(f'Invalid State revision {number}')
     try:
         text = label.rstrip(b'\0').decode('ascii')
@@ -308,77 +171,7 @@ def metadata(number: int, data: bytes | bytearray) -> Revision:
         raise HistoryError(f'Invalid State revision {number}: {error}') from error
 
 
-def unpack_state(number: int, data: bytes) -> bytes:
-    revision = metadata(number, data)
-    archive = data[HEADER.size : -32]
-    if revision.length != len(archive) or sha256(data[:-32]).digest() != data[-32:]:
-        raise HistoryError(f'State revision {number} failed verification')
-    return archive
-
-
-def save_state(
-    client: transport.SetupClient, port: Path, folder: Path, label: str
-) -> None:
-    from . import backups, project_copy, zip_backup
-
-    entries = state_revisions(client)
-    number = entries[0].number + 1 if entries else 1
-    snapshot = folder / 'snapshot'
-    path = folder / 'state.zip'
-    before = project_copy.Image.read(client)
-    backups.backup_pedal(
-        snapshot,
-        port,
-        client.connection,
-        snapshot=True,
-        include_sources=True,
-        include_revisions=False,
-    )
-    zip_backup.write_archive(path, snapshot)
-    zip_backup.verify_archive(path)
-    if before != project_copy.Image.read(
-        client
-    ) or before != project_copy.Image.from_snapshot(snapshot):
-        raise HistoryError('Pedal changed while saving the State. Try again.')
-    archive = path.read_bytes()
-    revision = Revision(
-        number=number, modified=int(time.time()), length=len(archive), label=label
-    )
-    record = (
-        HEADER.pack(
-            b'CST1', number, revision.modified, revision.length, label.encode('ascii')
-        )
-        + archive
-    )
-    client.copy_revision(number, record + sha256(record).digest())
-    print(f'Saved State revision {number} {label}'.rstrip())
-
-
-def compare_state(client: transport.SetupClient, snapshot: Path) -> list[Change]:
-    from . import project_copy
-
-    current = project_copy.Image.read(client)
-    saved = project_copy.Image.from_snapshot(snapshot)
-
-    def document(image: project_copy.Image) -> dict[str, object]:
-        return {
-            'current': image.selected,
-            'setup': {n: setup_document(d) for n, d in image.setups.items()},
-            'song_library': songs.decode(image.library).model_dump(
-                mode='json', exclude_none=True
-            ),
-            'device': tomlkit.parse(
-                device_globals.dump(image.preferences).decode()
-            ).unwrap(),
-        }
-
-    return differences(document(current), document(saved))
-
-
 def run(command: History) -> None:
-    from ..firmware.distribution import controller_directory
-    from . import backups, zip_backup
-
     action = command.action
     number = command.revision
     if not 0 <= number < 2**64 - 1:
@@ -418,52 +211,328 @@ def run(command: History) -> None:
             raise HistoryError(f'History {operation} cancelled.')
     port = devices.select_port(command.port)
     try:
-        with (
-            transport.SerialConnection(port) as connection,
-            TemporaryDirectory() as working,
-        ):
+        with transport.SerialConnection(port) as connection:
             client = transport.SetupClient(connection)
-            folder = Path(working)
             if action == 'save':
-                save_state(client, port, folder, command.label)
+                label = command.label.encode('ascii').hex() or '-'
+                response = client.request(
+                    f'CNTRL HISTORY SAVE {int(time.time())} {label}'
+                )
+                parts = response.split()
+                try:
+                    if parts[:2] != ['CNTRL', 'SAVED'] or len(parts) != 3:
+                        raise ValueError(response)
+                    saved = int(parts[2])
+                    if not 0 < saved < 2**64 - 1:
+                        raise ValueError(response)
+                except ValueError as error:
+                    raise transport.UsbReplyError(
+                        f'invalid State revision response: {response}'
+                    ) from error
+                print(f'Saved State revision {saved} {command.label}'.rstrip())
+                return
+            if action == 'restore':
+                client.ok(f'CNTRL HISTORY RESTORE {number}')
+                print(f'Restored State revision {number}')
                 return
             if action in ('delete', 'clear'):
-                numbers = (
-                    [number] if number else [r.number for r in state_revisions(client)]
-                )
-                for n in numbers:
-                    encoded = f'{n:016x}.rev'.encode('ascii').hex()
-                    client.ok(f'CNTRL SOURCE DELETE {encoded}')
+                client.ok(f'CNTRL HISTORY DELETE {number}')
                 return
-            path = folder / 'state.zip'
-            archive = unpack_state(number, client.download_revision(number))
-            path.write_bytes(archive)
-            contents = zip_backup.verify_archive(path)
-            if action == 'download':
-                assert command.output is not None
-                with command.output.open('xb') as file:
-                    file.write(archive)
-                return
-            model = zip_backup.controller(client.request('CNTRL STATUS'))
-            if model != contents.controller:
-                raise HistoryError(
-                    f'Revision is for {contents.controller}, pedal is {model}'
-                )
-            snapshot = folder / 'snapshot'
-            zip_backup.read_archive(path, snapshot)
+            snapshot = captured_state(number, client.download_revision(number))
             if action == 'compare':
                 for change in compare_state(client, snapshot):
                     print(f'{change.path}: {change.before!r} -> {change.after!r}')
                 return
-            target = backups.read_target(controller_directory(model) / 'target.toml')
-            backups.restore_setups(
-                snapshot, port, target, connection=connection, snapshot=True
-            )
-            if compare_state(client, snapshot):
-                raise HistoryError('Restored State differs from the saved revision')
-            print(f'Restored State revision {number}')
-    except (OSError, BadZipFile) as error:
+            assert command.output is not None
+            download_archive(client, snapshot, command.output)
+    except OSError as error:
         raise HistoryError(str(error)) from error
 
 
+def unpack_state(number: int, data: bytes) -> dict[str, bytes]:
+    revision = metadata(number, data)
+    end = len(data) - FOOTER.size
+    if end - HEADER.size != revision.length:
+        raise HistoryError(f'State revision {number} failed verification')
+    checksum, marker = FOOTER.unpack_from(data, end)
+    if marker != b'DONE' or crc32(memoryview(data)[:end]) != checksum:
+        raise HistoryError(f'State revision {number} failed verification')
+    entries = {}
+    offset = HEADER.size
+    while offset < end:
+        if end - offset < ENTRY.size:
+            raise HistoryError(f'Truncated file header in State revision {number}')
+        name, length = ENTRY.unpack_from(data, offset)
+        offset += ENTRY.size
+        path = zero_terminated(name, 'ascii')
+        if (
+            path not in STATE_JOURNALS
+            and (not LANGUAGE_PATH.fullmatch(path) or len(Path(path).stem) > 15)
+            or path in entries
+            or not 0 < length <= end - offset
+        ):
+            raise HistoryError(f'{path!r}: invalid file in State revision {number}')
+        entries[path] = data[offset : offset + length]
+        offset += length
+    return entries
+
+
+class CapturedState(BaseModel, frozen=True):
+    """The logical State recovered from a firmware revision."""
+
+    bundle: bytes
+    setups: dict[str, bytes]
+    selected: str
+    library: bytes
+    undo: bytes
+    preferences: global_overlay.Overlay
+    languages: dict[str, bytes]
+
+    def source_snapshots(self) -> set[str]:
+        sources = {
+            snapshot
+            for data in self.setups.values()
+            if (snapshot := source_archive.identifier(data)) is not None
+        }
+        for library in (self.library, self.undo):
+            if library:
+                sources.update(songs.source_snapshots(library))
+        return sources
+
+
+def captured_state(number: int, data: bytes) -> CapturedState:
+    files = unpack_state(number, data)
+    bundle_record = latest_record(files, '/cntrl/setups/bundle', 2, b'CNST', 96)
+    bundle = bundle_record[96:-4] if bundle_record else b''
+    setups = setup_bundle.unpack(bundle) if bundle else {}
+    selection = latest_record(files, '/cntrl/selection', 2, b'CSEL', 84)
+    selected = zero_terminated(selection[8:72], 'ascii') if selection else ''
+    if selected and selected not in setups:
+        raise HistoryError(
+            f'Selected setup {selected!r} is absent from revision {number}'
+        )
+    if not selection and setups:
+        selected = min(setups, key=str.casefold)
+    library_record = latest_record(files, '/cntrl/songs', 3, b'CSG8', 24)
+    library = library_record[24:-4] if library_record else songs.encode(songs.Library())
+    undo = b''
+    if library_record and (previous := struct.unpack_from('<I', library_record, 16)[0]):
+        for i in range(3):
+            candidate = files.get(f'/cntrl/songs/{i}.bin', b'')
+            if (
+                valid_record(candidate, b'CSG8', 24)
+                and generation(candidate) == previous
+            ):
+                undo = candidate[24:-4]
+                break
+    preferences = global_preferences(files)
+    # A power interruption can leave a valid startup-set rename in the journal
+    # without its corresponding global settings commit.
+    if preferences.startup_set and library_record:
+        library_crc = struct.unpack_from('<I', library_record, 12)[0]
+        names = {s.name for s in songs.decode(library).setlists}
+        for i in range(2):
+            rename = files.get(f'/cntrl/global/startup-rename-{i}.bin', b'')
+            if (
+                preferences.startup_set in names
+                or len(rename) != 144
+                or rename[:4] != b'CSR1'
+                or crc32(rename[:140]) != struct.unpack_from('<I', rename, 140)[0]
+            ):
+                continue
+            sequence, checksum = struct.unpack_from('<II', rename, 4)
+            old = zero_terminated(rename[12:76], 'ascii')
+            new = zero_terminated(rename[76:140], 'ascii')
+            if (
+                generation(library_record) > sequence
+                and preferences.startup_set == old
+                and new in names
+            ):
+                preferences = preferences.model_copy(update={'startup_set': new})
+            elif (
+                library_crc == checksum
+                and preferences.startup_set == new
+                and old in names
+            ):
+                preferences = preferences.model_copy(update={'startup_set': old})
+    languages = {
+        Path(path).stem: pack
+        for path, pack in files.items()
+        if path.startswith('/cntrl/languages/')
+    }
+    return CapturedState(
+        bundle=bundle,
+        setups=setups,
+        selected=selected,
+        library=library,
+        undo=undo,
+        preferences=preferences,
+        languages=languages,
+    )
+
+
+def zero_terminated(data: bytes, encoding: str) -> str:
+    text, separator, rest = data.partition(b'\0')
+    try:
+        if not separator or any(rest):
+            raise ValueError('invalid padding')
+        return text.decode(encoding)
+    except ValueError as error:
+        raise HistoryError(f'Invalid text in State revision: {error}') from error
+
+
+def generation(record: bytes) -> int:
+    return struct.unpack_from('<I', record, 4)[0]
+
+
+def valid_record(record: bytes, magic: bytes, header_size: int) -> bool:
+    if len(record) < header_size or record[:4] != magic or record[-4:] != b'DONE':
+        return False
+    if magic == b'CSEL':
+        return (
+            len(record) == header_size
+            and record[72:76] == bytes(4)
+            and crc32(record[:76]) == struct.unpack_from('<I', record, 76)[0]
+        )
+    length, checksum = struct.unpack_from('<II', record, 8)
+    return (
+        len(record) == header_size + length + 4
+        and crc32(record[: header_size - 4])
+        == struct.unpack_from('<I', record, header_size - 4)[0]
+        and crc32(record[header_size:-4]) == checksum
+    )
+
+
+def latest_record(
+    files: dict[str, bytes], directory: str, slots: int, magic: bytes, header_size: int
+) -> bytes:
+    latest = b''
+    present = False
+    for i in range(slots):
+        path = f'{directory}/{i}.bin'
+        if path not in files:
+            continue
+        present = True
+        record = files[path]
+        if valid_record(record, magic, header_size) and (
+            not latest or 0 < (generation(record) - generation(latest)) % 2**32 < 2**31
+        ):
+            latest = record
+    if present and not latest:
+        raise HistoryError(f'{directory}: no valid record in State revision')
+    return latest
+
+
+def global_preferences(files: dict[str, bytes]) -> global_overlay.Overlay:
+    values_count = len(device_settings.SETTINGS)
+    prefix = struct.Struct(f'<4sIIQ{values_count}I')
+    latest = 0
+    values = None
+    present = False
+    for i in range(2):
+        record = files.get(f'/cntrl/global/{i}.bin')
+        if record is None:
+            continue
+        present = True
+        if (
+            len(record) < prefix.size + FOOTER.size
+            or record[:4] != b'CGLO'
+            or record[-4:] != b'DONE'
+            or crc32(record[: -FOOTER.size])
+            != struct.unpack_from('<I', record, len(record) - FOOTER.size)[0]
+        ):
+            continue
+        _, version, sequence, known, *settings = prefix.unpack_from(record)
+        extensions = {1: 0, 2: 16, 3: 80, 4: 208}.get(version)
+        if (
+            extensions is None
+            or len(record) != prefix.size + extensions + FOOTER.size
+            or sequence <= latest
+            or known >> values_count
+            or any(
+                raw for field, raw in enumerate(settings) if not known & (1 << field)
+            )
+        ):
+            continue
+        start = prefix.size
+        try:
+            values = global_overlay.Overlay(
+                values={
+                    field: raw
+                    for field, raw in enumerate(settings)
+                    if known & (1 << field)
+                },
+                language=(zero_terminated(record[start : start + 16], 'ascii') or None)
+                if version >= 2
+                else None,
+                startup_set=(
+                    zero_terminated(record[start + 16 : start + 80], 'ascii') or None
+                )
+                if version >= 3
+                else None,
+                name_and_contact=(
+                    zero_terminated(record[start + 80 : start + 208], 'utf-8') or None
+                )
+                if version >= 4
+                else None,
+            )
+        except (HistoryError, ValidationError):
+            continue
+        latest = sequence
+    if present and values is None:
+        raise HistoryError('No valid device settings record in State revision')
+    return values or global_overlay.Overlay()
+
+
+def compare_state(
+    client: transport.SetupClient, snapshot: CapturedState
+) -> list[Change]:
+    from . import project_copy
+
+    current = project_copy.Image.read(client)
+
+    def document(image: project_copy.Image | CapturedState) -> dict[str, object]:
+        return {
+            'current': image.selected,
+            'setup': {n: setup_document(d) for n, d in image.setups.items()},
+            'song_library': songs.decode(image.library).model_dump(
+                mode='json', exclude_none=True
+            ),
+            'device': tomlkit.parse(
+                device_globals.dump(image.preferences).decode()
+            ).unwrap(),
+        }
+
+    return differences(document(current), document(snapshot))
+
+
+def download_archive(
+    client: transport.SetupClient, snapshot: CapturedState, output: Path
+) -> None:
+    from ..firmware.distribution import controller_directory
+    from . import backups, zip_backup
+
+    status = client.request('CNTRL STATUS')
+    model = zip_backup.controller(status)
+    target = backups.read_target(controller_directory(model) / 'target.toml')
+    with TemporaryDirectory() as working:
+        folder = Path(working)
+        backups.write_revision_snapshot(client, snapshot, status, folder)
+        backups.load_restore_data(folder, target, zip_snapshot=True)
+        zip_backup.write_archive(output, folder)
+
+
 HEADER = struct.Struct('<4sQII64s')
+ENTRY = struct.Struct('<64sI')
+FOOTER = struct.Struct('<I4s')
+STATE_JOURNALS = {
+    f'/cntrl/{directory}/{slot}.bin'
+    for directory, count in (
+        ('setups/bundle', 2),
+        ('selection', 2),
+        ('songs', 3),
+        ('global', 2),
+    )
+    for slot in range(count)
+} | {f'/cntrl/global/startup-rename-{i}.bin' for i in range(2)}
+LANGUAGE_PATH = re.compile(r'/cntrl/languages/[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*\.bin')

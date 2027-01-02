@@ -423,7 +423,7 @@ short = 'Aucune config'
 text = 'Action'
 
 [messages.history]
-text = 'Historique'
+text = "Historique des états"
 
 [messages.edit]
 text = 'Modifier'
@@ -491,29 +491,27 @@ text = 'Échec de l’opération'
 [messages.revision]
 text = 'Révision'
 
-[messages.current_snapshot]
-text = 'Actuelle : {prompt:.54s}'
+[messages.older_revision]
+text = "précédente"
 
-[messages.snapshot]
-text = 'instantané'
+[messages.selected_setup]
+text = "Configuration choisie"
 
 [messages.compare_current]
 text = 'Comparer à l’actuelle'
 
-[messages.change]
-text = 'Différence'
+[messages.language_packs]
+text = "Packs de langue"
 
-[messages.changed_patches]
-text = 'Sons modifiés : {count:u}'
+[messages.replace_state]
+text = "Remplacer l'état actif ?"
 
-[messages.changed_routes]
-text = 'Routes modifiées : {count:u}'
+[messages.delete_revision]
+text = "Supprimer la révision"
 
-[messages.settings_change]
-text = 'Réglages : {state:s}'
+[messages.delete_all_revisions]
+text = "Supprimer toutes les révisions"
 
-[messages.authored_data_change]
-text = 'Données : {state:s}'
 
 [messages.changed]
 text = 'modifiés'

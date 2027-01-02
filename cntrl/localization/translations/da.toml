@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: Stik {cancel:s}: Annuller' }
 working = { text = 'Arbejder...' }
 no_setups = { text = 'Ingen opsætninger' }
 action = { text = 'Handling' }
-history = { text = 'Historik' }
+history = { text = 'Tilstandshistorik' }
 edit = { text = 'Rediger' }
 select = { text = 'Vælg' }
 patch = { text = 'Lyd' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Vent venligst' }
 changing_setup = { text = 'Skifter opsætning' }
 operation_failed = { text = 'Handlingen mislykkedes' }
 revision = { text = 'Revision' }
-current_snapshot = { text = 'Aktuel: {prompt:.54s}' }
-snapshot = { text = 'øjebliksbillede' }
+older_revision = { text = 'ældre' }
+selected_setup = { text = 'Valgt setup' }
 compare_current = { text = 'Sammenlign med aktuel' }
-change = { text = 'Ændring' }
-changed_patches = { text = '{count:u} ændrede lyde' }
-changed_routes = { text = '{count:u} ændrede routinger' }
-settings_change = { text = 'Indstillinger: {state:s}' }
-authored_data_change = { text = 'Egne data: {state:s}' }
+language_packs = { text = 'Sprogpakker' }
+replace_state = { text = 'Erstat aktiv tilstand?' }
+delete_revision = { text = 'Slet revision' }
+delete_all_revisions = { text = 'Slet alle revisioner' }
 changed = { text = 'ændret' }
 same = { text = 'uændret' }
 restore = { text = 'Gendan' }

@@ -1,5 +1,5 @@
 #pragma once
-#include <cntrl/filesystem.h>
+#include <cntrl/deployment.h>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
@@ -64,7 +64,9 @@ class FileSystem final : public files::FileSystem {
 public:
     explicit FileSystem(std::filesystem::path root) : root_(std::filesystem::absolute(root)) { std::filesystem::create_directories(root_); }
     std::filesystem::path path(const char *name) const {
-        auto relative = std::filesystem::u8path(name).relative_path().lexically_normal();
+        char mapped[224];
+        if (!persistent_path(name, mapped)) throw std::runtime_error("session path is too long");
+        auto relative = std::filesystem::u8path(mapped).relative_path().lexically_normal();
         for (const auto &part : relative) if (part == "..") throw std::runtime_error("session path escapes storage root");
         return root_ / relative;
     }

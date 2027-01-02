@@ -22,7 +22,6 @@ from cntrl.browser import (
     device_globals,
     display,
     graphics,
-    history,
     languages,
     models,
     resolved,
@@ -55,7 +54,7 @@ def test_backup_reader_preserves_exact_setup_bytes(tmp_path: Path) -> None:
     assert backups.read_setup_binaries(tmp_path) == {'Evening': data}
 
 
-def test_flash_backup_can_restore_setups_and_history_with_retired_looper_page(
+def test_flash_backup_can_restore_setup_with_retired_looper_page(
     tmp_path: Path, target: models.Target, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     old = bytearray(
@@ -79,7 +78,6 @@ def test_flash_backup_can_restore_setups_and_history_with_retired_looper_page(
     old[looper_type] = 13  # Page ID written by firmware with the MIDI Looper page.
     struct.pack_into('<I', old, 20, crc32(old[28:]))
     saved = binary_format.wrap(bytes(old))
-    revision = history.Revision(number=3, modified=1, length=len(saved), label='Take')
     client = Mock(spec=transport.SetupClient)
     client.request.side_effect = {
         'CNTRL STATUS': 'CNTRL READY 34 0 00000000',
@@ -94,7 +92,6 @@ def test_flash_backup_can_restore_setups_and_history_with_retired_looper_page(
     ]
     client.download.return_value = saved
     monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
-    monkeypatch.setattr(history, 'revisions', lambda client, name: [revision])
     monkeypatch.setattr(songs, 'download', lambda client: songs.encode(songs.Library()))
 
     before = tmp_path / 'before'
@@ -102,10 +99,8 @@ def test_flash_backup_can_restore_setups_and_history_with_retired_looper_page(
     prepared = backups.prepare_restore(before, tmp_path / 'restore', target)
 
     assert backups.read_setup_binaries(before) == {'Evening': saved}
-    assert backups.read_history_binaries(before) == [('Evening', revision, saved)]
     assert (prepared / 'selected.txt').read_text() == 'Evening'
     restored = backups.read_setup_binaries(prepared)['Evening']
-    assert backups.read_history_binaries(prepared)[0][2] == restored
     layout = tomlkit.parse(resolved.export(restored)).unwrap()
     assert list(layout['pages']) == ['status', 'live']
     assert layout['regions']['main']['pages'] == ['status', 'live']
@@ -400,33 +395,17 @@ def test_restore_reports_a_malformed_backup_manifest_before_opening_usb(
     connect.assert_not_called()
 
 
-def test_restore_preparation_upgrades_setups_and_history_without_changing_backup(
+def test_restore_preparation_upgrades_setups_without_changing_backup(
     tmp_path: Path,
     target: models.Target,
     legacy_setups: dict[int, bytes],
 ) -> None:
-    import tomlkit
 
     original = tmp_path / 'before'
     (original / 'setups/fonts').mkdir(parents=True)
-    (original / 'history/Evening').mkdir(parents=True)
     data = legacy_setups[36]
     (original / 'setups/Evening.bin').write_bytes(data)
     (original / 'setups/fonts/12345678.cfont').write_bytes(b'font')
-    (original / 'history/Evening/3.bin').write_bytes(data)
-    revision = history.Revision(
-        number=3, modified=12345, length=len(data), label='Take'
-    )
-    (original / 'history.toml').write_text(
-        tomlkit.dumps(
-            {
-                'revisions': [
-                    revision.model_dump()
-                    | {'name': 'Evening', 'number': '3', 'version': 36}
-                ]
-            }
-        )
-    )
     (original / 'selected.txt').write_text('Evening')
     (original / 'songs.bin').write_bytes(songs.encode(songs.Library()))
     undo = songs.encode(songs.Library(midi={}), target)
@@ -444,13 +423,6 @@ def test_restore_preparation_upgrades_setups_and_history_without_changing_backup
     } == saved
     expected = binary_format.wrap(resolved.prepare_restore(data, {}, target=target))
     assert backups.read_setup_binaries(prepared) == {'Evening': expected}
-    assert backups.read_history_binaries(prepared) == [
-        (
-            'Evening',
-            revision.model_copy(update={'length': len(expected)}),
-            expected,
-        )
-    ]
     assert (prepared / 'setups/fonts/12345678.cfont').read_bytes() == b'font'
     assert (prepared / 'songs.bin').read_bytes() == saved[Path('songs.bin')]
     assert (prepared / 'songs-undo.bin').read_bytes() == songs.upgrade(
@@ -584,27 +556,17 @@ def test_conversion_checks_undo_source_assets_before_creating_destination(
     assert not (tmp_path / 'converted').exists()
 
 
-@pytest.mark.parametrize('deleted_setup', [False, True])
-def test_backup_keeps_older_history_raw_and_collects_unreferenced_assets(
+def test_backup_collects_unreferenced_assets(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    deleted_setup: bool,
 ) -> None:
-    import struct
     from contextlib import nullcontext
 
-    import tomlkit
-
     from cntrl.browser import songs, transport
-
-    old = bytearray(116)
-    old[:4] = b'CSW1'
-    struct.pack_into('<H', old, 4, 27)
 
     class Client(transport.SetupClient):
         def __init__(self) -> None:
             super().__init__(transport.SerialConnection(Path('/unused')))
-            self.listed = False
             self.storage = iter(
                 [
                     'CNTRL STORAGE 34359738368 32768000000 - 32768',
@@ -613,40 +575,22 @@ def test_backup_keeps_older_history_raw_and_collects_unreferenced_assets(
                     'CNTRL ENTRY 3 2 F 4 31323334353637382e63666f6e74',
                     'CNTRL ENTRY 4 1 D 0 6d6f76696573',
                     'CNTRL ENTRY 5 4 F 5 38373635343332312e62696e',
-                    'CNTRL ENTRY 6 1 D 0 686973746f7279',
-                    'CNTRL ENTRY 7 6 D 0 4576656e696e67',
-                    'CNTRL ENTRY 8 7 D 0 30303030303030303030303030303633',
-                    'CNTRL ENTRY 9 4 F 5 64656164626565662e62696e',
-                    'CNTRL STORAGE END 9',
+                    'CNTRL ENTRY 6 4 F 5 64656164626565662e62696e',
+                    'CNTRL STORAGE END 6',
                 ]
             )
 
         def current(self) -> str:
-            return 'Evening'
+            return ''
 
         def catalogue(self) -> list[transport.SetupEntry]:
-            if deleted_setup:
-                return []
-            return [
-                transport.SetupEntry(
-                    name='Evening', modified=0, length=0, checksum=0, valid=False
-                )
-            ]
+            return []
 
         def request(self, command: str) -> str:
-            if command.startswith('CNTRL HISTORY LIST'):
-                if self.listed:
-                    return 'CNTRL END'
-                self.listed = True
-                return 'CNTRL REVISION 3 12345 116 536f756e64636865636b'
             if command.startswith('CNTRL STORAGE'):
                 return next(self.storage)
             assert command == 'CNTRL STATUS'
             return 'CNTRL READY 34 0 00000000'
-
-        def download(self, name: str, revision: int | None = None) -> bytes:
-            assert name == 'Evening' and revision == 3
-            return bytes(old)
 
         def download_font(self, key: int) -> bytes:
             assert key == 0x12345678
@@ -663,31 +607,14 @@ def test_backup_keeps_older_history_raw_and_collects_unreferenced_assets(
         transport, 'SerialConnection', lambda *a, **k: nullcontext(None)
     )
     monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
-    monkeypatch.setattr(songs, 'download', lambda client: b'library')
+    monkeypatch.setattr(songs, 'download', lambda client: songs.encode(songs.Library()))
     directory = tmp_path / 'saved'
     backups.backup_pedal(directory, Path('/unused'))
-    assert (directory / 'history/Evening/3.bin').read_bytes() == old
-    assert not (directory / 'history/Evening/3.toml').exists()
-    manifest = tomlkit.parse((directory / 'history.toml').read_text()).unwrap()
-    assert manifest['revisions'] == [
-        {
-            'number': '3',
-            'modified': 12345,
-            'length': 116,
-            'label': 'Soundcheck',
-            'name': 'Evening',
-            'version': 27,
-        }
-    ]
     assert (directory / 'setups/fonts/12345678.cfont').read_bytes() == b'font'
     assert (directory / 'setups/movies/87654321.cnsa').read_bytes() == b'movie'
     assert (directory / 'unavailable-assets.txt').read_bytes() == (
         b'/cntrl/movies/deadbeef.bin\n'
     )
-    storage = tomlkit.parse((directory / 'storage.toml').read_text()).unwrap()
-    assert '/cntrl/history/Evening/0000000000000063' in {
-        e['path'] for e in storage['entries']
-    }
 
 
 def test_failed_startup_still_allows_an_incomplete_raw_recovery_backup(
@@ -815,26 +742,6 @@ def test_restore_uploads_saved_data_before_restoring_selection(
         (tmp_path / 'starts.toml').write_bytes(counter.encode().ljust(512, b' '))
     (tmp_path / 'selected.txt').write_text('Evening')
     (tmp_path / 'songs.bin').write_bytes(library)
-    revision = history.Revision(
-        number=3, modified=12345, length=len(setup), label='Take'
-    )
-    (tmp_path / 'history/Evening').mkdir(parents=True)
-    (tmp_path / 'history/Evening/3.bin').write_bytes(setup)
-    (tmp_path / 'history.toml').write_text(
-        tomlkit.dumps(
-            {
-                'revisions': [
-                    revision.model_dump()
-                    | {
-                        'name': 'Evening',
-                        'number': '3',
-                        'version': compiler_wire.DOCUMENT_VERSION,
-                    }
-                ]
-            }
-        )
-    )
-    imported: dict[str, bytes] = {}
     current_sources = {n: s for n, s in sources.items() if n != 'Evening'}
     existing = (
         {
@@ -849,12 +756,6 @@ def test_restore_uploads_saved_data_before_restoring_selection(
         if nonempty
         else b''
     )
-
-    def import_revision(
-        client: transport.SetupClient, name: str, record: history.Revision, data: bytes
-    ) -> None:
-        assert record == revision
-        imported[name] = data
 
     class Client(transport.SetupClient):
         def __init__(self) -> None:
@@ -908,7 +809,6 @@ def test_restore_uploads_saved_data_before_restoring_selection(
 
         def select(self, name: str) -> None:
             assert self.saved == library
-            assert imported == {'Evening': expected}
             self.selected = name
 
         def current(self) -> str:
@@ -953,7 +853,6 @@ def test_restore_uploads_saved_data_before_restoring_selection(
         transport, 'SerialConnection', lambda *a, **k: nullcontext(None)
     )
     monkeypatch.setattr(transport, 'SetupClient', lambda connection: client)
-    monkeypatch.setattr(history, 'import_revision', import_revision)
     backups.restore_setups(
         tmp_path,
         Path('/unused'),
@@ -1093,14 +992,11 @@ def test_installing_a_converted_collection_retains_an_unreadable_active_root(
 
 
 class SavedPedal(transport.SetupClient):
-    def __init__(
-        self, setup: bytes, revision: history.Revision, library: bytes
-    ) -> None:
+    def __init__(self, setup: bytes, library: bytes) -> None:
         super().__init__(transport.SerialConnection(Path('/unused')))
         self.status = f'CNTRL READY {compiler_wire.DOCUMENT_VERSION} 0 00000000'
         self.selected = 'Evening'
         self.valid = True
-        self.revision = revision
         self.blobs = {
             'setup': setup,
             'font': b'font',
@@ -1109,7 +1005,6 @@ class SavedPedal(transport.SetupClient):
                 b'MThd\x00\x00\x00\x06\x00\x00\x00\x01\x01\xe0'
                 b'MTrk\x00\x00\x00\x04\x00\xff\x2f\x00'
             ),
-            'history': history.normalize_revision('Evening', setup)[1],
             'songs': library,
         }
 
@@ -1135,15 +1030,6 @@ class SavedPedal(transport.SetupClient):
             return 'CNTRL STORAGE 1000000 900000 - 512'
         if command == 'CNTRL STORAGE NEXT':
             return 'CNTRL STORAGE END 0'
-        if command.startswith('CNTRL HISTORY LIST '):
-            before = int(command.rsplit(' ', 1)[1])
-            revision = self.revision
-            if revision.number >= before:
-                return 'CNTRL END'
-            return (
-                f'CNTRL REVISION {revision.number} {revision.modified} '
-                f'{revision.length} {revision.label.encode().hex()}'
-            )
         assert command == 'CNTRL SONGS SIZE'
         data = self.blobs['songs']
         return f'CNTRL SONGS {len(data)} {crc32(data):08x}'
@@ -1153,11 +1039,9 @@ class SavedPedal(transport.SetupClient):
         offset = int(command.rsplit(' ', 1)[1])
         return self.blobs['songs'][offset : offset + self.connection.usb_block_size]
 
-    def download(self, name: str, revision: int | None = None) -> bytes:
+    def download(self, name: str) -> bytes:
         assert name == 'Evening'
-        if revision is not None:
-            assert revision == self.revision.number
-        return self.blobs['setup' if revision is None else 'history']
+        return self.blobs['setup']
 
     def download_font(self, key: int) -> bytes:
         assert key == 0x12345678
@@ -1179,19 +1063,14 @@ def saved_pedal(
     setup = setup_bundle.reindex(
         {'Evening': compiler.compile_show({}, {}, [], target)}
     )['Evening']
-    revision = history.Revision(
-        number=3, modified=12345, length=len(setup), label='Take'
-    )
     client = SavedPedal(
         setup,
-        revision,
         songs.encode(songs.Library(setlists=[songs.Setlist(name='Encore')])),
     )
     for directory in (
         'setups/fonts',
         'setups/movies',
         'setups/midi',
-        'history/Evening',
     ):
         (tmp_path / directory).mkdir(parents=True)
     (tmp_path / 'selected.txt').write_text('Evening')
@@ -1201,24 +1080,9 @@ def saved_pedal(
         'setups/fonts/12345678.cfont': 'font',
         'setups/movies/87654321.cnsa': 'movie',
         'setups/midi/take.mid': 'midi',
-        'history/Evening/3.bin': 'history',
         'songs.bin': 'songs',
     }.items():
         (tmp_path / name).write_bytes(client.blobs[field])
-    (tmp_path / 'history.toml').write_text(
-        tomlkit.dumps(
-            {
-                'revisions': [
-                    revision.model_dump()
-                    | {
-                        'name': 'Evening',
-                        'number': '3',
-                        'version': compiler_wire.DOCUMENT_VERSION,
-                    }
-                ]
-            }
-        )
-    )
     monkeypatch.setattr(
         transport, 'SerialConnection', lambda *a, **k: nullcontext(None)
     )
@@ -1226,7 +1090,7 @@ def saved_pedal(
     return client
 
 
-@pytest.mark.parametrize('reference', ['unused', 'setup', 'history'])
+@pytest.mark.parametrize('reference', ['unused', 'setup'])
 def test_unreadable_movies_block_backup_only_when_referenced(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1242,9 +1106,6 @@ def test_unreadable_movies_block_backup_only_when_referenced(
     if reference != 'unused':
         saved_pedal.blobs[reference] = compiler.compile_show(
             {'splash_movie': [str(path)]}, {}, [], target
-        )
-        saved_pedal.revision = saved_pedal.revision.model_copy(
-            update={'length': len(saved_pedal.blobs['history'])}
         )
     name = f'{crc32(movie):08x}.bin'
     entries = iter(
@@ -1350,18 +1211,12 @@ def test_pre_flash_backup_keeps_previous_development_bytes_and_can_convert_them(
     struct.pack_into('<H', original, 4, 0x8000 | version)
     struct.pack_into('<I', original, 16, 0)
     struct.pack_into('<I', original, 16, crc32(original))
-    saved_pedal.blobs['setup'] = saved_pedal.blobs['history'] = bytes(original)
-    saved_pedal.revision = saved_pedal.revision.model_copy(
-        update={'length': len(original)}
-    )
+    saved_pedal.blobs['setup'] = bytes(original)
     saved_pedal.status = f'CNTRL READY {version} 0 00000000'
     directory = tmp_path / 'before'
     backups.backup_pedal(directory, Path('/unused'))
     assert (directory / 'setups/Evening.bin').read_bytes() == original
-    assert (directory / 'history/Evening/3.bin').read_bytes() == original
     backups.validate_manifest(directory)
-    manifest = tomlkit.parse((directory / 'history.toml').read_text()).unwrap()
-    assert manifest['revisions'][0]['version'] == version
     converted = backups.prepare_restore(directory, tmp_path / 'converted', target)
     restored = (converted / 'setups/Evening.bin').read_bytes()
     assert binary_format.identify(restored) == 'd46'
@@ -1380,8 +1235,6 @@ def test_pre_flash_backup_keeps_previous_development_bytes_and_can_convert_them(
         ('font', 'font differs'),
         ('movie', 'movie differs'),
         ('midi', 'MIDI file differs'),
-        ('history-metadata', 'history metadata differs'),
-        ('history', 'history differs'),
         ('songs', 'song library differs'),
     ],
 )
@@ -1400,10 +1253,6 @@ def test_post_flash_verification_identifies_each_isolated_mismatch(
         saved_pedal.selected = 'Other'
     elif mismatch == 'catalogue':
         saved_pedal.valid = False
-    elif mismatch == 'history-metadata':
-        saved_pedal.revision = saved_pedal.revision.model_copy(
-            update={'label': 'Changed'}
-        )
     else:
         saved_pedal.blobs[mismatch] += b'changed'
     with pytest.raises(ValueError, match=expected):
@@ -1454,31 +1303,3 @@ def test_snapshot_includes_song_only_midi(
     backups.write_backup_manifest(folder, complete=True, raw_state=False)
     with pytest.raises(backups.BackupError, match='intro.midi: required asset'):
         backups.load_restore_data(folder, target, zip_snapshot=True)
-
-
-def test_history_only_zip_preserves_deleted_setup(
-    tmp_path: Path, target: models.Target, legacy_setups: dict[int, bytes]
-) -> None:
-    source = tmp_path / 'before'
-    (source / 'history/Evening').mkdir(parents=True)
-    data = legacy_setups[36]
-    (source / 'history/Evening/3.bin').write_bytes(data)
-    revision = history.Revision(
-        number=3, modified=12345, length=len(data), label='Take'
-    )
-    (source / 'history.toml').write_text(
-        tomlkit.dumps({'revisions': [dict(revision.model_dump(), name='Evening')]})
-    )
-    (source / 'selected.txt').touch()
-    (source / 'songs.bin').write_bytes(songs.encode(songs.Library()))
-    (source / 'backup-pending.toml').touch()
-    backups.write_backup_manifest(source, complete=True, raw_state=False)
-    archive = tmp_path / 'history.zip'
-    zip_backup.write_archive(archive, source)
-    destination = tmp_path / 'after'
-    zip_backup.read_archive(archive, destination)
-    prepared = backups.load_restore_data(destination, target, zip_snapshot=True)
-    assert prepared.setups == {}
-    assert len(prepared.revisions) == 1
-    assert prepared.revisions[0].revision == revision
-    assert prepared.revisions[0].name == 'Evening'

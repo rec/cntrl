@@ -4,8 +4,7 @@
 #include <climits>
 
 namespace cntrl {
-// Keep the editor/history record protocol, backed by one indexed bundle.
-// Only selection and history records remain separate from the bundle.
+// Keep setup records in one indexed bundle, with selection stored separately.
 class BundledStorage : public SetupStorage {
 public:
     BundledStorage(SetupStorage &disk, const Hardware &hardware) : disk_(disk), hardware_(hardware), image_(disk) {}
@@ -36,8 +35,7 @@ public:
     CNTRL_FLASH_ROUTINE(bundle_choose)
 #endif
     void choose(const char *name) override {
-        history_ = false; selection_ = !name[0]; index_ = selection_ ? -1 : table_.index(name);
-        if (selection_) disk_.choose("");
+        selection_ = !name[0]; index_ = selection_ ? -1 : table_.index(name);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(bundle_next)
@@ -68,14 +66,14 @@ public:
     CNTRL_FLASH_ROUTINE(bundle_size)
 #endif
     unsigned size(unsigned slot) override {
-        if (history_ || selection_) { select_disk(); return disk_.size(slot); }
+        if (selection_) { disk_.choose(""); return disk_.size(slot); }
         return index_ >= 0 && slot == (generation_ & 1) ? table_.length(unsigned(index_)) + 100 : 0;
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(bundle_read)
 #endif
     bool read(unsigned slot, unsigned offset, uint8_t *data, unsigned length) override {
-        if (history_ || selection_) { select_disk(); return disk_.read(slot, offset, data, length); }
+        if (selection_) { disk_.choose(""); return disk_.read(slot, offset, data, length); }
         if (index_ < 0 || slot != (generation_ & 1) || offset > size(slot) || length > size(slot) - offset) return false;
         const Document *document = table_.length(unsigned(index_)) ? table_.get(uint16_t(index_)) : nullptr;
         if (table_.length(unsigned(index_)) && !document) return false;
@@ -92,14 +90,14 @@ public:
     CNTRL_FLASH_ROUTINE(bundle_begin)
 #endif
     bool begin(unsigned slot) override {
-        if (history_ || selection_) { select_disk(); return disk_.begin(slot); }
+        if (selection_) { disk_.choose(""); return disk_.begin(slot); }
         incoming_ = consumed_ = 0; writing_ = index_ >= 0; failed_ = !writing_; return writing_;
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(bundle_write)
 #endif
     bool write(const uint8_t *data, unsigned length) override {
-        if (history_ || selection_) { select_disk(); return disk_.write(data, length); }
+        if (selection_) { disk_.choose(""); return disk_.write(data, length); }
         if (!writing_ || failed_) return false;
         for (unsigned i = 0; i < length;) {
             if (incoming_ < 96) {
@@ -122,7 +120,7 @@ public:
     CNTRL_FLASH_ROUTINE(bundle_finish)
 #endif
     bool finish() override {
-        if (history_ || selection_) { select_disk(); return disk_.finish(); }
+        if (selection_) { disk_.choose(""); return disk_.finish(); }
         if (!writing_) return false;
         writing_ = false;
         unsigned old_slot = image_.slot, old_length = image_.length;
@@ -136,16 +134,6 @@ public:
         }
         return true;
     }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(bundle_choose_revision)
-#endif
-    void choose_revision(const char *name, uint64_t number) override {
-        history_ = true; selection_ = false; revision_ = number;
-        std::snprintf(history_name_, sizeof(history_name_), "%s", name); select_disk();
-    }
-    void revision_scan(const char *name, uint64_t before, bool records_only) override { disk_.revision_scan(name, before, records_only); }
-    bool revision_scan_step(uint64_t &best) override { return disk_.revision_scan_step(best); }
-    bool remove_revision(const char *name, uint64_t number) override { return disk_.remove_revision(name, number); }
 
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(bundle_upload_begin)
@@ -193,13 +181,10 @@ private:
     unsigned cursor_ = 0, incoming_ = 0, consumed_ = 0, replacement_length_ = 0, replacement_ram2_ = 0;
     unsigned output_slot_ = 0, upload_length_ = 0;
     int index_ = -1;
-    bool history_ = false, selection_ = false, writing_ = false, failed_ = false;
-    uint64_t revision_ = 0;
+    bool selection_ = false, writing_ = false, failed_ = false;
     uint32_t generation_ = 0, modified_ = 0, body_crc_ = 0xffffffff, upload_crc_ = 0, replacement_modified_ = 0;
     uint32_t bundle_crc_ = 0;
     uint8_t incoming_header_[96] = {}, bundle_header_[40] = {};
-    char history_name_[64] = {};
-    void select_disk() { if (history_) disk_.choose_revision(history_name_, revision_); else disk_.choose(""); }
     static void update(uint32_t &crc, const uint8_t *data, unsigned n) {
         for (unsigned i = 0; i < n; ++i) { crc ^= data[i]; for (unsigned b = 0; b < 8; ++b) crc = crc & 1 ? (crc >> 1) ^ 0xedb88320 : crc >> 1; }
     }

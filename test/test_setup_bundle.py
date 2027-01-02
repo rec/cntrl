@@ -150,7 +150,7 @@ def test_native_table_and_lru_preserve_pinned_views(
         )
 
 
-def test_history_translates_indices_after_the_bundle_name_table_changes(
+def test_bundle_reindex_updates_links_and_rejects_stale_links(
     native_programs: native_tests.NativePrograms,
 ) -> None:
     root = Path(__file__).parents[1]
@@ -185,13 +185,13 @@ def test_history_translates_indices_after_the_bundle_name_table_changes(
     }
     linked = setup_bundle.reindex({'0': second['0'], **first})
     assert linked['a'] == second['a']
-    with TemporaryDirectory(prefix='cntrl-bundle-history-test-') as directory:
+    with TemporaryDirectory(prefix='cntrl-bundle-reindex-test-') as directory:
         old, new = (Path(directory) / n for n in ('old.bin', 'new.bin'))
         old.write_bytes(setup_bundle.build(first, sources, memory=MEMORY).pack())
         new.write_bytes(setup_bundle.build(second, expanded, memory=MEMORY).pack())
         program = native_programs.build('test/test_setup_table.cpp')
         native_tests.run_native(
-            [str(program), str(old), 'history', str(new)], check=True
+            [str(program), str(old), 'reindex', str(new)], check=True
         )
 
 

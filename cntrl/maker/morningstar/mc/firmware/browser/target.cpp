@@ -33,7 +33,7 @@ extern "C" void eepromemu_flash_write(void *, const void *, uint32_t);
 #include "midi_files.h"
 #include <cntrl/startup_counter.h>
 #include <cntrl/setup_files.h>
-#include <cntrl/history_import.h>
+#include <cntrl/state_history.h>
 #include <cntrl/asset_commands.h>
 #include <cntrl/disk_speed.h>
 #include <cntrl/file_transfer.h>
@@ -119,7 +119,6 @@ extern cntrl::Documents documents;
 extern cntrl::GlobalCommands global_commands;
 extern cntrl::GlobalSettings global_settings;
 extern cntrl::ui::Languages languages;
-extern cntrl::HistoryImport history_import;
 extern cntrl::SongsTransfer songs_transfer;
 extern cntrl::animation::Session splash_session;
 extern cntrl::animation::Player splash_player;
@@ -357,7 +356,7 @@ public:
     cntrl::Switches switches{*this, *this, patch_sources};
     unsigned switch_capacity() const override { return cntrl::target::max_switches; }
 #endif
-    bool configuration_locked() const override { return history_import.busy() || application.patch_pending()
+    bool configuration_locked() const override { return application.patch_pending()
         || midi_files.storage_busy()
 #if CNTRL_SWITCHES
         || switches.open()
@@ -607,6 +606,7 @@ public:
         font_assets::cache.finish(commit);
     }
     bool output_idle() const override { return bridge_.idle() && trs_ports.idle(); }
+    void finish_state_restore() override { midi_runtime_.finish_setup_change(true); }
     CNTRL_FLASH_ROUTINE(board_configuration_handoff)
     bool configuration_handoff() override {
         if (!midi_runtime_.changing_setup()) {
@@ -615,7 +615,7 @@ public:
 #endif
             page_host().stop_setup();
         }
-        return midi_runtime_.configuration_handoff(*this) && !song_transfer_busy() && !history_import.busy();
+        return midi_runtime_.configuration_handoff(*this) && !song_transfer_busy();
     }
     void set_usb_midi(bool device, bool host) override {
         bridge_.configure_usb(device, host, millis());
@@ -972,8 +972,7 @@ cntrl::device::SdFileSystem setup_filesystem;
 cntrl::Deployment deployment(setup_filesystem);
 cntrl::StateTransfer state_transfer(setup_filesystem);
 cntrl::device::SdFile setup_reader, setup_writer;
-cntrl::device::SdDirectory setup_history;
-cntrl::SetupFiles card(setup_filesystem, setup_reader, setup_writer, setup_history);
+cntrl::SetupFiles card(setup_filesystem, setup_reader, setup_writer);
 cntrl::BundledStorage setup_storage(card, board);
 cntrl::Controller primary_controller(board, board, patch_sources, cntrl::Switches::capacity);
 // Document bytes are allocated from RAM2's heap as needed.
@@ -983,7 +982,6 @@ cntrl::ui::Languages languages(setup_filesystem);
 cntrl::GlobalCommands global_commands(global_settings, documents, board, board);
 cntrl::StoredPatchSources patch_sources(setup_storage.setups());
 cntrl::BundleTransfer bundle_transfer(setup_storage, documents, board, board);
-cntrl::HistoryImport history_import(card, documents, board, board);
 extern cntrl::Songs songs;
 
 cntrl::device::SdFile song_writer;
@@ -1192,7 +1190,6 @@ struct AssetServices {
     cntrl::StartupCounter &counter;
     cntrl::files::File &counter_file;
     cntrl::midi::MidiFileRecorder &recorder;
-    decltype(history_import) &history;
     decltype(bundle_transfer) &bundle;
     cntrl::StorageListing &listing;
     cntrl::DiskSpeedTransfer &disk;
@@ -1202,7 +1199,7 @@ struct AssetServices {
     cntrl::FileTransfer &midi_assets, &sources;
     bool (*native_extension)(const char *);
 } asset_services{board, board, startup_counter, counter_command_file, midi_files.recorder,
-    history_import, bundle_transfer, storage_listing, disk_speed_transfer, application.song_ui, songs_transfer,
+    bundle_transfer, storage_listing, disk_speed_transfer, application.song_ui, songs_transfer,
     font_files, midi_asset_transfer, source_transfer, native_asset_command};
 cntrl::AssetCommands<AssetServices> asset_commands(asset_services);
 FLASHMEM bool reload_collection(bool initialize_empty = false) {
@@ -1217,6 +1214,10 @@ FLASHMEM bool reload_collection(bool initialize_empty = false) {
     documents.boot();
     return !setup_storage.setups().total_setup_ram() || documents.document().valid();
 }
+cntrl::StateHistory state_history(setup_filesystem, deployment, nullptr,
+    [](void *) { return reload_collection(); });
+// A restore may need several scans to release active notes and drain MIDI.
+uint64_t pending_restore = 0;
 FLASHMEM bool abort_deployment() {
     deployment.abort(); card.ready = deployment.ready() && setup_filesystem.available();
     if (!card.ready) return false;
@@ -1286,6 +1287,16 @@ FLASHMEM bool asset_command(const char *line) {
         return true;
     }
 #endif
+    if (!std::strncmp(line, "CNTRL HISTORY ", 14)) {
+        if (deployment.pending() || !deployment.ready() || documents.busy() || documents.dirty()
+            || songs.busy() || songs.executing() || songs_transfer.busy() || bundle_transfer.busy()
+            || source_transfer.busy() || language_transfer.busy() || application.busy()
+            || midi_files.storage_busy() || board.midi_file_assets_busy()
+            || pending_restore || application.setups.open() || application.song_ui.open()) {
+            board.reply("CNTRL ERROR state-history-busy"); return true;
+        }
+        return state_history.command(line, board, documents.timestamp(millis()), &pending_restore);
+    }
     if (language_transfer.command(line, millis())) return true;
     if (state_transfer.command(line, board)) return true;
     if (global_commands.command(line, deployment.pending())) return true;
@@ -1297,8 +1308,8 @@ FLASHMEM bool asset_command(const char *line) {
             board.reply(response); return true;
         }
         if (documents.busy() || documents.dirty() || songs.busy() || songs.executing()
-            || songs_transfer.busy() || history_import.busy() || midi_files.storage_busy()
-            || board.midi_file_assets_busy() || application.busy()) {
+            || songs_transfer.busy() || midi_files.storage_busy()
+            || board.midi_file_assets_busy() || application.busy() || application.setups.open()) {
             board.reply("CNTRL ERROR deployment-busy"); return true;
         }
         if (std::sscanf(line, "CNTRL DEPLOY COMMIT %lx %lx%n", &bundle, &library, &end) == 2 && end && !line[end]) {
@@ -1359,7 +1370,7 @@ bool asset_data(cntrl::UsbKind kind, const uint8_t *bytes, unsigned length, uint
 }
 DMAMEM cntrl::animation::Router serial_router(documents, splash_assets, splash_session, board, storage_info, midi_status, asset_command, midi_reset, asset_data, &board.text_messages());
 FLASHMEM bool midi_storage_idle() {
-    return !documents.busy() && !history_import.busy() && !bundle_transfer.busy() && !disk_speed_transfer.busy()
+    return !documents.busy() && !bundle_transfer.busy() && !disk_speed_transfer.busy()
         && !songs_transfer.busy() && !font_files.busy() && !midi_asset_transfer.busy() && !source_transfer.busy() && !splash_assets.busy() && !usb_session.active();
 }
 cntrl::ButtonState buttons[cntrl::target::button_count];
@@ -1420,6 +1431,7 @@ FLASHMEM void initialize_target() {
     documents.boot();
     cntrl::device::heap_phase(cntrl::device::HeapPhase::songs);
     bool songs_valid = !card.ready || songs.boot(deployment.root() == 0);
+    documents.bind_history(state_history);
     if (card.ready && songs_valid) application.startup();
     if (!songs_valid) board.error(cntrl::ui::i18n::text(cntrl::ui::i18n::Message::target_song_storage_invalid));
     if (card.ready && !deployment.prepare_runtime(setup_valid && songs_valid
@@ -1447,7 +1459,7 @@ public:
         (void)i; (void)pressed; (void)now;
 #endif
     }
-    bool controls_locked() const { return application.controls_locked || history_import.busy(); }
+    bool controls_locked() const { return application.controls_locked; }
     bool songs_open() const { return !application.setups.open() && application.song_ui.open(); }
     bool setup_open() const { return application.setups.open(); }
     void invoke(cntrl::ui::Operation operation) { application.controller().executor().invoke(cntrl::StatePatch{unsigned(operation)}); }
@@ -1496,6 +1508,7 @@ public:
     }
     void complete_display() { CNTRL_RUNTIME_TRACE(display); poll_display_dma(); }
     FLASHMEM void keyboard() {
+        if (pending_restore) return;
         CNTRL_RUNTIME_TRACE(keyboard); board.poll_keyboard();
         const bool connected = host_keyboard;
         board.page_host().external_keyboard(connected);
@@ -1510,7 +1523,7 @@ public:
     bool scan_available() const { return !display_spi_busy(); }
     void scan(uint32_t now, uint32_t gap) {
         const int sample = take_display_switch_sample();
-        if (deployment.pending() || !deployment.ready()) return;
+        if (pending_restore || deployment.pending() || !deployment.ready()) return;
         CNTRL_RUNTIME_TRACE(scan);
         const CpuWorkScope work(cpu_load, CpuWork::input);
         cpu_load.scanned(now);
@@ -1569,7 +1582,7 @@ public:
 #endif
     }
     TargetControls &actions() { return target_controls; }
-    void pages(uint32_t now) { if (deployment.pending() || !deployment.ready()) return; CNTRL_RUNTIME_TRACE(pages); if (application.feature_open(board) || history_import.busy()) application.controller().cancel_gesture(); application.tick(now); }
+    void pages(uint32_t now) { if (pending_restore || deployment.pending() || !deployment.ready()) return; CNTRL_RUNTIME_TRACE(pages); if (application.feature_open(board)) application.controller().cancel_gesture(); application.tick(now); }
     void midi() { CNTRL_RUNTIME_TRACE(midi); board.poll(); }
     auto &session() { return usb_session; }
     auto &commands() { return serial_router; }
@@ -1578,7 +1591,6 @@ public:
     auto &disk_transfer() { return disk_speed_transfer; }
     auto &midi_transfer() { return midi_asset_transfer; }
     auto &source_transfer() { return ::source_transfer; }
-    auto &history_transfer() { return history_import; }
     auto &fonts() { return font_files; }
     auto &song_sources() { return ::song_sources; }
     auto &songs() { return ::songs; }
@@ -1592,12 +1604,13 @@ public:
     bool reply_ready() const { return board.reply_ready(); }
     void cancel_listing() {
         storage_listing.cancel(); language_transfer.cancel(); global_commands.cancel();
+        if (pending_restore) { pending_restore = 0; board.finish_state_restore(); }
 #if CNTRL_DOOM
         doom_transfer.cancel();
 #endif
     }
     bool commands_allowed() const {
-        if (midi_files.storage_busy()) return false;
+        if (pending_restore || midi_files.storage_busy()) return false;
 #if CNTRL_ORIGINAL_FIRMWARE
         return !firmware_visit.busy();
 #else
@@ -1607,6 +1620,15 @@ public:
     bool expression_allowed() const { return !deployment.pending() && deployment.ready() && commands_allowed(); }
     void expression(uint32_t now) { CNTRL_RUNTIME_TRACE(expression); board.poll_expression(now); }
     void navigation() {
+        if (pending_restore) {
+            if (board.reply_ready() && board.configuration_handoff()) {
+                bool restored = state_history.restore(pending_restore, documents.timestamp(millis()));
+                pending_restore = 0;
+                board.finish_state_restore();
+                board.reply(restored ? "CNTRL OK" : "CNTRL ERROR state-history");
+            }
+            return;
+        }
         if (usb_session.active()) language_transfer.keepalive(millis());
         if (board.reply_ready()) language_transfer.poll(millis());
 #if CNTRL_DOOM
@@ -1615,7 +1637,7 @@ public:
 #endif
         if (deployment.pending() || !deployment.ready()) { global_commands.poll(application.patch_pending()); return; }
         CNTRL_RUNTIME_TRACE(navigation);
-        if (!history_import.busy()) input_coordinator.finish(target_controls);
+        input_coordinator.finish(target_controls);
         global_commands.poll(application.patch_pending());
     }
     void display(uint32_t now) {

@@ -9,7 +9,7 @@ cntrl backup rehearsal.zip
 ```
 
 Look for `rehearsal.zip` in the directory where you ran the command.
-It contains the setups and their history, songs, playback assets, selected
+It contains setups, songs, playback assets, the selected
 setup, preferences and any saved [State revisions](setup-revision-history.md).
 Add `--copy` to include the active State’s original files kept on the pedal by
 [project copy](state.md#copy-the-whole-state-to-the-pedal). Saved State revisions

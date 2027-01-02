@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: aljzat {cancel:s}: mégse' }
 working = { text = 'Feldolgozás...' }
 no_setups = { text = 'Nincs összeállítás' }
 action = { text = 'Művelet' }
-history = { text = 'Előzmények' }
+history = { text = 'Állapotelőzmények' }
 edit = { text = 'Szerkesztés' }
 select = { text = 'Kiválasztás' }
 patch = { text = 'Hangszín' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Kérem, várjon' }
 changing_setup = { text = 'Összeállítás váltása' }
 operation_failed = { text = 'Sikertelen művelet' }
 revision = { text = 'Verzió' }
-current_snapshot = { text = 'Jelenlegi: {prompt:.54s}' }
-snapshot = { text = 'pillanatkép' }
+older_revision = { text = 'régebbi' }
+selected_setup = { text = 'Kiválasztott beállítás' }
 compare_current = { text = 'Összevetés a jelenlegivel' }
-change = { text = 'Változás' }
-changed_patches = { text = 'Módosult hangszínek: {count:u}' }
-changed_routes = { text = 'Módosult útvonalak: {count:u}' }
-settings_change = { text = 'Beállítások: {state:s}' }
-authored_data_change = { text = 'Saját adatok: {state:s}' }
+language_packs = { text = 'Nyelvi csomagok' }
+replace_state = { text = 'Lecseréli az aktív állapotot?' }
+delete_revision = { text = 'Verzió törlése' }
+delete_all_revisions = { text = 'Összes verzió törlése' }
 changed = { text = 'módosult' }
 same = { text = 'azonos' }
 restore = { text = 'Visszaállítás' }

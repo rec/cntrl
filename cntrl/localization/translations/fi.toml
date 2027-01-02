@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: Liitin {cancel:s}: Peruuta' }
 working = { text = 'Käsitellään...' }
 no_setups = { text = 'Ei kokoonpanoja' }
 action = { text = 'Toiminto' }
-history = { text = 'Historia' }
+history = { text = 'Tilahistoria' }
 edit = { text = 'Muokkaa' }
 select = { text = 'Valitse' }
 patch = { text = 'Soundi' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Odota' }
 changing_setup = { text = 'Vaihdetaan kokoonpanoa' }
 operation_failed = { text = 'Toiminto epäonnistui' }
 revision = { text = 'Versio' }
-current_snapshot = { text = 'Nykyinen: {prompt:.54s}' }
-snapshot = { text = 'tilannekuva' }
+older_revision = { text = 'vanhempi' }
+selected_setup = { text = 'Valittu asetus' }
 compare_current = { text = 'Vertaa nykyiseen' }
-change = { text = 'Muutos' }
-changed_patches = { text = '{count:u} muuttunutta soundia' }
-changed_routes = { text = '{count:u} muuttunutta reittiä' }
-settings_change = { text = 'Asetukset: {state:s}' }
-authored_data_change = { text = 'Omat tiedot: {state:s}' }
+language_packs = { text = 'Kielipaketit' }
+replace_state = { text = 'Korvataanko käytössä oleva tila?' }
+delete_revision = { text = 'Poista versio' }
+delete_all_revisions = { text = 'Poista kaikki versiot' }
 changed = { text = 'muuttunut' }
 same = { text = 'ennallaan' }
 restore = { text = 'Palauta' }

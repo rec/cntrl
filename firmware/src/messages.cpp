@@ -491,7 +491,7 @@ const char no_setups_text[] CNTRL_I18N_STORAGE = "No setups";
 const char no_setups_short[] CNTRL_I18N_STORAGE = "";
 const char action_text[] CNTRL_I18N_STORAGE = "Action";
 const char action_short[] CNTRL_I18N_STORAGE = "";
-const char history_text[] CNTRL_I18N_STORAGE = "History";
+const char history_text[] CNTRL_I18N_STORAGE = "State history";
 const char history_short[] CNTRL_I18N_STORAGE = "";
 const char edit_text[] CNTRL_I18N_STORAGE = "Edit";
 const char edit_short[] CNTRL_I18N_STORAGE = "";
@@ -535,47 +535,20 @@ const char operation_failed_text[] CNTRL_I18N_STORAGE = "Operation failed";
 const char operation_failed_short[] CNTRL_I18N_STORAGE = "";
 const char revision_text[] CNTRL_I18N_STORAGE = "Revision";
 const char revision_short[] CNTRL_I18N_STORAGE = "";
-const char current_snapshot_text[] CNTRL_I18N_STORAGE = "Current: {prompt:.54s}";
-const char current_snapshot_short[] CNTRL_I18N_STORAGE = "";
-const char current_snapshot_prompt_name[] CNTRL_I18N_STORAGE = "prompt";
-const char current_snapshot_prompt_spec[] CNTRL_I18N_STORAGE = ".54s";
-const Field current_snapshot_fields[] CNTRL_I18N_STORAGE = {
-    {current_snapshot_prompt_name, current_snapshot_prompt_spec},
-};
-const char snapshot_text[] CNTRL_I18N_STORAGE = "snapshot";
-const char snapshot_short[] CNTRL_I18N_STORAGE = "";
+const char older_revision_text[] CNTRL_I18N_STORAGE = "older";
+const char older_revision_short[] CNTRL_I18N_STORAGE = "";
+const char selected_setup_text[] CNTRL_I18N_STORAGE = "Selected setup";
+const char selected_setup_short[] CNTRL_I18N_STORAGE = "";
 const char compare_current_text[] CNTRL_I18N_STORAGE = "Compare to current";
 const char compare_current_short[] CNTRL_I18N_STORAGE = "";
-const char change_text[] CNTRL_I18N_STORAGE = "Change";
-const char change_short[] CNTRL_I18N_STORAGE = "";
-const char changed_patches_text[] CNTRL_I18N_STORAGE = "{count:u} changed patches";
-const char changed_patches_short[] CNTRL_I18N_STORAGE = "";
-const char changed_patches_count_name[] CNTRL_I18N_STORAGE = "count";
-const char changed_patches_count_spec[] CNTRL_I18N_STORAGE = "u";
-const Field changed_patches_fields[] CNTRL_I18N_STORAGE = {
-    {changed_patches_count_name, changed_patches_count_spec},
-};
-const char changed_routes_text[] CNTRL_I18N_STORAGE = "{count:u} changed routes";
-const char changed_routes_short[] CNTRL_I18N_STORAGE = "";
-const char changed_routes_count_name[] CNTRL_I18N_STORAGE = "count";
-const char changed_routes_count_spec[] CNTRL_I18N_STORAGE = "u";
-const Field changed_routes_fields[] CNTRL_I18N_STORAGE = {
-    {changed_routes_count_name, changed_routes_count_spec},
-};
-const char settings_change_text[] CNTRL_I18N_STORAGE = "Settings: {state:s}";
-const char settings_change_short[] CNTRL_I18N_STORAGE = "";
-const char settings_change_state_name[] CNTRL_I18N_STORAGE = "state";
-const char settings_change_state_spec[] CNTRL_I18N_STORAGE = "s";
-const Field settings_change_fields[] CNTRL_I18N_STORAGE = {
-    {settings_change_state_name, settings_change_state_spec},
-};
-const char authored_data_change_text[] CNTRL_I18N_STORAGE = "Authored data: {state:s}";
-const char authored_data_change_short[] CNTRL_I18N_STORAGE = "";
-const char authored_data_change_state_name[] CNTRL_I18N_STORAGE = "state";
-const char authored_data_change_state_spec[] CNTRL_I18N_STORAGE = "s";
-const Field authored_data_change_fields[] CNTRL_I18N_STORAGE = {
-    {authored_data_change_state_name, authored_data_change_state_spec},
-};
+const char language_packs_text[] CNTRL_I18N_STORAGE = "Language packs";
+const char language_packs_short[] CNTRL_I18N_STORAGE = "";
+const char replace_state_text[] CNTRL_I18N_STORAGE = "Replace active State?";
+const char replace_state_short[] CNTRL_I18N_STORAGE = "";
+const char delete_revision_text[] CNTRL_I18N_STORAGE = "Delete revision";
+const char delete_revision_short[] CNTRL_I18N_STORAGE = "";
+const char delete_all_revisions_text[] CNTRL_I18N_STORAGE = "Delete all revisions";
+const char delete_all_revisions_short[] CNTRL_I18N_STORAGE = "";
 const char changed_text[] CNTRL_I18N_STORAGE = "changed";
 const char changed_short[] CNTRL_I18N_STORAGE = "";
 const char same_text[] CNTRL_I18N_STORAGE = "same";
@@ -1346,14 +1319,13 @@ const Definition definitions[] CNTRL_I18N_STORAGE = {
     {changing_setup_text, changing_setup_short, nullptr, 0},
     {operation_failed_text, operation_failed_short, nullptr, 0},
     {revision_text, revision_short, nullptr, 0},
-    {current_snapshot_text, current_snapshot_short, current_snapshot_fields, 1},
-    {snapshot_text, snapshot_short, nullptr, 0},
+    {older_revision_text, older_revision_short, nullptr, 0},
+    {selected_setup_text, selected_setup_short, nullptr, 0},
     {compare_current_text, compare_current_short, nullptr, 0},
-    {change_text, change_short, nullptr, 0},
-    {changed_patches_text, changed_patches_short, changed_patches_fields, 1},
-    {changed_routes_text, changed_routes_short, changed_routes_fields, 1},
-    {settings_change_text, settings_change_short, settings_change_fields, 1},
-    {authored_data_change_text, authored_data_change_short, authored_data_change_fields, 1},
+    {language_packs_text, language_packs_short, nullptr, 0},
+    {replace_state_text, replace_state_short, nullptr, 0},
+    {delete_revision_text, delete_revision_short, nullptr, 0},
+    {delete_all_revisions_text, delete_all_revisions_short, nullptr, 0},
     {changed_text, changed_short, nullptr, 0},
     {same_text, same_short, nullptr, 0},
     {restore_text, restore_short, nullptr, 0},

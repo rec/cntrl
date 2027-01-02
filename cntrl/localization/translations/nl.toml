@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: Aansluiting {cancel:s}: Annuleer' }
 working = { text = 'Bezig...' }
 no_setups = { text = 'Geen configuraties' }
 action = { text = 'Actie' }
-history = { text = 'Geschiedenis' }
+history = { text = 'Statusgeschiedenis' }
 edit = { text = 'Bewerken' }
 select = { text = 'Kiezen' }
 patch = { text = 'Patch' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Even geduld' }
 changing_setup = { text = 'Configuratie wisselen' }
 operation_failed = { text = 'Bewerking mislukt' }
 revision = { text = 'Revisie' }
-current_snapshot = { text = 'Huidig: {prompt:.54s}' }
-snapshot = { text = 'momentopname' }
+older_revision = { text = 'ouder' }
+selected_setup = { text = 'Geselecteerde setup' }
 compare_current = { text = 'Met huidige vergelijken' }
-change = { text = 'Wijziging' }
-changed_patches = { text = '{count:u} gewijzigde patches' }
-changed_routes = { text = '{count:u} gewijzigde routes' }
-settings_change = { text = 'Instellingen: {state:s}' }
-authored_data_change = { text = 'Eigen gegevens: {state:s}' }
+language_packs = { text = 'Taalpakketten' }
+replace_state = { text = 'Actieve status vervangen?' }
+delete_revision = { text = 'Revisie verwijderen' }
+delete_all_revisions = { text = 'Alle revisies verwijderen' }
 changed = { text = 'gewijzigd' }
 same = { text = 'gelijk' }
 restore = { text = 'Herstellen' }

@@ -776,13 +776,9 @@ class SetupClient:
             raise UsbReplyError('bundle checksum mismatch')
         return bytes(result)
 
-    def download(self, name: str, revision: int | None = None) -> bytes:
+    def download(self, name: str) -> bytes:
         hex_name = validate_name(name).encode('ascii').hex()
-        response = self.request(
-            ('CNTRL SETUP GET ' + hex_name)
-            if revision is None
-            else f'CNTRL HISTORY GET {hex_name} {revision}'
-        )
+        response = self.request('CNTRL SETUP GET ' + hex_name)
         parts = response.split()
         message = f'invalid download response: {response}'
         if len(parts) != 4 or parts[:2] != ['CNTRL', 'FILE']:

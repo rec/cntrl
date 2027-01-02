@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: Jak {cancel:s}: İptal' }
 working = { text = 'İşleniyor...' }
 no_setups = { text = 'Kurulum yok' }
 action = { text = 'Eylem' }
-history = { text = 'Geçmiş' }
+history = { text = 'Durum geçmişi' }
 edit = { text = 'Düzenle' }
 select = { text = 'Seç' }
 patch = { text = 'Ses' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Lütfen bekleyin' }
 changing_setup = { text = 'Kurulum değiştiriliyor' }
 operation_failed = { text = 'İşlem başarısız' }
 revision = { text = 'Sürüm' }
-current_snapshot = { text = 'Geçerli: {prompt:.54s}' }
-snapshot = { text = 'anlık görüntü' }
+older_revision = { text = 'önceki' }
+selected_setup = { text = 'Seçili kurulum' }
 compare_current = { text = 'Geçerliyle karşılaştır' }
-change = { text = 'Değişiklik' }
-changed_patches = { text = '{count:u} ses değişti' }
-changed_routes = { text = '{count:u} yönlendirme değişti' }
-settings_change = { text = 'Ayarlar: {state:s}' }
-authored_data_change = { text = 'Kullanıcı verisi: {state:s}' }
+language_packs = { text = 'Dil paketleri' }
+replace_state = { text = 'Etkin durum değiştirilsin mi?' }
+delete_revision = { text = 'Sürümü sil' }
+delete_all_revisions = { text = 'Tüm sürümleri sil' }
 changed = { text = 'değişti' }
 same = { text = 'aynı' }
 restore = { text = 'Geri yükle' }

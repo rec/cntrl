@@ -8,6 +8,7 @@
 #include "documents.h"
 #include "expression_pedals.h"
 #include "songs.h"
+#include "state_history.h"
 
 namespace cntrl {
 // Foot-operated management. A/B browse or adjust, C confirms, F goes back.
@@ -68,13 +69,15 @@ public:
     }
     bool enter_settings(const Songs &songs, bool performing, bool shortcut_hint = false,
                         bool inspect_available = false) {
-        if (open() || docs_.busy() || docs_.dirty() || !docs_.document().valid()) return false;
+        if (open() || docs_.busy() || docs_.dirty()
+            || (!docs_.document().valid() && !docs_.state_history())) return false;
         settings_ = true;
         shortcut_hint_ = shortcut_hint;
         inspect_available_ = inspect_available;
         songs_ = &songs;
         std::snprintf(current_set_, sizeof(current_set_), "%s", performing ? songs.active_set() : "");
-        shortcut_ = has_performance_shortcut() ? Shortcut::performance : Shortcut::setup;
+        shortcut_ = !docs_.document().valid() ? Shortcut::history
+            : has_performance_shortcut() ? Shortcut::performance : Shortcut::setup;
         device_editor_ = Mode::closed;
         resume_editor_ = Mode::closed;
         draft_changed_ = false;
@@ -89,7 +92,8 @@ public:
     CNTRL_FLASH_ROUTINE(setup_ui_return_to_performance)
 #endif
     bool return_to_performance() {
-        if (!settings_ || !open() || docs_.busy() || browsing_ || mode_ == Mode::language_saving) return false;
+        if (!settings_ || !open() || docs_.busy() || browsing_
+            || mode_ == Mode::language_saving || mode_ == Mode::history_restoring) return false;
         if (mode_ == Mode::decision) { return_from_shortcut_ = true; return true; }
         const bool changed = device_editor_ == Mode::calibration_name ? text_changed()
             : device_editor_ == Mode::startup_set ? std::strcmp(startup_draft_, docs_.startup_set()) != 0
@@ -116,8 +120,10 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(setup_ui_poll)
 #endif
-    void poll(uint8_t held) {
+    void poll(uint8_t held, bool song_transfer_busy = false) {
         if (locked_ && !held) locked_ = false;
+        if (mode_ == Mode::history_restoring && !history_busy(song_transfer_busy)
+            && hardware_.configuration_handoff()) finish_history_restore();
         if (mode_ == Mode::language_saving && !hardware_.language_change_pending()) {
             if (language_changed()) mode_ = Mode::decision;
             else leave_device_editor();
@@ -133,16 +139,6 @@ public:
             else std::snprintf(name_, sizeof(name_), "%s", docs_.browse_result());
             render();
         }
-        if (mode_ == Mode::history_work && !docs_.busy()) {
-            if (docs_.last_error()[0]) mode_ = Mode::failed;
-            else {
-                mode_ = history_destination_; revision_ = docs_.history_revision();
-                const auto &comparison = docs_.history_comparison();
-                changed_patches_ = comparison.patches; changed_routes_ = comparison.routes;
-                changed_settings_ = comparison.settings; changed_formatting_ = comparison.formatting;
-            }
-            render();
-        }
         if (mode_ == Mode::saving && !docs_.busy()) {
             if (docs_.last_error()[0]) { mode_ = Mode::failed; render(); }
             else { mode_ = Mode::closed; docs_.redraw(); }
@@ -151,9 +147,10 @@ public:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(setup_ui_button)
 #endif
-    void button(unsigned button, bool down, uint32_t now) {
+    void button(unsigned button, bool down, uint32_t now, bool song_transfer_busy = false) {
         if (!down || locked_ || browsing_ || mode_ == Mode::selecting
-            || mode_ == Mode::saving || mode_ == Mode::language_saving || mode_ == Mode::history_work) return;
+            || mode_ == Mode::saving || mode_ == Mode::language_saving
+            || mode_ == Mode::history_restoring) return;
         if (mode_ == Mode::failed) {
             if (button == 2 || button == 5) {
                 if (docs_.dirty()) { mode_ = Mode::decision; item_ = 0; render(); }
@@ -167,10 +164,10 @@ public:
         }
         if (mode_ == Mode::current) {
             if (button == 5) { close(); return; }
-            const unsigned first = has_performance_shortcut() ? 0 : 1;
             if (button < 2) {
-                const unsigned count = unsigned(Shortcut::count) - first - unsigned(!inspect_available_);
-                shortcut_ = Shortcut(first + (unsigned(shortcut_) - first + count + (button == 0 ? -1 : 1)) % count);
+                const unsigned count = unsigned(Shortcut::count);
+                do { shortcut_ = Shortcut((unsigned(shortcut_) + (button ? 1 : count - 1)) % count); }
+                while (!shortcut_available(shortcut_));
             }
             if (shortcut_ == Shortcut::setup) {
                 if (button == 3 && docs_.document().instruments()) {
@@ -183,6 +180,10 @@ public:
             } else if (button == 2) {
                 if (shortcut_ == Shortcut::inspect) { mode_ = Mode::inspect; return; }
                 if (shortcut_ == Shortcut::pedal) { mode_ = Mode::pedal; item_ = 0; }
+                else if (shortcut_ == Shortcut::history) {
+                    revision_ = {};
+                    mode_ = Mode::history;
+                }
                 else if (shortcut_ == Shortcut::songs || shortcut_ == Shortcut::setlists) {
                     library_request_ = shortcut_ == Shortcut::songs ? Library::songs : Library::setlists;
                     return;
@@ -271,47 +272,20 @@ public:
         } else if (mode_ == Mode::catalogue) {
             if (button < 2) browse(button == 0);
             else if (button == 2 && name_[0]) {
-                mode_ = Mode::action; item_ = 0;
+                if (!docs_.select(name_)) {
+                    hardware_.error(ui::i18n::text(ui::i18n::Message::selection_failed));
+                    return;
+                }
+                if (docs_.busy()) { mode_ = Mode::selecting; render(); }
+                else close();
+                return;
             } else if (button == 5) {
                 if (settings_) mode_ = Mode::current;
                 else { close(); return; }
             }
-        } else if (mode_ == Mode::action) {
-            if (button < 2) item_ = 1 - item_;
-            else if (button == 5) mode_ = Mode::catalogue;
-            else if (button == 2) {
-                if (item_) {
-                    revision_ = Revision(); mode_ = Mode::history; render(); return;
-                }
-                if (!docs_.select(name_)) { hardware_.error(ui::i18n::text(ui::i18n::Message::selection_failed)); return; }
-                if (docs_.busy()) { mode_ = Mode::selecting; render(); }
-                else close();
-                return;
-            }
-        } else if (mode_ == Mode::history) {
-            if (button == 2 && !revision_.number) {
-                if (!docs_.history_save(name_, "")) { hardware_.error(ui::i18n::text(ui::i18n::Message::snapshot_failed)); return; }
-                history_destination_ = Mode::history; mode_ = Mode::history_work; render(); return;
-            }
-            if (button == 5) mode_ = Mode::action;
-            else if (button < 2) {
-                if (button == 0) revision_ = Revision();
-                else if (docs_.history_next(name_, revision_.number ? revision_.number : UINT64_MAX)) {
-                    history_destination_ = Mode::history; mode_ = Mode::history_work;
-                }
-            } else if (button == 2 && revision_.number) {
-                if (!docs_.history_compare(name_, revision_.number)) {
-                    hardware_.error(ui::i18n::text(ui::i18n::Message::cannot_compare_revision)); return;
-                }
-                history_destination_ = Mode::comparison; mode_ = Mode::history_work; item_ = 0;
-            }
-        } else if (mode_ == Mode::comparison) {
-            if (button == 5) mode_ = Mode::history;
-            else if (button < 2) item_ = (item_ + 5 + (button == 0 ? -1 : 1)) % 5;
-            else if (button == 2 && item_ == 4) {
-                if (docs_.history_restore(name_, revision_.number, now)) mode_ = Mode::saving;
-                else { hardware_.error(ui::i18n::text(ui::i18n::Message::restore_failed)); return; }
-            }
+        } else if (history_view()) {
+            history_button(button, now, song_transfer_busy);
+            return;
         } else if (mode_ == Mode::instruments || mode_ == Mode::instrument_value) {
             instrument_button(button);
         } else if (mode_ == Mode::decision && device_editor_ != Mode::closed) {
@@ -346,16 +320,18 @@ public:
     }
 private:
     enum class Mode { closed, current, pedal, brightness, startup_set, boot_firmware, language, language_saving,
-                      calibration, calibration_name_action, catalogue, action, selecting, decision, saving,
-                      failed, history, comparison, history_work, instruments, instrument_value,
+                      calibration, calibration_name_action, catalogue, selecting, decision, saving,
+                      failed, history, history_actions, history_confirm, history_restoring, comparison, instruments, instrument_value,
                       calibration_options, calibration_delay, calibration_name, inspect };
     Documents &docs_; Hardware &hardware_;
-    Mode mode_ = Mode::closed, history_destination_ = Mode::history;
-    Revision revision_;
-    unsigned changed_patches_ = 0, changed_routes_ = 0;
-    bool changed_settings_ = false, changed_formatting_ = false;
+    Mode mode_ = Mode::closed;
+    enum class HistoryAction { compare, restore, erase, clear };
+    HistoryAction history_action_ = HistoryAction::compare;
+    Revision revision_{};
+    StateComparison comparison_{};
+    uint32_t restore_time_ = 0;
     bool locked_ = false, browsing_ = false, settings_ = false, draft_changed_ = false;
-    enum class Shortcut { performance, setup, setups, songs, setlists, pedal, inspect, count };
+    enum class Shortcut { performance, setup, setups, songs, setlists, history, pedal, inspect, count };
     Shortcut shortcut_ = Shortcut::setup;
     const Songs *songs_ = nullptr;
     Mode device_editor_ = Mode::closed;
@@ -375,9 +351,135 @@ private:
     unsigned name_cursor_ = 0;
     unsigned calibration_choice_ = 0, calibration_delay_ = 0, calibration_step_ = 100;
     bool has_performance_shortcut() const { return current_set_[0]; }
+    bool shortcut_available(Shortcut shortcut) const {
+        if (shortcut == Shortcut::history) return docs_.state_history() || !docs_.document().valid();
+        if (!docs_.document().valid()) return false;
+        if (shortcut == Shortcut::performance) return has_performance_shortcut();
+        if (shortcut == Shortcut::inspect) return inspect_available_;
+        return true;
+    }
     char name_[64] = {};
     unsigned item_ = 0, instrument_ = 0;
     const char *instrument_feedback_ = nullptr;
+    bool history_view() const {
+        return mode_ == Mode::history || mode_ == Mode::history_actions
+            || mode_ == Mode::history_confirm || mode_ == Mode::comparison;
+    }
+    bool history_busy(bool song_transfer_busy) const {
+        return song_transfer_busy || docs_.busy() || docs_.dirty() || hardware_.configuration_locked()
+            || (songs_ && (songs_->busy() || songs_->executing()));
+    }
+    ui::i18n::Message history_caption() const {
+        using Message = ui::i18n::Message;
+        switch (history_action_) {
+        case HistoryAction::compare: return Message::compare_current;
+        case HistoryAction::restore: return mode_ == Mode::history_confirm ? Message::replace_state : Message::restore;
+        case HistoryAction::erase: return Message::delete_revision;
+        case HistoryAction::clear: return Message::delete_all_revisions;
+        }
+        return Message::action;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(setup_ui_history_button)
+#endif
+    void history_button(unsigned button, uint32_t now, bool song_transfer_busy) {
+        using Message = ui::i18n::Message;
+        auto *history = docs_.state_history();
+        if (!history) {
+            if (button == 5) close();
+            return;
+        }
+        if (mode_ == Mode::history) {
+            if (button == 5) mode_ = Mode::current;
+            else if (button == 0) revision_ = {};
+            else if (button == 1) {
+                Revision next{};
+                if (!history->next(revision_.number ? revision_.number : UINT64_MAX, next)) {
+                    hardware_.error(ui::i18n::text(Message::operation_failed));
+                    return;
+                }
+                revision_ = next;
+            } else if (button == 2 && revision_.number) {
+                history_action_ = HistoryAction::compare;
+                mode_ = Mode::history_actions;
+            } else if (button == 2) {
+                if (history_busy(song_transfer_busy) || !history->save("", docs_.timestamp(now))
+                    || !history->next(UINT64_MAX, revision_)) {
+                    hardware_.error(ui::i18n::text(Message::snapshot_failed));
+                    return;
+                }
+            } else if (button == 3 && !revision_.number) {
+                history_action_ = HistoryAction::clear;
+                mode_ = Mode::history_confirm;
+            }
+        } else if (mode_ == Mode::history_actions) {
+            if (button == 5) mode_ = Mode::history;
+            else if (button < 2) history_action_ = HistoryAction((unsigned(history_action_) + (button ? 1 : 2)) % 3);
+            else if (button == 2 && history_action_ == HistoryAction::compare) {
+                if (!history->compare(revision_.number, comparison_)) {
+                    hardware_.error(ui::i18n::text(Message::cannot_compare_revision));
+                    return;
+                }
+                mode_ = Mode::comparison;
+                item_ = 0;
+            } else if (button == 2) mode_ = Mode::history_confirm;
+        } else if (mode_ == Mode::comparison) {
+            if (button == 5 || button == 2) mode_ = Mode::history_actions;
+            else if (button < 2) item_ = (item_ + (button ? 1 : 4)) % 5;
+        } else if (button == 5) {
+            mode_ = history_action_ == HistoryAction::clear ? Mode::history : Mode::history_actions;
+        } else if (button == 2) {
+            if (history_busy(song_transfer_busy)) {
+                hardware_.error(ui::i18n::text(Message::operation_failed));
+                return;
+            }
+            if (history_action_ == HistoryAction::restore) {
+                restore_time_ = docs_.timestamp(now);
+                mode_ = Mode::history_restoring;
+                if (hardware_.configuration_handoff()) finish_history_restore();
+                else render();
+                return;
+            }
+            if (!history->erase(history_action_ == HistoryAction::clear ? 0 : revision_.number)) {
+                hardware_.error(ui::i18n::text(Message::operation_failed));
+                return;
+            }
+            revision_ = {};
+            mode_ = Mode::history;
+        }
+        render();
+    }
+    void finish_history_restore() {
+        // Reloading the State replaces the current pages and settings.
+        mode_ = Mode::closed;
+        auto *history = docs_.state_history();
+        const bool restored = history && history->restore(revision_.number, restore_time_);
+        hardware_.finish_state_restore();
+        if (!restored) {
+            docs_.redraw();
+            hardware_.error(ui::i18n::text(ui::i18n::Message::restore_failed));
+        }
+    }
+    void history_prompts(Pane &pane, ui::Prompt &prompt) const {
+        using Message = ui::i18n::Message;
+        using Role = ControlRole;
+        if (mode_ == Mode::history) {
+            ui::copy_caption(pane.lines[0],
+                prompt.clear().add(Role::previous, ui::i18n::text(Message::current))
+                    .add(Role::next, ui::i18n::text(Message::older_revision), ", ").text());
+            ui::copy_caption(pane.lines[1],
+                prompt.clear().add(Role::confirm, ui::i18n::text(revision_.number ? Message::action : Message::save))
+                    .add(Role::back, ui::i18n::text(Message::back), ", ").text());
+            if (!revision_.number)
+                ui::copy_caption(pane.lines[2], prompt.clear()
+                    .add(Role::previous_section, ui::i18n::text(Message::delete_all_revisions)).text());
+        } else if (mode_ == Mode::history_confirm) {
+            pane.lines[0].text[0] = 0;
+            ui::copy_caption(pane.lines[1], prompt.clear()
+                .add(Role::confirm, ui::i18n::text(Message::ok))
+                .add(Role::back, ui::i18n::text(Message::cancel), ", ").text());
+        }
+    }
     void finish_draft() {
         if (draft_changed_) { mode_ = Mode::decision; item_ = 2; }
         else { docs_.edit_cancel(); mode_ = Mode::current; }
@@ -606,6 +708,9 @@ private:
             } else if (shortcut_ == Shortcut::songs || shortcut_ == Shortcut::setlists) {
                 value_label = ui::i18n::text(shortcut_ == Shortcut::songs ? ui::i18n::Message::songs : ui::i18n::Message::setlists);
                 value = ui::i18n::text(ui::i18n::Message::browse);
+            } else if (shortcut_ == Shortcut::history) {
+                value_label = ui::i18n::text(ui::i18n::Message::history);
+                value = ui::i18n::text(ui::i18n::Message::browse);
             } else if (shortcut_ == Shortcut::inspect) {
                 value_label = "Inspect Scene";
                 value = "";
@@ -676,10 +781,7 @@ private:
             value_label = ui::i18n::text(ui::i18n::Message::pedal);
             value = startup_draft_[0] ? startup_draft_ : ui::i18n::text(ui::i18n::Message::none);
         }
-        else if (mode_ == Mode::action) {
-            title = name_;
-            value = ui::i18n::text(item_ ? ui::i18n::Message::history : ui::i18n::Message::select);
-        } else if (instrument_view) {
+        else if (instrument_view) {
             const auto *selected = draft.instrument(instrument_);
             const auto *alias = reinterpret_cast<const char *>(selected);
             const auto *output = reinterpret_cast<const char *>(selected + 32);
@@ -697,26 +799,32 @@ private:
             }
         } else if (mode_ == Mode::decision) {
             title = ui::i18n::text(ui::i18n::Message::unsaved_edits); value = item_ == 0 ? ui::i18n::text(ui::i18n::Message::save) : item_ == 1 ? ui::i18n::text(ui::i18n::Message::discard) : ui::i18n::text(ui::i18n::Message::cancel);
-        } else if (mode_ == Mode::history_work) { title = ui::i18n::text(ui::i18n::Message::history); value = ui::i18n::text(ui::i18n::Message::working); }
-        else if (mode_ == Mode::saving || mode_ == Mode::language_saving) { title = ui::i18n::text(ui::i18n::Message::saving); value = ui::i18n::text(ui::i18n::Message::please_wait); }
+        }
+        else if (mode_ == Mode::saving || mode_ == Mode::language_saving || mode_ == Mode::history_restoring) {
+            title = ui::i18n::text(mode_ == Mode::history_restoring ? ui::i18n::Message::restore : ui::i18n::Message::saving);
+            value = ui::i18n::text(ui::i18n::Message::please_wait);
+        }
         else if (mode_ == Mode::selecting) { title = ui::i18n::text(ui::i18n::Message::changing_setup); value = ui::i18n::text(ui::i18n::Message::please_wait); }
         else if (mode_ == Mode::failed) { title = ui::i18n::text(ui::i18n::Message::operation_failed); value = docs_.last_error(); }
-        if (mode_ == Mode::history) {
-            title = ui::i18n::text(ui::i18n::Message::history); value_label = ui::i18n::text(ui::i18n::Message::revision);
+        if (mode_ == Mode::history || mode_ == Mode::history_actions || mode_ == Mode::history_confirm) {
+            using Message = ui::i18n::Message;
+            title = ui::i18n::text(mode_ == Mode::history ? Message::history : history_caption());
+            value_label = revision_.number || mode_ != Mode::history_confirm ? ui::i18n::text(Message::revision) : "";
             if (revision_.number) {
-                char id[21]; revision_text(revision_.number, id);
-                std::snprintf(number, sizeof(number), "%s @%lu %.24s", id, (unsigned long)revision_.modified, revision_.label);
-            }
-            else ui::i18n::format(number, sizeof(number), ui::i18n::Message::current_snapshot, prompt.clear().add(Role::confirm, ui::i18n::text(ui::i18n::Message::snapshot)).text());
-            value = number;
+                char id[21];
+                revision_text(revision_.number, id);
+                std::snprintf(number, sizeof(number), "%s %.40s", id, revision_.label);
+                value = number;
+            } else value = ui::i18n::text(mode_ == Mode::history_confirm ? Message::confirm_clear : Message::current);
         } else if (mode_ == Mode::comparison) {
-            title = ui::i18n::text(ui::i18n::Message::compare_current); value_label = ui::i18n::text(ui::i18n::Message::change);
-            if (item_ == 0) ui::i18n::format(number, sizeof(number), ui::i18n::Message::changed_patches, changed_patches_);
-            else if (item_ == 1) ui::i18n::format(number, sizeof(number), ui::i18n::Message::changed_routes, changed_routes_);
-            else if (item_ == 2) ui::i18n::format(number, sizeof(number), ui::i18n::Message::settings_change, changed_settings_ ? ui::i18n::text(ui::i18n::Message::changed) : ui::i18n::text(ui::i18n::Message::same));
-            else if (item_ == 3) ui::i18n::format(number, sizeof(number), ui::i18n::Message::authored_data_change, changed_formatting_ ? ui::i18n::text(ui::i18n::Message::changed) : ui::i18n::text(ui::i18n::Message::same));
-            else std::snprintf(number, sizeof(number), "%s", prompt.clear().add(Role::confirm, ui::i18n::text(ui::i18n::Message::restore)).add(Role::back, ui::i18n::text(ui::i18n::Message::back_title), ", ").text());
-            value = number;
+            using Message = ui::i18n::Message;
+            title = ui::i18n::text(Message::compare_current);
+            constexpr Message labels[] = {Message::setups, Message::selected_setup,
+                Message::songs_and_setlists, Message::settings, Message::language_packs};
+            const bool changed[] = {comparison_.setups, comparison_.selection,
+                comparison_.songs, comparison_.preferences, comparison_.languages};
+            value_label = ui::i18n::text(labels[item_]);
+            value = ui::i18n::text(changed[item_] ? Message::changed : Message::same);
         }
         // Management has its own readable defaults; performance typography may
         // be too large for field labels or absent altogether on an empty card.
@@ -738,11 +846,12 @@ private:
             ui::copy_caption(views[2].lines[0], ui::i18n::text(ui::i18n::Message::setup_menu));
             ui::copy_caption(views[2].lines[1], ui::i18n::text(ui::i18n::Message::no_midi_sent));
         } else {
-            ui::copy_caption(views[1].lines[0], ui::i18n::text(mode_ == Mode::action ? ui::i18n::Message::setup : ui::i18n::Message::field));
+            ui::copy_caption(views[1].lines[0], ui::i18n::text(ui::i18n::Message::field));
             ui::copy_caption(views[1].lines[1], title);
             ui::copy_caption(views[2].lines[0], value_label);
             ui::copy_caption(views[2].lines[1], value);
         }
+        if (history_view()) history_prompts(views[0], prompt);
         if (settings_) {
             views[2].lines[2].graphics.line_height = views[2].lines[2].graphics.size = 16;
             views[0].lines[2].wrap = true;

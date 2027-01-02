@@ -100,6 +100,10 @@ def test_capture_preserves_active_journals_and_exact_asset_set(
 ) -> None:
     files = {
         '/cntrl/generations/12345678/setups/bundle/0.bin': b'active bundle journal',
+        '/cntrl/generations/12345678/.committed': b'active root marker',
+        '/cntrl/deploy/1.bin': b'activation journal',
+        '/cntrl/history/Evening/old.bin': b'obsolete setup history',
+        '/cntrl/states/0000000000000002.rev': b'State revision',
         '/cntrl/generations/12345678/selection/1.bin': b'stored selection',
         '/cntrl/generations/12345678/global/0.bin': b'French preference',
         '/cntrl/generations/12345678/languages/fr.bin': b'French pack',
@@ -165,6 +169,7 @@ def test_capture_preserves_active_journals_and_exact_asset_set(
         'languages/fr.bin': b'French pack',
         'fonts/01020304.cfont': b'exact font bytes',
         'movies/12345678.bin': b'exact movie bytes',
+        'states/0000000000000002.rev': b'State revision',
     }
     manifest = tomlkit.loads((capture / 'mirror.toml').read_text())
     assert manifest['selected'] == 'stored-setup'

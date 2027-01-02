@@ -3,7 +3,10 @@
 #include "usb_peer.h"
 #include "filesystem.h"
 #include <cntrl/bundle_transfer.h>
-#include <cntrl/history_import.h>
+#include <cntrl/state_history.h>
+#include <cntrl/setup_files.h>
+#include <cntrl/slot_storage.h>
+#include <chrono>
 #include <cntrl/file_transfer.h>
 #include <cntrl/songs_transfer.h>
 #include <cntrl/global_commands.h>
@@ -45,14 +48,18 @@ struct Peer : TestPatchHardware, cntrl::SongResolver, cntrl::Replies {
 };
 
 int main(int argc, char **argv) {
-    Peer peer; TestStorage disk; cntrl::BundledStorage storage(disk, peer);
-    assert(storage.boot()); TestController controller(peer);
-    cntrl::Documents documents(storage, peer, controller, peer); documents.boot();
-    cntrl::BundleTransfer transfer(storage, documents, peer, peer);
-    cntrl::HistoryImport history(disk, documents, peer, peer);
-    const auto root = argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path(argv[0]).parent_path() / "device";
-    std::filesystem::create_directories(root);
+    Peer peer;
+    const auto root = argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path(argv[0]).parent_path() /
+        ("device-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(root / "cntrl");
     TestFileSystem filesystem(root);
+    cntrl::Deployment deployment(filesystem); assert(deployment.boot());
+    TestFile setup_reader(filesystem), setup_writer(filesystem);
+    cntrl::SetupFiles disk(filesystem, setup_reader, setup_writer); disk.ready = true;
+    cntrl::BundledStorage storage(disk, peer);
+    assert(storage.boot()); TestController controller(peer);
+    cntrl::Documents documents(storage, peer, controller, peer);
+    cntrl::BundleTransfer transfer(storage, documents, peer, peer);
     cntrl::GlobalSettings global_settings(filesystem); assert(global_settings.boot());
     cntrl::ui::Languages languages(filesystem); peer.languages = &languages; languages.boot(global_settings.values().language);
     documents.bind_globals(global_settings); documents.boot();
@@ -63,9 +70,20 @@ int main(int argc, char **argv) {
     cntrl::FileTransfer source(filesystem, source_reader, source_writer, peer, cntrl::FileTransfer::Namespace::source);
     TestFile language_reader(filesystem), language_writer(filesystem);
     cntrl::FileTransfer language(filesystem, language_reader, language_writer, peer, cntrl::FileTransfer::Namespace::language);
-    TestStorage song_storage;
+    TestFile song_writer(filesystem);
+    cntrl::SlotStorage song_storage(filesystem, song_writer, 4, "/cntrl/songs", disk.ready);
     cntrl::Songs songs(song_storage, peer); assert(songs.boot());
     cntrl::SongsTransfer song_transfer(songs, peer);
+    auto reload = [&](bool initialize_empty = false) {
+        global_commands.cancel(); song_storage.close();
+        if (!global_settings.boot() || !storage.boot() || !songs.boot(initialize_empty)) return false;
+        languages.boot(global_settings.values().language);
+        documents.bind_globals(global_settings); documents.boot();
+        return !storage.setups().total_setup_ram() || documents.document().valid();
+    };
+    cntrl::StateHistory history(filesystem, deployment, &reload,
+        [](void *ctx) { return (*static_cast<decltype(reload)*>(ctx))(); });
+    documents.bind_history(history);
     char line[cntrl::usb_text_size] = {}; unsigned used = 0;
     return usb_peer(peer.usb, [&](uint8_t byte) {
         if (documents.busy()) { documents.receive(byte, 0); return; }
@@ -74,18 +92,33 @@ int main(int argc, char **argv) {
             if (!std::strcmp(line, "CNTRL MEMORY")) {
                 char response[64]; std::snprintf(response, sizeof(response), "CNTRL MEMORY %u %u", peer.memory_capacity(), peer.memory_runtime());
                 peer.reply(response);
-            } else if (!global_commands.command(line) && !language.command(line, 0) && !song_transfer.command(line) && !source.command(line, 0) && !midi.command(line, 0) && !history.command(line, 0) && !transfer.command(line, 0)) {
+            } else if (!std::strncmp(line, "CNTRL DEPLOY ", 13)) {
+                unsigned long generation, bundle, library;
+                if (!std::strcmp(line, "CNTRL DEPLOY STATUS")) {
+                    char response[96];
+                    std::snprintf(response, sizeof(response), "CNTRL DEPLOY %lu %u %u",
+                        (unsigned long)deployment.root(), unsigned(deployment.pending()), unsigned(deployment.ready()));
+                    peer.reply(response);
+                } else if (std::sscanf(line, "CNTRL DEPLOY BEGIN %lx", &generation) == 1) {
+                    peer.reply(deployment.begin(uint32_t(generation)) && reload(true) ? "CNTRL OK" : "CNTRL ERROR deployment-begin");
+                } else if (std::sscanf(line, "CNTRL DEPLOY COMMIT %lx %lx", &bundle, &library) == 2) {
+                    peer.reply(storage.bundle_crc() == bundle && songs.continuation().crc == library && deployment.commit()
+                        ? "CNTRL OK" : "CNTRL ERROR deployment-commit");
+                } else if (!std::strcmp(line, "CNTRL DEPLOY ABORT")) {
+                    deployment.abort();
+                    peer.reply(reload() ? "CNTRL OK" : "CNTRL ERROR deployment-recovery");
+                } else peer.reply("CNTRL ERROR deployment");
+            } else if (!global_commands.command(line, deployment.pending()) && !language.command(line, 0) && !song_transfer.command(line) && !source.command(line, 0) && !midi.command(line, 0) && !history.command(line, peer) && !transfer.command(line, 0)) {
                 for (unsigned i = 0; i < used; ++i) documents.receive(uint8_t(line[i]), 0);
                 documents.receive('\n', 0);
             }
             used = 0;
         } else if (used + 1 < sizeof(line)) line[used++] = char(byte);
-    }, [&]() { documents.tick(0); transfer.poll(0); history.tick(0); midi.poll(0); source.poll(0); language.poll(0); songs.tick(); song_transfer.poll(0); global_commands.poll(controller.executor().busy()); },
+    }, [&]() { documents.tick(0); transfer.poll(0); midi.poll(0); source.poll(0); language.poll(0); songs.tick(); song_transfer.poll(0); global_commands.poll(controller.executor().busy()); },
        [&]() { return documents.accepts_input() && !song_transfer.processing(); },
-       [&]() { documents.cancel_transfer(); transfer.cancel(); history.cancel(); midi.cancel(); source.cancel(); language.cancel(); global_commands.cancel(); song_transfer.cancel_transfer(); },
+       [&]() { documents.cancel_transfer(); transfer.cancel(); midi.cancel(); source.cancel(); language.cancel(); global_commands.cancel(); song_transfer.cancel_transfer(); },
        [&](cntrl::UsbKind kind, const uint8_t *bytes, unsigned n) {
            if (kind == cntrl::UsbKind::bundle) transfer.data(bytes, n, 0);
-           else if (kind == cntrl::UsbKind::history) history.data(bytes, n, 0);
            else if (kind == cntrl::UsbKind::midi_file) midi.data(bytes, n, 0);
            else if (kind == cntrl::UsbKind::source) source.data(bytes, n, 0);
            else if (kind == cntrl::UsbKind::language) language.data(bytes, n, 0);

@@ -78,16 +78,16 @@ directly.
 
 ## State revision history
 
-Use `cntrl device.history` to find [State revisions](setup-revision-history.md)
-on the connected pedal. Restore, delete and clear ask for confirmation.
-Use `--yes` to confirm in a script.
+Use **State history** in Settings on the pedal or `cntrl device.history`
+on the connected computer to list the same [State revisions](setup-revision-history.md).
+Restore, delete and clear ask for confirmation. Use `--yes` to confirm in a script.
 
 | Command | What it does |
 | --- | --- |
 | `cntrl history save` | Save a revision of the pedal’s State. Add `--label TEXT` to name it. |
 | `cntrl history download --revision N --output FILE.zip` | Download a State revision as a ZIP snapshot. |
 | `cntrl history compare --revision N` | Compare the current State on the pedal with a saved revision. |
-| `cntrl history restore --revision N` | Restore the whole State from the selected revision. |
+| `cntrl history restore --revision N` | Save the current State as a revision, then activate the selected revision. |
 | `cntrl history delete --revision N` | Delete one saved State revision. |
 | `cntrl history clear` | Delete all saved State revisions. |
 
@@ -100,7 +100,7 @@ A [ZIP restore](backup.md) replaces the setup and song collections. A
 | --- | --- |
 | `cntrl backup [FILE]` | Create a ZIP backup. Add `--copy` to include original sources stored on the pedal. |
 | `cntrl backup --restore [FILE]` | Restore a ZIP backup. Add `--set-starts` to restore the saved startup count too. |
-| `cntrl backup --directory DIR` | Save setups, setup revisions, assets, songs and the current selection to a new directory. |
+| `cntrl backup --directory DIR` | Save the pedal’s State, State history and assets to a new directory. |
 | `cntrl backup restore DIR --target TARGET` | Restore a directory backup, replacing setups with matching names. |
 | `cntrl backup verify DIR --target TARGET` | Compare the pedal with a directory backup without changing it. |
 | `cntrl backup convert DIR --destination NEWDIR --target TARGET` | Convert a backup offline, leaving the original intact. |

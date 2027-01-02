@@ -70,13 +70,6 @@ public:
         if (space_ == Namespace::source && !std::strcmp(line, "REVISIONS")) {
             replies_.reply("CNTRL OK"); return true;
         }
-        if (space_ == Namespace::source && std::sscanf(line, "DELETE %190s%n", hex, &end) == 1 && end && !line[end]) {
-            if (uploading_ || !decode(hex, name) || !revision_name(name)) return error("midi-file-revision");
-            paths(name);
-            if (!filesystem_.available() || !filesystem_.remove(path_)) return error("midi-file-delete");
-            replies_.reply("CNTRL OK"); return true;
-        }
-        end = 0;
         if (std::sscanf(line, "BEGIN %190s %u %lx %u%n", hex, &length, &crc, &overwrite, &end) == 4
             && end && !line[end] && length && crc <= 0xfffffffful && overwrite <= 1) {
             cancel();
@@ -127,7 +120,7 @@ private:
     bool uploading_ = false, overwrite_ = false;
     Namespace space_;
     const char *folder(const char *name) const {
-        if (space_ == Namespace::source) return revision_name(name) ? "/cntrl/revisions" : "/cntrl/source";
+        if (space_ == Namespace::source) return revision_name(name) ? "/cntrl/states" : "/cntrl/source";
         return space_ == Namespace::language ? "/cntrl/languages" : space_ == Namespace::doom ? "/cntrl/doom" : "/cntrl/midi";
     }
     static bool revision_name(const char *name) {

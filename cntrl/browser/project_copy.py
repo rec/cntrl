@@ -18,7 +18,6 @@ from . import (
     device_globals,
     device_settings,
     global_overlay,
-    history,
     midi_assets,
     project,
     project_songs,
@@ -413,7 +412,7 @@ def copy(
                 write_record(pending, job.model_dump(mode='json'))
                 if remember:
                     remember(job)
-                deploy(client, prepared, saved, original, staged_undo)
+                deploy(client, prepared, original, staged_undo)
                 result = job.finish(client)
                 return verified_message(result, backup)
 
@@ -444,10 +443,6 @@ def upload_assets(
         tomlkit.parse((saved / 'storage.toml').read_text()).unwrap()
     )
     sizes = [len(prepared.bundle) + 100] * 2 + [len(prepared.image.library) + 28] * 2
-    sizes.extend(
-        len(history.pack_revision(r.name, r.revision, r.data))
-        for r in original.revisions
-    )
     sizes.extend(len(p) for p in original.languages.values())
     sizes.append(len(original.undo) + 28)
     sizes.extend([len(device_globals.journal(prepared.image.preferences))] * 2)
@@ -460,12 +455,7 @@ def upload_assets(
             *prepared.midi.values(),
         ]
     )
-    directories = (
-        18
-        + len(prepared.image.setups) * 2
-        + len(history.reserved_numbers(saved))
-        + len(original.revisions)
-    )
+    directories = 18 + len(prepared.image.setups) * 2
     backups.check_deployment_space(report, sizes + [96, 96, 24, 24], directories)
     for key, font in prepared.fonts.items():
         client.copy_font(key, font)
@@ -480,7 +470,6 @@ def upload_assets(
 def deploy(
     client: transport.SetupClient,
     prepared: Prepared,
-    saved: Path,
     original: backups.RestoreData,
     undo: bytes,
 ) -> None:
@@ -499,8 +488,6 @@ def deploy(
                 update={'name_and_contact': image.preferences.name_and_contact or ''}
             ),
             original.languages,
-            [(r.name, r.revision, r.data) for r in original.revisions],
-            history.reserved_numbers(saved),
         )
         client.commit_deployment(prepared.bundle, image.library)
     except (ValueError, OSError):

@@ -203,7 +203,8 @@ public:
     }
     bool settings_shortcut_available(const ApplicationServices &services) const {
         return settings_frontmost() || (!editing_tool && !documents_.busy() && !documents_.dirty()
-            && documents_.document().valid() && !pending_song_step_ && !songs_.executing()
+            && (documents_.document().valid() || documents_.state_history())
+            && !pending_song_step_ && !songs_.executing()
             && (!services.switch_editor_open() || services.switch_performance_active()));
     }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -401,7 +402,7 @@ public:
             const unsigned button = operation == Operation::setup_previous ? 0 : operation == Operation::setup_next ? 1 : operation == Operation::setup_confirm ? 2
                 : operation == Operation::setup_previous_section ? 3 : operation == Operation::setup_next_section ? 4 : 5;
             const bool inspecting = setups.inspecting();
-            setups.button(button, true, services.application_time());
+            setups.button(button, true, services.application_time(), services.song_transfer_busy());
             if (inspecting && !setups.inspecting()) services.finish_scene_inspection();
             if (!inspecting && setups.inspecting()) {
                 const int candidate = inspection_candidate();

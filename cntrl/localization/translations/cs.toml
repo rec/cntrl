@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: zdířka {cancel:s}: zrušit' }
 working = { text = 'Zpracování...' }
 no_setups = { text = 'Žádné konfigurace' }
 action = { text = 'Akce' }
-history = { text = 'Historie' }
+history = { text = 'Historie stavu' }
 edit = { text = 'Upravit' }
 select = { text = 'Vybrat' }
 patch = { text = 'Zvuk' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Čekejte prosím' }
 changing_setup = { text = 'Změna konfigurace' }
 operation_failed = { text = 'Operace selhala' }
 revision = { text = 'Revize' }
-current_snapshot = { text = 'Aktuální: {prompt:.54s}' }
-snapshot = { text = 'snímek' }
+older_revision = { text = 'starší' }
+selected_setup = { text = 'Vybraná sada' }
 compare_current = { text = 'Porovnat s aktuálním' }
-change = { text = 'Změna' }
-changed_patches = { text = 'Změněné zvuky: {count:u}' }
-changed_routes = { text = 'Změněné trasy: {count:u}' }
-settings_change = { text = 'Nastavení: {state:s}' }
-authored_data_change = { text = 'Vlastní data: {state:s}' }
+language_packs = { text = 'Jazykové balíčky' }
+replace_state = { text = 'Nahradit aktivní stav?' }
+delete_revision = { text = 'Smazat revizi' }
+delete_all_revisions = { text = 'Smazat všechny revize' }
 changed = { text = 'změněno' }
 same = { text = 'stejné' }
 restore = { text = 'Obnovit' }

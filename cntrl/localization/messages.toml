@@ -535,8 +535,8 @@ en = 'Action'
 context = 'Editor field heading'
 
 [messages.history]
-en = 'History'
-context = 'Setup history heading'
+en = 'State history'
+context = 'Pedal State revision history heading'
 
 [messages.edit]
 en = 'Edit'
@@ -620,47 +620,43 @@ context = 'Management failure heading'
 
 [messages.revision]
 en = 'Revision'
-context = 'Setup history field'
+context = 'State history field'
 
-[messages.current_snapshot]
-en = 'Current: {prompt:.54s}'
-context = 'Setup history current revision'
+[messages.older_revision]
+en = 'older'
+context = 'State history navigation to an older revision'
 
-[messages.snapshot]
-en = 'snapshot'
-context = 'History button action'
+[messages.selected_setup]
+en = 'Selected setup'
+context = 'State comparison field'
 
 [messages.compare_current]
 en = 'Compare to current'
-context = 'Setup comparison heading'
+context = 'State comparison heading'
 
-[messages.change]
-en = 'Change'
-context = 'Setup comparison field'
+[messages.language_packs]
+en = 'Language packs'
+context = 'State comparison field'
 
-[messages.changed_patches]
-en = '{count:u} changed patches'
-context = 'Setup comparison summary'
+[messages.replace_state]
+en = 'Replace active State?'
+context = 'State restore confirmation'
 
-[messages.changed_routes]
-en = '{count:u} changed routes'
-context = 'Setup comparison summary'
+[messages.delete_revision]
+en = 'Delete revision'
+context = 'Delete selected State revision'
 
-[messages.settings_change]
-en = 'Settings: {state:s}'
-context = 'Setup comparison summary'
-
-[messages.authored_data_change]
-en = 'Authored data: {state:s}'
-context = 'Setup comparison summary'
+[messages.delete_all_revisions]
+en = 'Delete all revisions'
+context = 'Clear State revision history'
 
 [messages.changed]
 en = 'changed'
-context = 'Setup comparison result'
+context = 'State comparison result'
 
 [messages.same]
 en = 'same'
-context = 'Setup comparison result'
+context = 'State comparison result'
 
 [messages.restore]
 en = 'Restore'

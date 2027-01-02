@@ -132,7 +132,7 @@ def storage_generation(client: transport.SetupClient) -> str:
 def storage_manifest(
     client: transport.SetupClient, prefix: str
 ) -> dict[str, tuple[str, int]]:
-    mutable = ('setups/', 'history/', 'songs/', 'selection/', 'global/', 'languages/')
+    mutable = ('setups/', 'songs/', 'selection/', 'global/', 'languages/')
     manifest: dict[str, tuple[str, int]] = {}
     for entry in storage_info.scan(client).entries:
         if entry.directory or not entry.path.startswith('/cntrl/'):
@@ -145,6 +145,10 @@ def storage_manifest(
             logical = entry.path
             if prefix and logical[7:].startswith(mutable):
                 continue
+        if logical == '/cntrl/.committed' or logical.startswith(
+            ('/cntrl/history/', '/cntrl/revisions/', '/cntrl/deploy/')
+        ):
+            continue
         if '..' in Path(logical).parts:
             raise EmulatorError(f'{entry.path}: invalid mirror storage path')
         manifest[entry.path] = (logical, entry.size_bytes)

@@ -1,4 +1,5 @@
 #include <cntrl/deployment.h>
+#include <cntrl/state_history.h>
 #include <cntrl/state_transfer.h>
 #include <cntrl/setup_names.h>
 #include "filesystem.h"
@@ -114,4 +115,55 @@ int main(int argc, char **argv) {
     assert(unsupported.recover(2) && unsupported.pending() && unsupported.commit());
     cntrl::Deployment repaired(disk); assert(repaired.boot() && repaired.root() == 2);
     assert(!repaired.prepare_runtime(false) && !repaired.ready());
+
+    Faults card(std::filesystem::path(argv[1]) / "history");
+    cntrl::Deployment deployment(card);
+    assert(deployment.boot());
+    assert(card.make_directory("/cntrl/setups/bundle"));
+    assert(card.make_directory("/cntrl/selection"));
+    assert(card.make_directory("/cntrl/songs"));
+    assert(card.make_directory("/cntrl/global"));
+    assert(card.make_directory("/cntrl/languages"));
+    auto write = [&](const char *name, uint8_t value) {
+        auto slot = card.file();
+        assert(slot->open(name, cntrl::files::Mode::truncate));
+        assert(slot->write(0, &value, 1) && slot->sync());
+    };
+    auto populate = [&](uint8_t value) {
+        for (auto path : {"/cntrl/setups/bundle/0.bin", "/cntrl/selection/0.bin",
+                          "/cntrl/songs/0.bin", "/cntrl/global/0.bin", "/cntrl/languages/fr.bin"})
+            write(path, value);
+    };
+    populate(1);
+    assert(deployment.prepare_runtime(true));
+    bool reject = false;
+    cntrl::StateHistory history(card, deployment, &reject, [](void *ctx) {
+        bool &fail = *static_cast<bool *>(ctx);
+        if (!fail) return true;
+        fail = false; return false;
+    });
+    assert(history.save("First", 123));
+    cntrl::Revision revision;
+    assert(history.next(UINT64_MAX, revision) && revision.number == 1 && revision.modified == 123);
+    assert(!std::strcmp(revision.label, "First"));
+    populate(2);
+    cntrl::StateComparison diff;
+    assert(history.compare(1, diff) && diff.setups && diff.songs && diff.selection && diff.languages && diff.preferences);
+    assert(history.restore(1, 456));
+    assert(history.compare(1, diff) && !diff.setups && !diff.songs && !diff.selection && !diff.languages && !diff.preferences);
+    assert(history.next(UINT64_MAX, revision) && revision.number == 2 && revision.modified == 456);
+    assert(!std::strcmp(revision.label, "Before restore"));
+    cntrl::Deployment reboot(card);
+    assert(reboot.boot() && reboot.root() == deployment.root());
+    reject = true;
+    assert(!history.restore(2) && !deployment.pending() && history.compare(1, diff) && !diff.songs);
+    card.remaining = 5;
+    assert(!history.restore(2) && reboot.boot() && reboot.root() == deployment.root());
+    card.remaining = -1;
+    assert(history.restore(2) && history.compare(2, diff) && !diff.songs);
+    write("/cntrl/states/0000000000000001.rev", 0);
+    assert(!history.restore(1) && history.compare(2, diff) && !diff.songs);
+    assert(history.erase(1) && history.erase(0));
+    assert(history.next(UINT64_MAX, revision) && !revision.number);
+    assert(history.save("New", 789) && history.next(UINT64_MAX, revision) && revision.number == 6);
 }

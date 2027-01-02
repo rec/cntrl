@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: Buchse {cancel:s}: Abbrechen' }
 working = { text = 'Bearbeitung...' }
 no_setups = { text = 'Keine Setups' }
 action = { text = 'Aktion' }
-history = { text = 'Verlauf' }
+history = { text = 'Zustandsverlauf' }
 edit = { text = 'Bearbeiten' }
 select = { text = 'Wählen' }
 patch = { text = 'Patch' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Bitte warten' }
 changing_setup = { text = 'Setup wechseln' }
 operation_failed = { text = 'Vorgang fehlgeschlagen' }
 revision = { text = 'Revision' }
-current_snapshot = { text = 'Aktuell: {prompt:.54s}' }
-snapshot = { text = 'Sicherung' }
+older_revision = { text = 'älter' }
+selected_setup = { text = 'Gewähltes Setup' }
 compare_current = { text = 'Mit aktuell vergleichen' }
-change = { text = 'Änderung' }
-changed_patches = { text = '{count:u} geänderte Patches' }
-changed_routes = { text = '{count:u} geänderte Routen' }
-settings_change = { text = 'Einstellungen: {state:s}' }
-authored_data_change = { text = 'Eigene Daten: {state:s}' }
+language_packs = { text = 'Sprachpakete' }
+replace_state = { text = 'Aktiven Zustand ersetzen?' }
+delete_revision = { text = 'Revision löschen' }
+delete_all_revisions = { text = 'Alle Revisionen löschen' }
 changed = { text = 'geändert' }
 same = { text = 'gleich' }
 restore = { text = 'Wiederherstellen' }

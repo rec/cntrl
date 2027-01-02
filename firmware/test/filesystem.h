@@ -1,5 +1,5 @@
 #pragma once
-#include <cntrl/filesystem.h>
+#include <cntrl/deployment.h>
 #include <cntrl/memory.h>
 #include <algorithm>
 #include <cstring>
@@ -9,7 +9,12 @@
 class TestFileSystem : public cntrl::files::FileSystem {
 public:
     explicit TestFileSystem(std::filesystem::path root) : root_(std::move(root)) {}
-    std::filesystem::path path(const char *name) const { return root_ / std::filesystem::u8path(name).relative_path(); }
+    std::filesystem::path path(const char *name) const {
+        if (!cntrl::persistent_root) return root_ / std::filesystem::u8path(name).relative_path();
+        char mapped[224];
+        if (!cntrl::persistent_path(name, mapped)) throw std::runtime_error("test storage path too long");
+        return root_ / std::filesystem::u8path(mapped).relative_path();
+    }
     bool exists(const char *name) override { return std::filesystem::exists(path(name)); }
     bool make_directory(const char *name) override {
         std::error_code error;

@@ -159,14 +159,13 @@ enum class Message : uint16_t {
     changing_setup,
     operation_failed,
     revision,
-    current_snapshot,
-    snapshot,
+    older_revision,
+    selected_setup,
     compare_current,
-    change,
-    changed_patches,
-    changed_routes,
-    settings_change,
-    authored_data_change,
+    language_packs,
+    replace_state,
+    delete_revision,
+    delete_all_revisions,
     changed,
     same,
     restore,
@@ -381,8 +380,8 @@ enum class Message : uint16_t {
     delete_character,
     line_break,
 };
-inline constexpr unsigned message_count = 377;
-inline constexpr uint32_t catalogue_schema = 0x687c6ffdu;
+inline constexpr unsigned message_count = 376;
+inline constexpr uint32_t catalogue_schema = 0x56f051dau;
 extern const char *(*lookup)(Message, bool);
 extern bool translated_ui;
 extern const Definition definitions[message_count];

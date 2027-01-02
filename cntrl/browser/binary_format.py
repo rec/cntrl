@@ -257,7 +257,7 @@ ARCHIVE_KINDS = (
     (b'CSG6', 'song-journal-6'),
     (b'CSG7', 'song-journal-7'),
     (b'CSG8', 'song-journal-8'),
-    (b'CREV', 'revision-journal'),
+    (b'CST2', 'state-revision'),
     (b'CNST', 'setup-journal'),
     (b'CSEL', 'selection-journal'),
     (b'CDEP', 'activation-journal'),

@@ -99,7 +99,6 @@ struct Services {
     Job &source_transfer() { return job; }
     Job &song_transfer() { return job; }
     Job &bundle_transfer() { return job; }
-    Job &history_transfer() { return job; }
     Job &fonts() { return job; }
     Job &song_sources() { return job; }
     Job &songs() { return job; }

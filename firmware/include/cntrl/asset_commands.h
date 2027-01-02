@@ -6,7 +6,7 @@
 
 namespace cntrl {
 
-// Services binds hardware, replies, counter/file, recorder, history, bundle,
+// Services binds hardware, replies, counter/file, recorder, bundle,
 // listing, disk, song_editor, songs, fonts, midi_assets, sources, and an optional native_extension callback.
 template<class Services>
 class AssetCommands {
@@ -17,7 +17,6 @@ public:
 #endif
     bool data(UsbKind kind, const uint8_t *bytes, unsigned length, uint32_t now) {
         auto &s = services_;
-        if (kind == UsbKind::history) return s.history.data(bytes, length, now);
         if (s.hardware.configuration_locked()) { s.replies.reply("CNTRL ERROR close-switches-first"); return true; }
         switch (kind) {
         case UsbKind::bundle: return s.bundle.data(bytes, length, now);
@@ -35,8 +34,6 @@ public:
 #endif
     bool command(const char *line, uint32_t now) {
         auto &s = services_;
-        if (s.history.command(line, now)) return true;
-        if (s.history.busy()) { s.replies.reply("CNTRL ERROR history-import-busy"); return true; }
         if (!std::strcmp(line, "CNTRL MEMORY")) {
             char response[80];
             std::snprintf(response, sizeof(response), "CNTRL MEMORY %u %u", s.hardware.memory_capacity(), s.hardware.memory_runtime());

@@ -62,14 +62,6 @@ def parse(arguments: list[str]) -> Assignment | None:
                     following = arguments[index + 1 :]
                     if (
                         argument == 'setup'
-                        and following[:1] == ['history']
-                        and (len(following) == 2 or following[2:3] == ['list'])
-                    ):
-                        raise ProjectError(
-                            'Use cntrl device.history to list State revisions.'
-                        )
-                    if (
-                        argument == 'setup'
                         and following
                         and following[0] in ('list', 'set')
                     ):

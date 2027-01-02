@@ -16,7 +16,6 @@ class Kind(IntEnum):
     bundle = 17
     songs = 18
     font = 19
-    history = 20
     movie = 21
     disk = 22
     midi_file = 23

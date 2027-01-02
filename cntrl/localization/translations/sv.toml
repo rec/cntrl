@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: Uttag {cancel:s}: Avbryt' }
 working = { text = 'Arbetar...' }
 no_setups = { text = 'Inga konfigurationer', short = 'Inga konfig.' }
 action = { text = 'Åtgärd' }
-history = { text = 'Historik' }
+history = { text = 'Tillståndshistorik' }
 edit = { text = 'Redigera' }
 select = { text = 'Välj' }
 patch = { text = 'Ljud' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Vänta' }
 changing_setup = { text = 'Byter konfiguration' }
 operation_failed = { text = 'Åtgärden misslyckades' }
 revision = { text = 'Version' }
-current_snapshot = { text = 'Aktuell: {prompt:.54s}' }
-snapshot = { text = 'ögonblicksbild' }
+older_revision = { text = 'äldre' }
+selected_setup = { text = 'Vald setup' }
 compare_current = { text = 'Jämför med aktuell' }
-change = { text = 'Ändring' }
-changed_patches = { text = '{count:u} ändrade ljud' }
-changed_routes = { text = '{count:u} ändrade routningar' }
-settings_change = { text = 'Inställningar: {state:s}' }
-authored_data_change = { text = 'Egna data: {state:s}' }
+language_packs = { text = 'Språkpaket' }
+replace_state = { text = 'Ersätta aktivt tillstånd?' }
+delete_revision = { text = 'Ta bort version' }
+delete_all_revisions = { text = 'Ta bort alla versioner' }
 changed = { text = 'ändrat' }
 same = { text = 'oförändrat' }
 restore = { text = 'Återställ' }

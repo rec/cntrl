@@ -1,8 +1,10 @@
 """Revision comparisons use editable configuration, not compiled layout records."""
 
+import struct
 import sys
 from pathlib import Path
 from unittest.mock import Mock
+from zlib import crc32
 
 import pytest
 import tomlkit
@@ -11,38 +13,16 @@ from cntrl.browser import (
     cli,
     compiler,
     compiler_inputs,
+    device_globals,
+    global_overlay,
     history,
     models,
+    project_songs,
     resolved,
+    songs,
+    storage_info,
     transport,
 )
-
-
-def test_reserved_revisions_follow_the_selected_storage_root(tmp_path: Path) -> None:
-    (tmp_path / 'status.txt').write_text('CNTRL READY 41 0 00000000 persistent_root=42')
-    (tmp_path / 'storage.toml').write_text(
-        tomlkit.dumps(
-            {
-                'entries': [
-                    {
-                        'directory': True,
-                        'path': '/cntrl/generations/0000002a/history/Evening/'
-                        '0000000000000003',
-                    },
-                    {
-                        'directory': True,
-                        'path': '/cntrl/generations/00000029/history/Evening/'
-                        '0000000000000004',
-                    },
-                    {
-                        'directory': True,
-                        'path': '/cntrl/history/Evening/0000000000000005',
-                    },
-                ]
-            }
-        )
-    )
-    assert history.reserved_numbers(tmp_path) == [('Evening', 3)]
 
 
 def test_comparison_reports_configuration_paths_and_preserves_order() -> None:
@@ -155,18 +135,77 @@ def test_end_of_input_cancels_history_deletion_before_usb(
     connect.assert_not_called()
 
 
+def make_revision(entries: list[tuple[str, bytes]], number: int = 2) -> bytes:
+    payload = b''.join(
+        history.ENTRY.pack(path.encode('ascii'), len(data)) + data
+        for path, data in entries
+    )
+    record = (
+        history.HEADER.pack(b'CST2', number, 100, len(payload), b'Practice') + payload
+    )
+    return record + history.FOOTER.pack(crc32(record), b'DONE')
+
+
+def test_capture_uses_the_committed_journals_and_the_song_undo() -> None:
+    initial = songs.encode(songs.Library(setlists=[songs.Setlist(name='Old')]))
+    current = songs.encode(songs.Library(setlists=[songs.Setlist(name='New')]))
+    current_record = struct.pack('<4sIIII', b'CSG8', 2, len(current), crc32(current), 1)
+    current_record += struct.pack('<I', crc32(current_record)) + current + b'DONE'
+    preferences = global_overlay.Overlay(
+        values={0: 80}, startup_set='Old', name_and_contact='Éloïse'
+    )
+    rename = struct.pack('<4sII64s64s', b'CSR1', 1, crc32(initial), b'Old', b'New')
+    captured = history.captured_state(
+        2,
+        make_revision(
+            [
+                ('/cntrl/songs/0.bin', project_songs.journal(initial)),
+                ('/cntrl/songs/1.bin', current_record),
+                ('/cntrl/songs/2.bin', b'CSG8 incomplete write'),
+                ('/cntrl/global/0.bin', device_globals.journal(preferences)),
+                (
+                    '/cntrl/global/startup-rename-0.bin',
+                    rename + struct.pack('<I', crc32(rename)),
+                ),
+            ],
+        ),
+    )
+    assert captured.library == current
+    assert captured.undo == initial
+    assert captured.preferences == preferences.model_copy(update={'startup_set': 'New'})
+
+
 @pytest.mark.parametrize(
-    'reply',
-    [
-        'CNTRL REVISION broken 1 116 -',
-        'CNTRL REVISION 1 0 0 -',
-        'CNTRL REVISION 1 1 116 ff',
-    ],
+    'bad_entry', ['/cntrl/selection/0.bin', '/cntrl/songs/../../outside']
 )
-def test_invalid_revision_is_reported_as_a_pedal_reply_error(
-    monkeypatch: pytest.MonkeyPatch, reply: str
+def test_capture_rejects_duplicate_and_unknown_file_paths(bad_entry: str) -> None:
+    data = make_revision([('/cntrl/selection/0.bin', b'x'), (bad_entry, b'y')])
+    with pytest.raises(history.HistoryError, match='invalid file'):
+        history.unpack_state(2, data)
+
+
+def test_list_revisions_reads_firmware_metadata(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client = transport.SetupClient(transport.SerialConnection(Path('/unused')))
-    monkeypatch.setattr(client, 'request', Mock(return_value=reply))
-    with pytest.raises(transport.UsbReplyError, match='invalid revision response'):
-        history.revisions(client, 'Example')
+    data = make_revision([])
+    client = Mock(spec=transport.SetupClient)
+    client.request_data.return_value = data
+    report = Mock(spec=storage_info.StorageInfo)
+    report.entries = [
+        storage_info.CardEntry(
+            path='/cntrl/states/0000000000000002.rev',
+            size_bytes=len(data),
+            directory=False,
+            estimated_allocation_bytes=512,
+        )
+    ]
+    monkeypatch.setattr(storage_info, 'scan', lambda _client: report)
+    assert history.state_revisions(client) == [
+        history.Revision(number=2, modified=100, length=0, label='Practice')
+    ]
+    client.ok.assert_called_once_with('CNTRL SOURCE REVISIONS')
+    report.entries[0] = report.entries[0].model_copy(
+        update={'size_bytes': len(data) - 1}
+    )
+    with pytest.raises(history.HistoryError, match='wrong length'):
+        history.state_revisions(client)

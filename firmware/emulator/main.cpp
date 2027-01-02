@@ -9,6 +9,7 @@
 #include <cntrl/setup_files.h>
 #include <cntrl/bundled_storage.h>
 #include <cntrl/global_commands.h>
+#include <cntrl/state_history.h>
 #include <cntrl/ui/languages.h>
 #include <cntrl/slot_storage.h>
 #include <cntrl/ui/application_hardware.h>
@@ -247,6 +248,7 @@ public:
     void reply(const char *text) override { if (!std::strncmp(text,"CNTRL ERROR",11) || !std::strncmp(text,"CNTRL SPLASH ERROR",18)) error(text); }
     void data(const uint8_t *,unsigned) override { error("Unexpected serial data in emulator"); }
     bool output_idle() const override { return bridge.idle(); }
+    void finish_state_restore() override { midi_runtime.finish_setup_change(true); }
     bool configuration_handoff() override {
         if (!midi_runtime.changing_setup()) {
             if (switches) switches->stop();
@@ -508,8 +510,9 @@ public:
         : preview_fonts(fonts), filesystem(std::filesystem::u8path(directory)), movie_reader(filesystem), movie_writer(filesystem), movie_storage(filesystem,movie_reader,movie_writer),
           movie_assets(movie_storage,board),
           movie_output(display), movie_player(movie_assets,movie_output), movie_session(movie_assets,movie_player),
-          reader(filesystem), writer(filesystem), history(filesystem),
-          card(filesystem,reader,writer,history), storage(card,board), sources(storage.setups()), font_reader(filesystem), font_writer(filesystem), font_storage(filesystem,font_reader,font_writer), primary(board,board,board,Switches::capacity),
+          reader(filesystem), writer(filesystem), deployment(filesystem),
+          history(filesystem,deployment,this,[](void *ctx){ return static_cast<Session*>(ctx)->reload_state(); }),
+          card(filesystem,reader,writer), storage(card,board), sources(storage.setups()), font_reader(filesystem), font_writer(filesystem), font_storage(filesystem,font_reader,font_writer), primary(board,board,board,Switches::capacity),
           documents(storage,board,primary,board), global_settings(filesystem), global_commands(global_settings,documents,board,board), languages(filesystem), song_writer(filesystem), song_storage(filesystem,song_writer,4,"/cntrl/songs",card.ready),
           songs(song_storage,board), application(board,documents,primary,board,board,songs,board,true),
           song_sources(board,board,board,storage.setups(),documents,application,songs),
@@ -535,6 +538,7 @@ public:
         board.bridge.prepare(); board.midi_runtime.prepare(board.midi_outputs());
         if (!auxiliary.prepare(board)) throw std::runtime_error("auxiliary switch memory unavailable");
         filesystem.make_directory("/cntrl"); filesystem.make_directory("/cntrl/midi");
+        if (!deployment.boot()) throw std::runtime_error("emulator deployment failed validation");
         host::File starts(filesystem);
         starts.open(StartupCounter::path, files::Mode::create);
         board.startup_counter.start(starts);
@@ -544,10 +548,21 @@ public:
         if (!global_settings.boot()) throw std::runtime_error("emulator global settings journal is invalid");
         languages.boot(global_settings.values().language);
         documents.bind_globals(global_settings);
-        documents.boot(); songs.boot();
+        documents.boot(); songs.boot(); documents.bind_history(history);
         application.startup();
         if (!documents.document().valid()) throw std::runtime_error("emulator setup failed validation");
         settle();
+    }
+    bool reload_state() {
+        global_commands.cancel();
+        if (!global_settings.boot()) return false;
+        host.invalidate_language();
+        languages.boot(global_settings.values().language);
+        documents.bind_globals(global_settings);
+        sources.release_all(); song_storage.close();
+        if (!storage.boot() || !songs.boot(false)) return false;
+        documents.boot();
+        return !storage.setups().total_setup_ram() || documents.document().valid();
     }
     ~Session() {
         for (unsigned i = 0; i < application.layout.controllers(); ++i) application.at(i).executor().cancel();
@@ -565,7 +580,8 @@ public:
     animation::Player movie_player;
     animation::Session movie_session;
     host::File reader,writer;
-    host::Directory history;
+    Deployment deployment;
+    StateHistory history;
     SetupFiles card;
     BundledStorage storage;
     StoredPatchSources sources;
@@ -823,7 +839,6 @@ struct RuntimeServices {
     NullJob &disk_transfer() { return s.unused; }
     NullJob &midi_transfer() { return s.unused; }
     NullJob &source_transfer() { return s.unused; }
-    NullJob &history_transfer() { return s.unused; }
     NullJob &fonts() { return s.unused; }
     ui::SongSources &song_sources() { return s.song_sources; }
     Songs &songs() { return s.songs; }

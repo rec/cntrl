@@ -371,7 +371,7 @@ def _install_with_recovery(
         assert before is not None
         raise FlashError(
             'CNTRL could not verify the firmware update. '
-            f'Your setup and history backup is saved in {before}. '
+            f'Your State backup is saved in {before}. '
             f'To use it for another recovery, pass --recover-from "{before.parent}" '
             f'--serial {image.serial}.'
         )
@@ -540,7 +540,7 @@ def install_starter(directory: Path, port: Path) -> None:
     if (
         (before / 'catalogue.txt').read_text().strip()
         or ' persistent_root=0 ' not in status + ' '
-        or backups.read_history_binaries(before)
+        or any((before / 'raw/cntrl/states').glob('*.rev'))
         or any(
             e.path.startswith('/cntrl/generations/')
             and not e.path.startswith('/cntrl/generations/00000000')

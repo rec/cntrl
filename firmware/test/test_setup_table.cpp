@@ -56,7 +56,7 @@ void upload(cntrl::BundledStorage &storage, File &file) {
     assert(storage.upload_finish());
 }
 
-void test_saving_and_history(File &file, Board &board) {
+void test_saving_preserves_bundle_metadata(File &file, Board &board) {
     TestStorage disk;
     cntrl::BundledStorage storage(disk, board);
     assert(storage.boot()); upload(storage, file);
@@ -82,9 +82,6 @@ void test_saving_and_history(File &file, Board &board) {
     assert(cntrl::binary::open(saved.data(), unsigned(saved.size()), cntrl::binary::Kind::bundle, edited));
     assert(saved.size() - edited.offset - edited.length == file.size() - extension);
     assert(std::equal(file.bytes.begin() + extension, file.bytes.end(), saved.begin() + edited.offset + edited.length));
-    assert(documents.history_restore("a", 1, 0));
-    for (unsigned i = 0; i < 10000 && documents.busy(); ++i) documents.tick(i);
-    assert(!documents.busy() && documents.document().instrument(0)[64] == 0);
     assert(documents.select("b") && documents.document().brightness() == 101);
     board.locked = true; board.handoff_ready = false;
     const auto handoffs = board.handoffs;
@@ -111,17 +108,12 @@ void test_saving_and_history(File &file, Board &board) {
     assert(rebooted.setups().get(0)->brightness() == 100);
 }
 
-void test_history_after_reindex(File &first, File &second, Board &board) {
+void test_old_links_are_rejected_after_bundle_reindex(File &first, File &second, Board &board) {
     TestStorage disk; cntrl::BundledStorage storage(disk, board);
-    assert(storage.boot()); upload(storage, first);
+    assert(storage.boot()); upload(storage, second);
     TestController controller(board); cntrl::Documents documents(storage, board, controller, board);
     documents.boot();
-    assert(documents.history_save("a", "before-table-change"));
-    for (unsigned i = 0; i < 10000 && documents.busy(); ++i) documents.tick(i);
-    assert(!documents.busy()); upload(storage, second); documents.boot();
-    assert(documents.history_restore("a", 1, 0));
-    for (unsigned i = 0; i < 10000 && documents.busy(); ++i) documents.tick(i);
-    assert(!documents.busy());
+    assert(documents.select("a"));
     const auto &document = documents.document(); int root = document.named_patch("borrowed");
     assert(root >= 0 && document.node(unsigned(root))[0] == 6);
     assert(cntrl::u16(document.node(unsigned(root)) + 4) == 2);
@@ -143,7 +135,7 @@ void test_history_after_reindex(File &first, File &second, Board &board) {
 int main(int argc, char **argv) {
     assert(argc == 3 || argc == 4);
     Board board; File file(argv[1]); cntrl::SetupTable table;
-    if (argc == 4) { File second(argv[3]); test_history_after_reindex(file, second, board); return 0; }
+    if (argc == 4) { File second(argv[3]); test_old_links_are_rejected_after_bundle_reindex(file, second, board); return 0; }
     {
         File incompatible(argv[1]); cntrl::SetupTable rejected;
         cntrl::put32(incompatible.bytes.data() + 36, cntrl::u32(incompatible.bytes.data() + 36) + 1);
@@ -157,7 +149,7 @@ int main(int argc, char **argv) {
         File same_capacity(argv[1]); cntrl::SetupTable rejected;
         assert(!rejected.open(same_capacity, changed));
     }
-    test_saving_and_history(file, board);
+    test_saving_preserves_bundle_metadata(file, board);
     unsigned initial_budget = cntrl::memory_budget;
     assert(cntrl::memory_used == 0);
     cntrl::binary::View view;

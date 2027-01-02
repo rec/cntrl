@@ -529,12 +529,11 @@ void test_setup_editing_and_empty_ui(const std::vector<uint8_t> &bytes) {
     cntrl::SetupUi ui(docs, hw);
     ui.enter(); ui.poll(0);
     for (const auto &pane : hw.panes) assert(pane.lines[1].graphics.size == 16 && pane.lines[1].graphics.line_height == 16 && pane.lines[1].wrap);
+    assert(!std::strcmp(hw.panes[1].lines[1].text, "Test"));
     ui.button(2, true, 1);
-    assert(!std::strcmp(hw.panes[2].lines[1].text, "Select"));
-    ui.button(1, true, 2);
-    assert(!std::strcmp(hw.panes[2].lines[1].text, "History"));
-    ui.button(1, true, 3);
-    assert(!std::strcmp(hw.panes[2].lines[1].text, "Select"));
+    while (docs.busy()) docs.tick(1);
+    ui.poll(0);
+    assert(!ui.open() && !std::strcmp(docs.selected(), "Test"));
     assert(docs.edit_begin() && docs.edit_instrument_channel(0, 16));
     command(docs, "CNTRL SETUP SET 54657374");
     assert(hw.replies.back() == "CNTRL ERROR unsaved-edits");
@@ -547,12 +546,19 @@ void test_setup_editing_and_empty_ui(const std::vector<uint8_t> &bytes) {
     cntrl::Documents broken(interrupted, hw, controller, hw); broken.boot(); upload(broken, bytes);
     interrupted.remaining = -1;
     cntrl::Documents recovered(interrupted, hw, controller, hw); recovered.boot();
+    // Reading another setup leaves its generation and slot in the scratch metadata.
+    // The edit must still use the inactive slot of the selected setup.
+    upload(recovered, bytes, "Zulu");
+    upload(recovered, bytes, "Zulu");
+    char next[64];
+    assert(recovered.next_valid("Test", next) && !std::strcmp(next, "Zulu"));
     assert(recovered.edit_begin() && recovered.edit_instrument_channel(0, 16));
     interrupted.remaining = 120;
     assert(recovered.edit_save(0)); // Failure is reported by the asynchronous job.
     while (recovered.busy()) recovered.tick(1);
     cntrl::Document draft;
     assert(recovered.edit_document(draft) && draft.instrument(0)[64] == 15);
+    assert_recovers_original(interrupted, bytes);
     interrupted.remaining = -1;
     assert(recovered.edit_save(2));
     while (recovered.busy()) recovered.tick(3);
@@ -568,6 +574,33 @@ void test_setup_editing_and_empty_ui(const std::vector<uint8_t> &bytes) {
     card.files[""][0][0] ^= 1;
     cntrl::Documents bad_selection(card, hw, controller, hw); bad_selection.boot();
     assert(!bad_selection.document().valid());
+}
+
+void test_state_snapshot_failure_preserves_setup_and_draft(const std::vector<uint8_t> &bytes) {
+    struct ReadOnlyCard : cntrl::files::FileSystem {
+        bool exists(const char *) override { return false; }
+        bool make_directory(const char *) override { return false; }
+        bool rename(const char *, const char *) override { return false; }
+    } filesystem;
+    cntrl::Deployment deployment(filesystem);
+    assert(deployment.boot());
+    cntrl::StateHistory history(filesystem, deployment, nullptr, nullptr);
+    TestStorage card;
+    Fake hardware;
+    TestController controller(hardware);
+    cntrl::Documents documents(card, hardware, controller, hardware);
+    documents.boot();
+    upload(documents, bytes);
+    command(documents, "CNTRL SETUP FINISH");
+
+    documents.bind_history(history);
+    const auto committed = card.files;
+    assert(documents.edit_begin() && documents.edit_instrument_channel(0, 16));
+    assert(!documents.edit_save(0));
+    assert(!std::strcmp(documents.last_error(), "state-snapshot-failed"));
+    assert(card.files == committed);
+    cntrl::Document draft;
+    assert(documents.edit_document(draft) && draft.instrument(0)[64] == 15);
 }
 
 void test_deletion_and_selection_power_loss(const std::vector<uint8_t> &bytes) {
@@ -604,52 +637,6 @@ void test_deletion_and_selection_power_loss(const std::vector<uint8_t> &bytes) {
     }
 }
 
-void test_revision_history(const std::vector<uint8_t> &bytes) {
-    TestStorage card; Fake hw; TestController controller(hw);
-    cntrl::Documents docs(card, hw, controller, hw); docs.boot();
-    auto finish = [&](cntrl::Documents &d) {
-        unsigned ticks = 0;
-        while (d.busy()) { d.tick(1); ++ticks; assert(ticks < 3000000); }
-        assert(!d.last_error()[0]);
-    };
-    auto latest = [&](cntrl::Documents &d, uint64_t expected) {
-        assert(d.history_next("Test", UINT64_MAX)); finish(d);
-        assert(d.history_revision().number == expected);
-    };
-    upload(docs, bytes); command(docs, "CNTRL SETUP FINISH");
-    assert(docs.history_save("Test", "Rehearsal"));
-    assert(docs.busy()); finish(docs);
-    assert(!std::strcmp(docs.history_revision().label, "Rehearsal"));
-    upload(docs, bytes); latest(docs, 1);
-    assert(docs.edit_begin() && docs.edit_instrument_channel(0, 16) && docs.edit_save(0)); finish(docs);
-    latest(docs, 2);
-    assert(docs.history_compare("Test", 1)); finish(docs);
-    assert(docs.history_comparison().routes == 1);
-    auto sent = hw.sent.size();
-    assert(docs.history_restore("Test", 1, 2)); finish(docs);
-    assert(hw.sent.size() == sent); latest(docs, 3);
-    assert(docs.history_restore("Test", 3, 4)); finish(docs);
-    assert(docs.history_delete("Test", 4)); finish(docs);
-    assert(docs.history_save("Test", "After deletion")); finish(docs); latest(docs, 5);
-    card.remaining = 30;
-    assert(docs.history_save("Test", "Interrupted"));
-    while (docs.busy()) docs.tick(1);
-    assert(docs.last_error()[0]); card.remaining = -1;
-    assert(docs.history_save("Test", "After interruption")); finish(docs); latest(docs, 7);
-    for (unsigned i = 0; i < 1000; ++i) { assert(docs.history_save("Test", "")); finish(docs); }
-    latest(docs, 1007);
-    cntrl::Documents reboot(card, hw, controller, hw); reboot.boot();
-    assert(reboot.document().valid());
-    assert(reboot.history_delete("Test", 0)); finish(reboot); latest(reboot, 0);
-    assert(reboot.history_save("Test", "Still monotonic")); finish(reboot); latest(reboot, 1008);
-    command(reboot, "CNTRL HISTORY SAVE 54657374 0 -");
-    for (unsigned tick = 1; reboot.busy(); ++tick) {
-        auto replies = hw.replies.size();
-        reboot.tick(tick * 1000);
-        assert(hw.replies.size() <= replies + 1);
-    }
-    assert(hw.replies.back() != "CNTRL WAIT");
-}
 
 void test_catalogue_jobs_are_bounded_and_preserve_order(const std::vector<uint8_t> &bytes) {
     struct Card : TestStorage {
@@ -903,8 +890,6 @@ int main(int argc, char **argv) {
         assert(!invalid_layout.load(scaled.data(), unsigned(scaled.size()), hw));
     }
     mark("setup options and display editing");
-    test_revision_history(bytes);
-    mark("revision history");
     test_program_change_brightness(doc);
     test_greyed_names(doc);
     test_configured_scrolling(doc);
@@ -914,6 +899,7 @@ int main(int argc, char **argv) {
     test_greyed_aliases(bytes);
     test_setup_editing_and_empty_ui(bytes);
     test_deletion_and_selection_power_loss(bytes);
+    test_state_snapshot_failure_preserves_setup_and_draft(bytes);
     mark("patch UI, editing and selection power loss");
     for (unsigned n = 0; n < bytes.size(); ++n) {
         cntrl::Document truncated;
@@ -1057,8 +1043,8 @@ int main(int argc, char **argv) {
     std::memcpy(new_show.data() + first_patch + 12, "Oboe\0\0", 6);
     cntrl::put32(new_show.data() + 20,
                  cntrl::checksum(new_show.data() + 28, unsigned(new_show.size()) - 28));
-    // Cover structural boundaries in both the archive and replacement slot.
-    // Explicit qualification expands payload checks to every written byte.
+    // Cover structural boundaries of the replacement slot. Exhaustive
+    // qualification expands payload checks to every written byte.
     mark("persistent upload and reboot");
     {
         InterruptedUpload checked(memory, bytes, exhaustive);
@@ -1067,7 +1053,7 @@ int main(int argc, char **argv) {
         replacement.boot(); upload(replacement, new_show);
         assert(output.replies.back() == "CNTRL OK");
         assert(!std::strcmp(output.panes[0].lines[1].text, "Oboe"));
-        assert(checked.written > bytes.size() + 100);
+        assert(checked.written == bytes.size() + 100);
         assert(checked.recovered > 0);
         assert(exhaustive ? checked.recovered == checked.written : checked.recovered < checked.written);
         for (unsigned limit : checked.failure_points) {

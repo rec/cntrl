@@ -140,7 +140,7 @@ jack_cancel_prompt = { text = '{jack:s}: Presa {cancel:s}: Annulla' }
 working = { text = 'Elaborazione...' }
 no_setups = { text = 'Nessuna configurazione' }
 action = { text = 'Azione' }
-history = { text = 'Cronologia' }
+history = { text = 'Cronologia dello stato' }
 edit = { text = 'Modifica' }
 select = { text = 'Scegli' }
 patch = { text = 'Suono' }
@@ -162,14 +162,13 @@ please_wait = { text = 'Attendere' }
 changing_setup = { text = 'Cambio configurazione' }
 operation_failed = { text = 'Operazione non riuscita' }
 revision = { text = 'Revisione' }
-current_snapshot = { text = 'Attuale: {prompt:.54s}' }
-snapshot = { text = 'istantanea' }
+older_revision = { text = 'precedente' }
+selected_setup = { text = 'Setup selezionato' }
 compare_current = { text = 'Confronta con attuale' }
-change = { text = 'Modifica' }
-changed_patches = { text = '{count:u} suoni modificati' }
-changed_routes = { text = '{count:u} percorsi modificati' }
-settings_change = { text = 'Impostazioni: {state:s}' }
-authored_data_change = { text = 'Dati personalizzati: {state:s}' }
+language_packs = { text = 'Pacchetti lingua' }
+replace_state = { text = 'Sostituire lo stato attivo?' }
+delete_revision = { text = 'Elimina revisione' }
+delete_all_revisions = { text = 'Elimina tutte le revisioni' }
 changed = { text = 'modificato' }
 same = { text = 'uguale' }
 restore = { text = 'Ripristina' }

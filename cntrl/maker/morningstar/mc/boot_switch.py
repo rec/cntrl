@@ -200,7 +200,6 @@ def linker_script(original: str, *, diagnostics: bool = False) -> str:
             '*(.text._ZN11font_assets12valid_pixelsE*)',
             # Only the explicit MIDI status reply, never Runtime::poll.
             '*(.text._ZNK5cntrl4midi7Runtime6statusI*)',
-            # Document validation, history import and explicit deployment recovery.
             # Output credit construction/refill and unused-capacity retirement.
             # Packet preparation, recording, ownership submission and release
             # stay in ITCM; these helpers manage their checked reservations.
@@ -221,11 +220,12 @@ def linker_script(original: str, *, diagnostics: bool = False) -> str:
             '*(.text._ZN5cntrl8Document12output_validE*)',
             '*(.text._ZN5cntrl8Document17output_mask_validE*)',
             '*(.text._ZN5cntrl8Document14graphics_validE*)',
+            # State revision I/O runs only on explicit requests or before a save.
+            '*(.text._ZN5cntrl12StateHistory*)',
+            '*(.text._ZN5cntrl11CheckedListINS_12StateHistory5EntryEE*)',
             # Boot-only initialization.
             '*(.text._Z19initialize_switchesv*)',
             '*(.text._ZN5cntrl6device11BoundedHeap10initializeEPvj*)',
-            '*(.text._ZN5cntrl13HistoryImport11decode_nameE*)',
-            '*(.text._ZNK5cntrl13HistoryImport12valid_recordE*)',
             '*(.text._ZN5cntrl10Deployment7recoverE*)',
             '*(.text._ZN5cntrl10Deployment6commitE*)',
             '*(.text._ZN5cntrl5SongsC[12]E*)',

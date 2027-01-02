@@ -18,12 +18,6 @@ struct Recorder {
     bool recording = false;
     bool active() const { return recording; }
 };
-struct History {
-    bool transferring = false;
-    unsigned calls = 0;
-    bool command(const char *line, uint32_t) { ++calls; return !std::strcmp(line, "CNTRL HISTORY END"); }
-    bool busy() const { return transferring; }
-};
 struct Transfer {
     unsigned calls = 0;
     uint32_t last = 0;
@@ -49,7 +43,6 @@ struct Services {
     cntrl::StartupCounter counter;
     CounterFile counter_file;
     Recorder recorder;
-    History history;
     Transfer bundle, disk, midi_assets, sources;
     Listing listing;
     Editor song_editor;
@@ -62,12 +55,6 @@ int main() {
     Services services;
     cntrl::AssetCommands<Services> commands(services);
     services.hardware.locked = true;
-    services.history.transferring = true;
-    assert(commands.command("CNTRL HISTORY END", 1));
-    assert(commands.command("CNTRL MEMORY", 2));
-    assert(services.replies.response == "CNTRL ERROR history-import-busy");
-    assert(native_calls == 0);
-    services.history.transferring = false;
     assert(commands.command("CNTRL MEMORY", 3));
     assert(services.replies.response == "CNTRL MEMORY 400000 240000");
     assert(commands.command("CNTRL BUNDLE LIST", 4));

@@ -254,7 +254,7 @@ Read the list of replacements and removals. Choose **Yes** in the app or
 type `COPY` in the terminal to proceed. CNTRL saves and checks a
 [ZIP backup](backup.md#return-to-a-saved-version) under
 `.cntrl/setup-sync/` in the project before writing to the pedal. It keeps
-setup history and language packs. It copies required assets and leaves
+State history and language packs. It copies required assets and leaves
 unrelated assets in place.
 
 Wait for the verification message and the path to the backup. If USB

@@ -4,8 +4,7 @@
 #include "controller.h"
 #include "program_edit.h"
 #include "setup_names.h"
-#include "revisions.h"
-#include <cstdlib>
+#include "state_history.h"
 
 namespace cntrl {
 struct Replies {
@@ -19,7 +18,7 @@ class Documents {
     friend class Songs;
 public:
     Documents(SetupStorage &storage, Hardware &hardware, Controller &controller, Replies &replies, GlobalSettings *globals = nullptr)
-        : revisions_(storage), storage_(storage), hardware_(hardware), controller_(controller), replies_(replies), globals_(globals) {}
+        : storage_(storage), hardware_(hardware), controller_(controller), replies_(replies), globals_(globals) {}
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(documents_boot)
 #endif
@@ -40,8 +39,11 @@ public:
     }
     const Document &document() const { return document_; }
     const char *selected() const { return selected_; }
-    bool busy() const { return browse_phase_ != BrowsePhase::idle || history_action_ != HistoryAction::none || receiving_ || writing_ || erasing_ || download_ || listing_; }
+    bool busy() const { return browse_phase_ != BrowsePhase::idle || receiving_ || writing_ || erasing_ || download_ || listing_; }
     bool dirty() const { return dirty_; }
+    void bind_history(StateHistory &history) { history_ = &history; }
+    StateHistory *state_history() const { return storage_.available() ? history_ : nullptr; }
+    uint32_t timestamp(uint32_t now) const { return epoch_ ? epoch_ + uint32_t(now - clock_) / 1000 : 0; }
     void bind_globals(GlobalSettings &globals) { globals_ = &globals; document_.bind_globals(&globals.values()); }
     const GlobalSettings::Values *global_preferences() const {
         return globals_ && globals_->ready() ? &globals_->values() : nullptr;
@@ -233,13 +235,12 @@ public:
 #endif
     bool edit_save(uint32_t now) {
         if (!dirty_ || busy() || hardware_.configuration_locked()) return false;
-        if (!allocate(scratch_, staging_.size)) return false;
         std::strcpy(record_name_, edit_name_);
         expected_ = staging_.size; expected_crc_ = checksum(staging_.data, expected_); quiet_ = true;
         if (!start_write(now)) return false;
         return true;
     }
-    bool accepts_input() const { return browse_phase_ == BrowsePhase::idle && history_action_ == HistoryAction::none && !writing_ && !erasing_; }
+    bool accepts_input() const { return browse_phase_ == BrowsePhase::idle && !writing_ && !erasing_; }
     void keepalive(uint32_t now) { last_byte_ = now; }
     void cancel_transfer() { receiving_ = listing_ = overflow_ = false; download_ = used_ = 0; }
 #ifdef CNTRL_FLASH_ROUTINE
@@ -251,7 +252,7 @@ public:
         if (received_ == expected_) { receiving_ = false; received(now); }
     }
     void receive(uint8_t byte, uint32_t now) {
-        if (browse_phase_ != BrowsePhase::idle || history_action_ != HistoryAction::none || writing_ || erasing_) return;
+        if (browse_phase_ != BrowsePhase::idle || writing_ || erasing_) return;
         last_byte_ = now;
         if (receiving_) {
             receive_data(&byte, 1, now);
@@ -271,7 +272,6 @@ public:
             receiving_ = false; listing_ = false; download_ = 0; used_ = 0; overflow_ = false; error("transfer-timeout");
         }
         if (browse_phase_ != BrowsePhase::idle) { browse_tick(now); return; }
-        if (history_action_ != HistoryAction::none) { history_tick(now); return; }
         if (erasing_) { erase_step(now); return; }
         if (!writing_) {
             if (!dirty_ && !receiving_ && !download_ && !listing_) {
@@ -303,14 +303,6 @@ public:
         if (!quiet_) replies_.reply("CNTRL OK");
         quiet_ = false; dirty_ = false;
     }
-    struct HistoryComparison { unsigned patches = 0, routes = 0; bool settings = false, formatting = false; };
-    const Revision &history_revision() const { return history_revision_; }
-    const HistoryComparison &history_comparison() const { return comparison_; }
-    bool history_next(const char *name, uint64_t before) { return begin_history(HistoryAction::list, name, before); }
-    bool history_save(const char *name, const char *label) { return begin_history(HistoryAction::save, name, 0, label); }
-    bool history_restore(const char *name, uint64_t number, uint32_t) { return begin_history(HistoryAction::restore, name, number); }
-    bool history_compare(const char *name, uint64_t number) { return begin_history(HistoryAction::compare, name, number); }
-    bool history_delete(const char *name, uint64_t number) { return begin_history(HistoryAction::erase, name, number); }
 private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(documents_accept_setup_draft)
@@ -438,20 +430,8 @@ private:
         }
         }
     }
-    enum class HistoryAction { none, list, save, restore, compare, download, erase, archive };
-    enum class HistoryPhase { current, selected, revision, append, erase };
-    HistoryAction history_action_ = HistoryAction::none;
-    HistoryPhase history_phase_ = HistoryPhase::current;
-    Revisions revisions_;
-    Revision history_revision_;
-    HistoryComparison comparison_;
-    // History reads/current bytes and deletion names have exclusive lifetimes.
+    StateHistory *history_ = nullptr;
     MemoryBuffer scratch_;
-    char history_name_[64] = {}, history_label_[64] = {};
-    uint64_t history_number_ = 0;
-    unsigned history_slot_ = 0, current_length_ = 0, current_slot_ = 0;
-    uint32_t current_generation_ = 0, history_progress_ = 0;
-    bool history_reply_ = false;
     SetupStorage &storage_; Hardware &hardware_; Controller &controller_; Replies &replies_;
     MemoryBuffer active_, staging_;
     uint8_t header_[96] = {};
@@ -502,181 +482,6 @@ private:
     bool allocate(MemoryBuffer &buffer, unsigned length) {
         allocation_failed_ = !buffer.resize(length);
         return !allocation_failed_;
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(documents_begin_history)
-#endif
-    bool begin_history(HistoryAction action, const char *name, uint64_t number, const char *label = "") {
-        if (busy() || (dirty_ && action != HistoryAction::archive) || !setup_name(name) || std::strlen(label) > 63) return false;
-        if (action != HistoryAction::archive) quiet_ = true;
-        history_progress_ = last_byte_;
-        history_action_ = action; history_number_ = number; history_reply_ = false;
-        last_error_[0] = 0; history_revision_ = Revision(); comparison_ = HistoryComparison();
-        std::snprintf(history_name_, sizeof(history_name_), "%s", name);
-        std::snprintf(history_label_, sizeof(history_label_), "%s", label);
-        if (action == HistoryAction::list) {
-            history_phase_ = HistoryPhase::revision; revisions_.next(name, number, staging_);
-        } else if (action == HistoryAction::download) {
-            history_phase_ = HistoryPhase::revision; revisions_.read(name, number, staging_);
-        } else if (action == HistoryAction::erase) {
-            history_phase_ = HistoryPhase::erase; revisions_.erase(name, number);
-        } else {
-            current_length_ = current_generation_ = history_slot_ = 0; current_slot_ = 1;
-            history_phase_ = HistoryPhase::current; revisions_.current(name, 0, scratch_);
-        }
-        return true;
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(documents_history_complete)
-#endif
-    void history_complete(bool good) {
-        HistoryAction action = history_action_; history_action_ = HistoryAction::none;
-        if (!good) { error("history-failed"); return; }
-        quiet_ = false;
-        if (!history_reply_) return;
-        if (action == HistoryAction::list) {
-            if (!history_revision_.number) { replies_.reply("CNTRL END"); return; }
-            char response[256], label[127], number[21]; hex_text(history_revision_.label, label);
-            revision_text(history_revision_.number, number);
-            std::snprintf(response, sizeof(response), "CNTRL REVISION %s %lu %u %s",
-                number, (unsigned long)history_revision_.modified,
-                unsigned(history_revision_.length), history_revision_.label[0] ? label : "-");
-            replies_.reply(response);
-        } else if (action == HistoryAction::download) {
-            length_ = history_revision_.length; download_ = 1; char response[80];
-            std::snprintf(response, sizeof(response), "CNTRL FILE %u %08lx", length_, (unsigned long)checksum(staging_.data, length_));
-            replies_.reply(response);
-        } else replies_.reply("CNTRL OK");
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(documents_archive_ready)
-#endif
-    void archive_ready(uint32_t now) {
-        if (history_action_ == HistoryAction::save) {
-            if (!current_length_) { history_complete(false); return; }
-        } else {
-            generation_ = current_generation_; slot_ = 1 - current_slot_;
-            std::snprintf(record_name_, sizeof(record_name_), "%s", history_name_);
-            if (!current_length_ || (current_length_ == expected_ && !std::memcmp(staging_.data, scratch_.data, expected_))) {
-                history_action_ = HistoryAction::none; begin_write(now); return;
-            }
-        }
-        history_phase_ = HistoryPhase::append;
-        revisions_.append(history_name_, history_label_, epoch_, scratch_, current_length_);
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(documents_history_tick)
-#endif
-    void history_tick(uint32_t now) {
-        revisions_.tick();
-        if (revisions_.memory_failed()) { history_complete(false); return; }
-        if (revisions_.busy()) {
-            if (!quiet_ && uint32_t(now - history_progress_) >= 500) {
-                replies_.reply("CNTRL WAIT"); history_progress_ = now;
-            }
-            return;
-        }
-        if (history_phase_ == HistoryPhase::current) {
-            const Revision &info = revisions_.info(); Document candidate;
-            if (revisions_.success() && candidate.load(scratch_.data, info.length, hardware_, global_values())
-                && (!current_length_ || int32_t(uint32_t(info.number) - current_generation_) > 0)) {
-                current_generation_ = uint32_t(info.number); current_length_ = info.length; current_slot_ = history_slot_;
-            }
-            if (!history_slot_++) { revisions_.current(history_name_, 1, scratch_); return; }
-            if (current_length_) {
-                history_phase_ = HistoryPhase::selected;
-                revisions_.current(history_name_, current_slot_, scratch_); return;
-            }
-            current_ready(now);
-        } else if (history_phase_ == HistoryPhase::selected) {
-            Document candidate; const auto &info = revisions_.info();
-            if (!revisions_.success() || info.length != current_length_ || info.number != current_generation_
-                || !candidate.load(scratch_.data, info.length, hardware_, global_values())) { history_complete(false); return; }
-            current_ready(now);
-        } else if (history_phase_ == HistoryPhase::revision) {
-            if (!revisions_.success()) {
-                if (history_action_ == HistoryAction::list) { history_revision_ = Revision(); history_complete(true); }
-                else history_complete(false);
-                return;
-            }
-            history_revision_ = revisions_.info();
-            if (history_action_ == HistoryAction::restore || history_action_ == HistoryAction::compare) {
-                Document original;
-                if (!original.load(staging_.data, history_revision_.length, hardware_, global_values())
-                    || !revisions_.remap(staging_, original)) { history_complete(false); return; }
-            }
-            if (history_action_ == HistoryAction::restore) {
-                Document candidate;
-                if (!candidate.load(staging_.data, history_revision_.length, hardware_, global_values()) || !candidate.prepare_fonts(hardware_)) { history_complete(false); return; }
-                hardware_.finish_fonts(false);
-                expected_ = history_revision_.length; expected_crc_ = checksum(staging_.data, expected_);
-                archive_ready(now);
-            } else if (history_action_ == HistoryAction::compare) {
-                if (!compare_history()) { history_complete(false); return; }
-                history_complete(true);
-            } else history_complete(true);
-        } else if (history_phase_ == HistoryPhase::append) {
-            if (!revisions_.success()) { history_complete(false); return; }
-            if (history_action_ == HistoryAction::save) { history_revision_ = revisions_.info(); history_complete(true); }
-            else { history_action_ = HistoryAction::none; begin_write(now); }
-        } else history_complete(revisions_.success());
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(documents_compare_history)
-#endif
-    bool compare_history() {
-        Document old, current;
-        if (!old.load(staging_.data, history_revision_.length, hardware_) || !current.load(scratch_.data, current_length_, hardware_)) return false;
-        unsigned &patches = comparison_.patches, &routes = comparison_.routes;
-        bool &settings = comparison_.settings, &formatting = comparison_.formatting;
-        patches = routes = 0;
-        for (unsigned i = 0; i < old.patches() || i < current.patches(); ++i)
-            if (i >= old.patches() || i >= current.patches() || std::memcmp(old.patch(i), current.patch(i), 76)) ++patches;
-        unsigned changed_nodes = 0;
-        for (unsigned i = 0; i < old.nodes() || i < current.nodes(); ++i) {
-            if (i >= old.nodes() || i >= current.nodes()) { ++changed_nodes; continue; }
-            const uint8_t *a = old.node(i), *b = current.node(i);
-            if (u16(a + 2) != u16(b + 2) || std::memcmp(a, b, 4 + u16(a + 2))) ++changed_nodes;
-        }
-        if (changed_nodes > patches) patches = changed_nodes;
-        for (unsigned i = 0; i < old.switches() || i < current.switches(); ++i)
-            if (i >= old.switches() || i >= current.switches()
-                || std::memcmp(old.switch_assignment(i), current.switch_assignment(i), 70)) ++patches;
-        for (unsigned i = 0; i < old.named_patches() || i < current.named_patches(); ++i)
-            if (i >= old.named_patches() || i >= current.named_patches()
-                || std::memcmp(old.named_patch(i), current.named_patch(i), 66)) ++patches;
-        for (unsigned i = 0; i < old.instruments() || i < current.instruments(); ++i)
-            if (i >= old.instruments() || i >= current.instruments() || std::memcmp(old.instrument(i), current.instrument(i), 68)) ++routes;
-        settings = old.page_section_size() != current.page_section_size()
-            || std::memcmp(old.bank(old.patches()), current.bank(current.patches()), old.page_section_size())
-            || std::memcmp(old.trs_modes(), current.trs_modes(), 4) || old.navigation_hold_ms() != current.navigation_hold_ms()
-            || old.navigation_repeat_ms() != current.navigation_repeat_ms() || old.brightness() != current.brightness()
-            || old.splash() != current.splash() || old.is_midi_interface() != current.is_midi_interface()
-            || old.usb_device_midi() != current.usb_device_midi() || old.usb_host_midi() != current.usb_host_midi()
-            || old.animation_color_cycle() != current.animation_color_cycle()
-            || old.frame_buffers() != current.frame_buffers() || old.use_animations() != current.use_animations()
-            || old.fast_debounce() != current.fast_debounce()
-            || old.forward_device_to_host() != current.forward_device_to_host()
-            || old.page_ram2() != current.page_ram2()
-            || old.screensaver_timeout() != current.screensaver_timeout()
-            || old.scroll_ms() != current.scroll_ms()
-            || std::memcmp(old.data() + old.metadata() + scrolling_offset, current.data() + current.metadata() + scrolling_offset, 5);
-        for (unsigned i = 0; i < 4; ++i) settings = settings || old.auxiliary_combined(i) != current.auxiliary_combined(i);
-        unsigned a = u32(old.data() + old.display_metadata() + 12), b = u32(current.data() + current.display_metadata() + 12);
-        formatting = a != b || std::memcmp(old.data() + old.core_offset() + old.core_length() - a, current.data() + current.core_offset() + current.core_length() - b, a);
-        unsigned old_names = old.patch_names(old.patches()) - old.metadata();
-        unsigned current_names = current.patch_names(current.patches()) - current.metadata();
-        formatting = formatting || old_names != current_names
-            || std::memcmp(old.data() + old.metadata(), current.data() + current.metadata(), old_names);
-        return true;
-    }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(documents_current_ready)
-#endif
-    void current_ready(uint32_t now) {
-        if (history_action_ == HistoryAction::restore || history_action_ == HistoryAction::compare) {
-            history_phase_ = HistoryPhase::revision; revisions_.read(history_name_, history_number_, staging_);
-        } else archive_ready(now);
     }
     void error(const char *message) {
         if (allocation_failed_) { message = "document-memory"; allocation_failed_ = false; }
@@ -787,9 +592,22 @@ private:
         if (!good || storage_.size(slot) != sizeof(bytes) || !storage_.read(slot, 0, verify, sizeof(verify)) || std::memcmp(bytes, verify, sizeof(bytes))) return false;
         selection_slot_ = int(slot); ++selection_generation_; return true;
     }
+    bool snapshot_before_write(uint32_t now) {
+        if (!history_ || history_->save("", timestamp(now))) return true;
+        error("state-snapshot-failed");
+        return false;
+    }
     bool start_write(uint32_t now) {
-        if (!expected_) return begin_write(now);
-        return begin_history(HistoryAction::archive, record_name_, 0);
+        // Find the latest committed slot for the edited setup without losing the draft.
+        char name[64];
+        std::strcpy(name, record_name_);
+        staging_.swap(scratch_);
+        const bool exists = load(name);
+        staging_.swap(scratch_);
+        std::strcpy(record_name_, name);
+        if (allocation_failed_) { error("document-memory"); return false; }
+        const bool changed = length_ != expected_ || std::memcmp(staging_.data, scratch_.data, expected_);
+        return (!exists || !changed || snapshot_before_write(now)) && begin_write(now);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(documents_begin_write)
@@ -802,7 +620,7 @@ private:
         last_error_[0] = 0;
         std::memset(header_, 0, sizeof(header_)); std::memcpy(header_, "CNST", 4);
         put32(header_ + 4, generation_ + 1); put32(header_ + 8, expected_); put32(header_ + 12, expected_crc_);
-        put32(header_ + 16, epoch_ ? epoch_ + uint32_t(now - clock_) / 1000 : 0);
+        put32(header_ + 16, timestamp(now));
         std::snprintf(reinterpret_cast<char *>(header_ + 20), 64, "%s", record_name_);
         put32(header_ + 92, checksum(header_, 92)); storage_.choose(record_name_);
         if (!storage_.begin(slot_)) { error("storage-unavailable"); return false; }
@@ -812,7 +630,7 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(documents_erase_batch)
 #endif
-    void erase_batch() {
+    void erase_batch(uint32_t now) {
         if (!expected_ || staging_.data[expected_ - 1]) { error("invalid-delete-list"); return; }
         if (!allocate(scratch_, expected_)) { error("document-memory"); return; }
         unsigned names_length = expected_; std::memcpy(scratch_.data, staging_.data, names_length);
@@ -828,6 +646,7 @@ private:
                 if (!name_compare(name, reinterpret_cast<const char *>(scratch_.data + i))) return true;
             return false;
         };
+        if (!snapshot_before_write(now)) return;
         if (deleting(selected_)) {
             char cursor[64] = {}, name[64] = {}; bool found = false;
             while (next_valid(cursor, name)) {
@@ -847,7 +666,7 @@ private:
         const char *name = reinterpret_cast<const char *>(scratch_.data + delete_offset_);
         if (!load(name)) { error("missing-setup"); return; }
         expected_ = 0; expected_crc_ = checksum(staging_.data, 0);
-        if (!start_write(now)) return;
+        if (!begin_write(now)) return;
         bool ok = storage_.write(reinterpret_cast<const uint8_t *>("DONE"), 4);
         ok = storage_.finish() && ok; writing_ = false;
         unsigned tombstone = slot_;
@@ -858,7 +677,7 @@ private:
     }
     void received(uint32_t now) {
         if (checksum(staging_.data, expected_) != expected_crc_) { error("checksum"); return; }
-        if (deleting_) { erase_batch(); return; }
+        if (deleting_) { erase_batch(now); return; }
         Document candidate;
         if (!candidate.load(staging_.data, expected_, hardware_, global_values())) { error("invalid-document"); return; }
         if (!candidate.prepare_fonts(hardware_)) { error("font-load"); return; }
@@ -932,26 +751,6 @@ private:
         if (hardware_.configuration_locked()) { error("configuration-locked"); return; }
         if (dirty_) { error("unsaved-edits"); return; }
         listing_ = false; download_ = 0;
-        uint64_t revision = 0; char number[21] = {}, operation[16] = {}, label_hex[127] = {}, label[64] = {};
-        if (std::sscanf(line_, "CNTRL HISTORY %15s %126s %20s%n", operation, hex, number, &end) == 3
-            && unhex_name(hex, name) && parse_revision(number, revision)) {
-            bool accepted = false;
-            if (!std::strcmp(operation, "SAVE")) {
-                int finish = 0;
-                if (!std::strcmp(line_ + end, " -")) label[0] = 0;
-                else if (std::sscanf(line_ + end, " %126s%n", label_hex, &finish) != 1 || line_[end + finish]
-                    || !unhex_name(label_hex, label)) { error("invalid-label"); return; }
-                accepted = history_save(name, label);
-            } else {
-                if (line_[end]) { error("invalid-command"); return; }
-                if (!std::strcmp(operation, "LIST")) accepted = history_next(name, revision);
-                else if (!std::strcmp(operation, "GET")) accepted = begin_history(HistoryAction::download, name, revision);
-                else if (!std::strcmp(operation, "RESTORE")) { accepted = history_restore(name, revision, now); quiet_ = false; }
-                else if (!std::strcmp(operation, "DELETE")) accepted = history_delete(name, revision);
-            }
-            if (!accepted) error("history-busy"); else { history_reply_ = true; quiet_ = false; }
-            return;
-        }
         if (std::sscanf(line_, "CNTRL TIME %lu%n", &epoch, &end) == 1 && end && !line_[end] && epoch && epoch <= 0xfffffffful) { epoch_ = uint32_t(epoch); clock_ = now; replies_.reply("CNTRL OK"); return; }
         if (!std::strcmp(line_, "CNTRL SETUP FINISH")) {
             char first[64]; if (!selected_[0] && next_valid("", first) && !select(first)) { error("selection-failed"); return; }

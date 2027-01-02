@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import shutil
-import struct
 import sys
 from contextlib import nullcontext
 from hashlib import sha256
@@ -140,6 +139,7 @@ class SavedFile(BaseModel, frozen=True):
 class BackupManifest(BaseModel, frozen=True):
     complete: bool
     raw_state: bool
+    include_sources: bool = True
     files: list[SavedFile]
 
 
@@ -252,7 +252,6 @@ def backup_pedal(
     *,
     snapshot: bool = False,
     include_sources: bool = True,
-    include_revisions: bool = True,
 ) -> None:
     _create_directory(directory)
     write_record(directory / 'backup-pending.toml', {'complete': False})
@@ -291,16 +290,26 @@ def backup_pedal(
         if ' starts=' in status:
             _write_file(directory / 'starts.toml', client.download_starts())
         report = backup_stored_assets(client, directory)
-        if include_revisions:
-            for entry in history.revision_files(report):
-                path = Path(entry.path)
-                number = history.revision_number(path)
-                content = client.download_revision(number)
-                history.unpack_state(number, content)
-                destination = directory / 'raw/cntrl/revisions' / path.name
-                with sync_files():
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                _write_file(destination, content)
+        with sync_files():
+            fonts = {int(p.stem, 16) for p in (setups / 'fonts').glob('*.cfont')}
+            movies = {int(p.stem, 16) for p in (setups / 'movies').glob('*.cnsa')}
+        revision_sources: set[str] = set()
+        for entry in history.revision_files(report):
+            path = Path(entry.path)
+            number = history.revision_number(path)
+            content = client.download_revision(number)
+            saved = history.captured_state(number, content)
+            revision_sources.update(saved.source_snapshots())
+            for document in saved.setups.values():
+                backup_assets(client, document, setups, fonts, movies)
+            for library in (saved.library, saved.undo):
+                if library:
+                    backup_library_assets(client, library, setups)
+            destination = directory / 'raw/cntrl/states' / path.name
+            with sync_files():
+                destination.parent.mkdir(parents=True, exist_ok=True)
+            _write_file(destination, content)
+        backup_sources(client, directory, revision_sources, snapshot=snapshot)
         languages_valid = True
         archived_languages: list[Path] = []
         if 'language=1' in status.split():
@@ -353,19 +362,13 @@ def backup_pedal(
                 directory / 'catalogue.txt',
                 '\n'.join(f'{e.name} {e.valid}' for e in entries).encode(),
             )
-        with sync_files():
-            fonts = {int(p.stem, 16) for p in (setups / 'fonts').glob('*.cfont')}
-            movies = {int(p.stem, 16) for p in (setups / 'movies').glob('*.cnsa')}
         healthy = languages_valid and all(e.valid for e in entries)
         if snapshot and _exists(directory / 'unavailable-assets.txt'):
             healthy = False
-        revision_records: list[dict[str, object]] = []
         source_snapshots: set[str] = set()
-        current_entries = {e.name: e for e in entries}
-        history_names = {n for n, _ in history.reserved_numbers(directory)}
-        for name in sorted(current_entries.keys() | history_names, key=str.lower):
-            entry = current_entries.get(name)
-            if entry is not None and entry.valid:
+        for entry in sorted(entries, key=lambda e: e.name.casefold()):
+            name = entry.name
+            if entry.valid:
                 data = client.download(name)
                 if (source := source_archive.identifier(data)) is not None:
                     source_snapshots.add(source)
@@ -385,58 +388,8 @@ def backup_pedal(
                     healthy = False
                     print(f'{name}: retained raw setup: {error}', file=sys.stderr)
                 print(f'Saved {name}: {len(data)} bytes', flush=True)
-            elif entry is not None:
+            else:
                 print(f'Skipped invalid setup: {name}', flush=True)
-            for revision in history.revisions(client, name):
-                data = client.download(name, revision.number)
-                if (source := source_archive.identifier(data)) is not None:
-                    source_snapshots.add(source)
-                if len(data) != revision.length:
-                    raise transport.UsbReplyError(
-                        f'{name}/{revision.number}: history length differs'
-                    )
-                folder = directory / 'history' / name
-                with sync_files():
-                    folder.mkdir(parents=True, exist_ok=True)
-                _write_file(folder / f'{revision.number}.bin', data)
-                try:
-                    version = struct.unpack_from(
-                        '<H',
-                        binary_format.core(data),
-                        4,
-                    )[0]
-                except binary_format.DocumentFormatError:
-                    version = struct.unpack_from('<H', data, 4)[0]
-                    healthy = False
-                revision_records.append(
-                    revision.model_dump()
-                    | {
-                        'name': name,
-                        'number': str(revision.number),
-                        'version': version,
-                    }
-                )
-                if not snapshot:
-                    _write_file(
-                        directory / 'history.toml',
-                        tomlkit.dumps({'revisions': revision_records}).encode(),
-                    )
-                if version in binary_format.SETUP_VERSIONS:
-                    readable = resolved.upgrade(data, migrate_retired_pages=True)
-                    if not snapshot:
-                        _write_file(
-                            folder / f'{revision.number}.toml',
-                            resolved.export(readable).encode(),
-                        )
-                    backup_assets(client, readable, setups, fonts, movies)
-                print(
-                    f'Saved {name} revision {revision.number}: {len(data)} bytes',
-                    flush=True,
-                )
-        _write_file(
-            directory / 'history.toml',
-            tomlkit.dumps({'revisions': revision_records}).encode(),
-        )
         library = songs.download(client)
         undo = songs.download(client, undo=True) if raw_state or snapshot else b''
         _write_file(directory / 'songs.bin', library)
@@ -455,36 +408,106 @@ def backup_pedal(
             except (binary_format.DocumentFormatError, songs.SongLibraryError) as error:
                 healthy = False
                 print(f'Retained raw song library: {error}', file=sys.stderr)
-        for source in sorted(source_snapshots) if include_sources else ():
-            path = directory / 'raw/cntrl/source' / f'{source}.bin'
-            with sync_files():
-                present = path.exists()
-                if not present:
-                    path.parent.mkdir(parents=True, exist_ok=True)
-            if not present:
-                _write_file(path, client.download_source(source))
-            content = read_sync_file(path)
-            if sha256(content).hexdigest() != source:
-                raise BackupError(f'{source}: source archive checksum mismatch')
-            manifest, _ = source_archive.read(content)
-            if snapshot and any(
-                Path(n).suffix.lower() == '.hex' for n in manifest.files
-            ):
-                raise BackupError(f'{source}: source archive contains a .hex file')
+        if include_sources:
+            backup_sources(client, directory, source_snapshots, snapshot=snapshot)
         if (raw_state or snapshot) and (bundle := client.download_bundle()):
             _write_file(directory / 'bundle.bin', bundle)
-        write_backup_manifest(directory, complete=healthy, raw_state=raw_state)
+        write_backup_manifest(
+            directory,
+            complete=healthy,
+            raw_state=raw_state,
+            include_sources=include_sources,
+        )
     result = 'complete' if healthy else 'incomplete; raw recovery data retained'
     if not snapshot:
         print(f'Selected: {selected}\n{status}\nBackup {result}.', flush=True)
 
 
-def write_backup_manifest(directory: Path, *, complete: bool, raw_state: bool) -> None:
+def write_revision_snapshot(
+    client: transport.SetupClient,
+    state: history.CapturedState,
+    status: str,
+    directory: Path,
+) -> None:
+    setups = directory / 'setups'
+    setups.mkdir()
+    (directory / 'backup-pending.toml').touch()
+    _write_file(directory / 'status.txt', status.encode())
+    _write_file(directory / 'selected.txt', state.selected.encode())
+    _write_file(
+        directory / 'device-globals.toml', device_globals.dump(state.preferences)
+    )
+    _write_file(directory / 'songs.bin', state.library)
+    if state.bundle:
+        _write_file(directory / 'bundle.bin', state.bundle)
+    if state.undo:
+        _write_file(directory / 'songs-undo.bin', state.undo)
+    if state.languages:
+        languages = directory / 'raw/cntrl/languages'
+        languages.mkdir(parents=True)
+        for tag, pack in state.languages.items():
+            _write_file(languages / f'{tag}.bin', pack)
+    fonts: set[int] = set()
+    movies: set[int] = set()
+    for name, data in state.setups.items():
+        data_files.validate_name(name)
+        _write_file(setups / f'{name}.bin', data)
+        backup_assets(client, data, setups, fonts, movies)
+    for library in (state.library, state.undo):
+        if library:
+            backup_library_assets(client, library, setups)
+    backup_sources(client, directory, state.source_snapshots(), snapshot=True)
+    write_backup_manifest(directory, complete=True, raw_state=False)
+
+
+def backup_library_assets(
+    client: transport.SetupClient, library: bytes, setups: Path
+) -> None:
+    references = songs.asset_references(library)
+    for kind, fetch in (
+        ('fonts', client.download_font),
+        ('movies', client.download_movie),
+    ):
+        for name in references[kind]:
+            key = int(Path(name).stem, 16)
+            extension = 'cfont' if kind == 'fonts' else 'cnsa'
+            path = setups / kind / f'{key:08x}.{extension}'
+            if not _is_file(path):
+                save_asset(path, fetch(key))
+    for name in references['midi']:
+        path = setups / 'midi' / Path(name).name
+        if not _is_file(path):
+            save_asset(path, client.download_midi(path.name))
+
+
+def backup_sources(
+    client: transport.SetupClient, directory: Path, sources: set[str], *, snapshot: bool
+) -> None:
+    for source in sorted(sources):
+        path = directory / 'raw/cntrl/source' / f'{source}.bin'
+        with sync_files():
+            present = path.exists()
+            if not present:
+                path.parent.mkdir(parents=True, exist_ok=True)
+        if not present:
+            _write_file(path, client.download_source(source))
+        content = read_sync_file(path)
+        if sha256(content).hexdigest() != source:
+            raise BackupError(f'{source}: source archive checksum mismatch')
+        manifest, _ = source_archive.read(content)
+        if snapshot and any(Path(n).suffix.lower() == '.hex' for n in manifest.files):
+            raise BackupError(f'{source}: source archive contains a .hex file')
+
+
+def write_backup_manifest(
+    directory: Path, *, complete: bool, raw_state: bool, include_sources: bool = True
+) -> None:
     with sync_files():
         files = [p for p in sorted(directory.rglob('*')) if p.is_file()]
     manifest = BackupManifest(
         complete=complete,
         raw_state=raw_state,
+        include_sources=include_sources,
         files=[
             SavedFile(
                 path=p.relative_to(directory).as_posix(),
@@ -538,7 +561,6 @@ def backup_state(client: transport.SetupClient, directory: Path, status: str) ->
             and logical.startswith(
                 (
                     '/cntrl/setups/',
-                    '/cntrl/history/',
                     '/cntrl/songs/',
                     '/cntrl/selection/',
                     '/cntrl/global/',
@@ -547,7 +569,9 @@ def backup_state(client: transport.SetupClient, directory: Path, status: str) ->
             )
         ):
             continue
-        if logical.startswith('/cntrl/revisions/'):
+        if logical.startswith(
+            ('/cntrl/states/', '/cntrl/history/', '/cntrl/revisions/')
+        ):
             continue
         asset = Path(logical)
         with sync_files():
@@ -758,17 +782,10 @@ def read_target(path: Path) -> models.Target:
         raise BackupError(f'{path}: {error}') from error
 
 
-class SavedRevision(BaseModel, frozen=True):
-    name: str
-    revision: history.Revision
-    data: bytes
-
-
 class RestoreData(BaseModel, frozen=True):
     selected: str
     fonts: dict[int, bytes]
     setups: dict[str, bytes]
-    revisions: list[SavedRevision]
     languages: dict[str, bytes]
     template: bytes | None
     library: bytes
@@ -804,7 +821,12 @@ def load_restore_data(
     )
     selected = _read_text(directory / 'selected.txt')
     fonts = _read_fonts(directory)
-    strip_sources = zip_snapshot and not _exists(directory / 'raw/cntrl/source')
+    manifest = directory / 'backup.toml'
+    strip_sources = zip_snapshot and (
+        not _exists(directory / 'raw/cntrl/source')
+        or _exists(manifest)
+        and not _read_model(manifest, BackupManifest).include_sources
+    )
     setups = {
         n: resolved.prepare_restore(
             source_archive.detach(d) if strip_sources else d,
@@ -814,19 +836,6 @@ def load_restore_data(
         )
         for n, d in read_setup_binaries(directory).items()
     }
-    revisions = [
-        SavedRevision(
-            name=n,
-            revision=r,
-            data=resolved.prepare_restore(
-                source_archive.detach(d) if strip_sources else d,
-                fonts,
-                target=target,
-                preserve_memory_estimates=preserve_memory_estimates,
-            ),
-        )
-        for n, r, d in read_history_binaries(directory)
-    ]
     library = songs.upgrade(
         read_sync_file(directory / 'songs.bin'),
         fonts,
@@ -848,7 +857,7 @@ def load_restore_data(
     )
     validate_assets(
         directory,
-        [*setups.values(), *(r.data for r in revisions)],
+        list(setups.values()),
         [library, undo],
     )
     if selected and selected not in setups:
@@ -864,7 +873,6 @@ def load_restore_data(
         selected=selected,
         fonts=fonts,
         setups=setups,
-        revisions=revisions,
         library=library,
         undo=undo,
         preferences=restored_globals,
@@ -936,28 +944,6 @@ def restore_setups(
                 'recovery installation requires an offline converted backup'
             )
         validate_manifest(recovery, raw_recovery=not active_ready)
-        previous = {
-            (n, r.number): (n, r, binary_format.wrap(resolved.upgrade(d)))
-            for n, r, d in (
-                read_history_binaries(recovery) if active_ready and not snapshot else []
-            )
-        }
-        for saved in data.revisions:
-            name, revision = saved.name, saved.revision
-            key = (name, revision.number)
-            if key in previous:
-                _, old, original = previous[key]
-                if (
-                    old.label != revision.label
-                    or old.modified != revision.modified
-                    or resolved.export(original) != resolved.export(saved.data)
-                ):
-                    raise BackupError(
-                        f'{name}/{revision.number}: history conflicts with device; '
-                        f'backup: {recovery}'
-                    )
-            previous[key] = (name, revision, saved.data)
-        revisions = list(previous.values())
         current_bundle = client.download_bundle() if active_ready else b''
         existing = (
             setup_bundle.unpack(current_bundle)
@@ -1017,16 +1003,12 @@ def restore_setups(
                 previous=template or None,
             )
             bundle_data = bundle.pack()
-        reservations = sorted(
-            set(history.reserved_numbers(directory))
-            | (set(history.reserved_numbers(recovery)) if not snapshot else set())
-        )
-        state_revisions = _glob(directory / 'raw/cntrl/revisions', '*.rev')
+        state_revisions = _glob(directory / 'raw/cntrl/states', '*.rev')
         for path in state_revisions:
             number = history.revision_number(path)
             content = read_sync_file(path)
             history.unpack_state(number, content)
-            existing = recovery / 'raw/cntrl/revisions' / path.name
+            existing = recovery / 'raw/cntrl/states' / path.name
             if _exists(existing) and read_sync_file(existing) != content:
                 raise BackupError(f'State revision {number} conflicts with the pedal')
         report_path = recovery / 'storage.toml'
@@ -1034,10 +1016,9 @@ def restore_setups(
             report = _read_model(report_path, storage_info.StorageInfo)
             lengths = [len(bundle_data) + 100] * 2
             lengths.extend([len(library) + 28, len(library) + 28, len(undo) + 28])
-            lengths.extend(len(history.pack_revision(n, r, d)) for n, r, d in revisions)
             stored = {e.path for e in report.entries if not e.directory}
             for path in state_revisions:
-                if f'/cntrl/revisions/{path.name}' not in stored:
+                if f'/cntrl/states/{path.name}' not in stored:
                     lengths.append(len(read_sync_file(path)))
             for path in _glob(directory / 'raw/cntrl/source', '*.bin'):
                 if f'/cntrl/source/{path.name}' not in stored:
@@ -1056,7 +1037,7 @@ def restore_setups(
                             lengths.append(path.stat().st_size)
             # Includes both activation slots, selection journals, directory
             # clusters, and a replacement/upload slot while journals advance.
-            directories = 16 + len(combined) * 2 + len(reservations) + len(revisions)
+            directories = 16 + len(combined) * 2 + bool(state_revisions)
             directories += bool(language_packs)
             if restored_globals is not None:
                 lengths.extend([len(device_globals.journal(restored_globals))] * 2)
@@ -1105,8 +1086,6 @@ def restore_setups(
             undo,
             restored_globals,
             language_packs,
-            revisions,
-            reservations,
         )
         client.commit_deployment(bundle_data, library)
         if starts is not None:
@@ -1124,25 +1103,12 @@ def stage_collection(
     undo: bytes,
     restored_globals: global_overlay.Overlay | None,
     language_packs: dict[str, bytes],
-    revisions: list[tuple[str, history.Revision, bytes]],
-    reservations: list[tuple[str, int]],
 ) -> None:
     """Populate the inactive deployment before the caller commits it."""
     for tag, pack in language_packs.items():
         client.copy_language(tag, pack)
     if bundle_data:
         client.copy_bundle(bundle_data, overwrite=True)
-    for name, revision, data in revisions:
-        history.import_revision(client, name, revision, data)
-        print(
-            f'{name} revision {revision.number}: restored and read-back verified',
-            flush=True,
-        )
-    for name, number in reservations:
-        encoded = data_files.validate_name(name).encode('ascii').hex()
-        response = client.request(f'CNTRL HISTORY RESERVE {encoded} {number}')
-        if response not in ('CNTRL OK', 'CNTRL EXISTS'):
-            raise BackupError(f'{name}/{number}: could not restore history reservation')
     if undo:
         songs.upload(client, undo, overwrite=True)
     songs.upload(client, library, overwrite=True)
@@ -1239,40 +1205,12 @@ def verify_after_flashing(
         for p in _glob(directory / 'raw/cntrl/languages', '*.bin'):
             if client.download_language(p.stem) != read_sync_file(p):
                 raise BackupError(f'{p.name}: language pack differs from the backup')
-        for path in _glob(directory / 'raw/cntrl/revisions', '*.rev'):
+        for path in _glob(directory / 'raw/cntrl/states', '*.rev'):
             if client.download_revision(
                 history.revision_number(path)
             ) != read_sync_file(path):
                 raise BackupError(
                     f'{path.name}: State revision differs from the backup'
-                )
-        listed: dict[str, list[history.Revision]] = {}
-        for name, revision, data in read_history_binaries(directory):
-            _, expected = history.normalize_revision(
-                name,
-                resolved.prepare_restore(
-                    data,
-                    fonts,
-                    target=target,
-                    preserve_memory_estimates=preserve_memory_estimates,
-                ),
-            )
-            if name not in listed:
-                listed[name] = history.revisions(client, name)
-            actual_revision = next(
-                (r for r in listed[name] if r.number == revision.number), None
-            )
-            actual_data = client.download(name, revision.number)
-            if binary_format.wrap(actual_data) != binary_format.wrap(expected):
-                raise BackupError(
-                    f'{name}/{revision.number}: history differs from the backup'
-                )
-            if actual_revision != revision.model_copy(
-                update={'length': len(actual_data)}
-            ):
-                raise BackupError(
-                    f'{name}/{revision.number}: '
-                    'history metadata differs from the backup'
                 )
         if songs.download(client) != library:
             raise BackupError('song library differs from the backup')
@@ -1437,7 +1375,6 @@ def prepare_restore(
                 'conversion destination must be outside the original backup'
             )
     setups = read_setup_binaries(directory)
-    revisions = read_history_binaries(directory)
     fonts = _read_fonts(directory)
     library = songs.upgrade(
         read_sync_file(directory / 'songs.bin'),
@@ -1457,14 +1394,6 @@ def prepare_restore(
         n: binary_format.wrap(resolved.prepare_restore(d, fonts, target=target))
         for n, d in setups.items()
     }
-    revisions = [
-        (
-            n,
-            r,
-            binary_format.wrap(resolved.prepare_restore(d, fonts, target=target)),
-        )
-        for n, r, d in revisions
-    ]
     replacements = (
         replacement_languages(directory, packaged_languages)
         if packaged_languages is not None
@@ -1472,7 +1401,7 @@ def prepare_restore(
     )
     validate_assets(
         directory,
-        [*upgraded.values(), *(d for _, _, d in revisions)],
+        list(upgraded.values()),
         [library, undo],
         language_replacements=replacements,
     )
@@ -1551,23 +1480,6 @@ def prepare_restore(
         _write_file(
             destination / 'setups' / f'{name}.toml', resolved.export(data).encode()
         )
-    manifest: list[dict[str, object]] = []
-    for name, revision, data in revisions:
-        folder = destination / 'history' / name
-        _write_file(folder / f'{revision.number}.bin', data)
-        _write_file(folder / f'{revision.number}.toml', resolved.export(data).encode())
-        manifest.append(
-            revision.model_dump()
-            | {
-                'name': name,
-                'number': str(revision.number),
-                'length': len(data),
-                'version': compiler_wire.DOCUMENT_VERSION,
-            }
-        )
-    _write_file(
-        destination / 'history.toml', tomlkit.dumps({'revisions': manifest}).encode()
-    )
     with sync_files():
         converted_paths = [
             p
@@ -1596,33 +1508,3 @@ def prepare_restore(
         (destination / 'conversion-pending.toml').unlink()
     validate_manifest(destination)
     return destination
-
-
-def read_history_binaries(directory: Path) -> list[tuple[str, history.Revision, bytes]]:
-    path = directory / 'history.toml'
-    if not _exists(path):
-        return []
-    try:
-        document = tomlkit.parse(_read_text(path)).unwrap()
-    except ParseError as error:
-        raise BackupError(f'{path}: {error}') from error
-    revisions = document.get('revisions', [])
-    if not isinstance(revisions, list):
-        raise BackupError('invalid history backup manifest')
-    result = []
-    for entry in revisions:
-        if not isinstance(entry, dict) or 'name' not in entry:
-            raise BackupError('invalid history backup entry')
-        name = data_files.validate_name(str(entry['name']))
-        try:
-            revision = history.Revision.model_validate(entry)
-        except ValidationError as error:
-            raise BackupError(f'{path}: {error}') from error
-        data = read_sync_file(directory / 'history' / name / f'{revision.number}.bin')
-        if len(data) != revision.length:
-            raise BackupError(
-                f'{name}/{revision.number}: history backup length differs'
-            )
-        resolved.graph_offset(resolved.upgrade(data, migrate_retired_pages=True))
-        result.append((name, revision, data))
-    return result

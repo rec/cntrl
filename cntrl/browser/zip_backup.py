@@ -291,11 +291,10 @@ def archive_member(name: str) -> bool:
         name in SNAPSHOT_FILES
         or (
             len(parts) == 4
-            and parts[:3] == ['raw', 'cntrl', 'revisions']
+            and parts[:3] == ['raw', 'cntrl', 'states']
             and extension == '.rev'
         )
         or (len(parts) == 2 and parts[0] == 'setups' and name.endswith('.bin'))
-        or (len(parts) == 3 and parts[0] == 'history' and name.endswith('.bin'))
         or (len(parts) == 3 and parts[:2] == ['setups', 'midi'])
         or (len(parts) == 3 and (parts[0], parts[1], extension) in SETUP_ASSETS)
         or (
@@ -311,7 +310,6 @@ SNAPSHOT_FILES = {
     'backup.toml',
     'bundle.bin',
     'device-globals.toml',
-    'history.toml',
     'selected.txt',
     'songs.bin',
     'songs-undo.bin',

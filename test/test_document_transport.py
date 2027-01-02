@@ -216,7 +216,7 @@ def test_large_setup_uses_the_shared_document_budget(peer: Path) -> None:
             assert client.download('Large') == data
             with pytest.raises(ValueError, match='document-memory'):
                 client.copy('Larger', too_large_alongside_active, False)
-            with pytest.raises(ValueError, match='history-failed'):
+            with pytest.raises(ValueError, match='document-memory'):
                 client.copy('Large', setup(40000, 2), True)
             assert client.current() == 'Large'
             assert client.download('Large') == data
@@ -550,22 +550,19 @@ def test_state_history_round_trip(
             used_bytes=0,
             entries=[
                 storage_info.CardEntry(
-                    path='/cntrl/revisions/' + p.name,
+                    path='/cntrl/states/' + p.name,
                     directory=False,
                     size_bytes=p.stat().st_size,
                     estimated_allocation_bytes=4096,
                 )
-                for p in (disk / 'cntrl/revisions').glob('*.rev')
+                for p in (disk / 'cntrl/states').glob('*.rev')
             ],
         )
 
-    # The native receiver has no SD scan or hardware deployment slots.
     monkeypatch.setattr(storage_info, 'scan', scan)
     request = transport.SetupClient.request
 
     def reply(client: transport.SetupClient, command: str) -> str:
-        if command.startswith('CNTRL DEPLOY '):
-            return 'CNTRL DEPLOY 0 0 1' if command.endswith('STATUS') else 'CNTRL OK'
         response = request(client, command)
         return response + ' model=mc6-pro' if command == 'CNTRL STATUS' else response
 
@@ -593,8 +590,18 @@ def test_state_history_round_trip(
             client.set_global(0, 42)
             client.set_name_and_contact('New owner')
             songs.upload(client, songs.encode(songs.Library()), True)
-            with pytest.raises(transport.UsbReplyError, match='revision'):
-                client.ok('CNTRL SOURCE DELETE ' + ('a' * 64 + '.bin').encode().hex())
+        with transport.SerialConnection(Path(port)) as connection:
+            client = transport.SetupClient(connection)
+            saved = client.download('Live')
+            contents = tomlkit.parse(resolved.export(saved)).unwrap()
+            contents['brightness'] = 35
+            changed = compiler.compile_show(contents, {}, [], profile)
+            client.copy('Live', changed, True)
+            archived = history.captured_state(2, client.download_revision(2))
+            assert archived.setups['Live'] == saved
+            assert archived.selected == 'Encore'
+            assert archived.preferences.values[0] == 42
+            assert not songs.decode(archived.library).songs
         diff = run('history', 'compare', '--revision', '1')
         assert (
             'current' in diff
@@ -603,47 +610,28 @@ def test_state_history_round_trip(
         )
         run('history', 'save', '--label', 'Second')
         output = tmp_path / 'second.zip'
-        run('history', 'download', '--revision', '2', '--output', str(output))
+        run('history', 'download', '--revision', '3', '--output', str(output))
         zip_backup.read_archive(output, tmp_path / 'saved')
-        assert not (tmp_path / 'saved/raw/cntrl/revisions').exists()
+        assert not (tmp_path / 'saved/raw/cntrl/states').exists()
         run('history', 'restore', '--revision', '1', '--yes')
         assert not run('history', 'compare', '--revision', '1')
-        assert 'Second' in run('device.history')
+        listing = run('device.history')
+        assert 'Second' in listing and 'Before restore' in listing
         backup = tmp_path / 'all.zip'
-        run('backup', str(backup), '--copy')
+        run('backup', str(backup))
+        zip_backup.read_archive(backup, tmp_path / 'archived')
+        assert (tmp_path / 'archived/raw/cntrl/source').is_dir()
         run('history', 'delete', '--revision', '1', '--yes')
         assert 'Rehearsal' not in run('device.history')
-        record = disk / 'cntrl/revisions/0000000000000002.rev'
+        record = disk / 'cntrl/states/0000000000000003.rev'
         damaged = record.read_bytes()[:-1] + bytes([record.read_bytes()[-1] ^ 1])
         with pytest.raises(history.HistoryError, match='failed verification'):
-            history.unpack_state(2, damaged)
+            history.unpack_state(3, damaged)
         run('history', 'clear', '--yes')
         assert not run('device.history')
         run('backup', '--restore', str(backup))
         restored = run('device.history')
         assert 'Rehearsal' in restored and 'Second' in restored
-
-
-def test_revision_commands_against_cpp_receiver(peer: Path) -> None:
-    data = bytes.fromhex((ROOT / 'firmware/test/show.golden').read_text())
-    with NativePeer([str(peer)]) as port:
-        with transport.SerialConnection(Path(port)) as connection:
-            client = transport.SetupClient(connection)
-            client.copy('History', data, False)
-            name = b'History'.hex()
-            client.ok(f'CNTRL HISTORY SAVE {name} 0 {b"Rehearsal".hex()}')
-            response = client.request(f'CNTRL HISTORY LIST {name} {2**64 - 1}')
-            assert response.split()[2] == '1'
-            assert client.download('History', 1) == data
-            client.ok(f'CNTRL HISTORY RESTORE {name} 1')
-            client.delete(['History'])
-            assert client.download('History', 1) == data
-            client.ok(f'CNTRL HISTORY RESTORE {name} 1')
-            assert client.download('History') == data
-            client.ok(f'CNTRL HISTORY DELETE {name} 0')
-            assert (
-                client.request(f'CNTRL HISTORY LIST {name} {2**64 - 1}') == 'CNTRL END'
-            )
 
 
 def test_source_sync_round_trip_preserves_independent_pedal_setups(
@@ -1428,12 +1416,6 @@ def test_reconnect_does_not_repeat_rotation_or_transfer_bytes(
             client.ok('CNTRL SETUP FORWARD')
             assert losses == 3
             assert client.current() == 'B'
-            losses = 0
-            client.ok(f'CNTRL HISTORY SAVE {b"A".hex()} 0 -')
-            assert losses == 3
-            revision = client.request(f'CNTRL HISTORY LIST {b"A".hex()} {2**64 - 1}')
-            assert revision.split()[2] == '1'
-            assert client.request(f'CNTRL HISTORY LIST {b"A".hex()} 1') == 'CNTRL END'
             assert client.download('A') == data
 
 
@@ -1592,40 +1574,6 @@ def test_midi_file_operations_survive_cpp_storage(peer: Path) -> None:
             client = transport.SetupClient(connection)
             client.copy('Files', data, False)
             assert client.download('Files') == data
-
-
-@pytest.mark.parametrize('enveloped', [False, True])
-def test_history_import_preserves_metadata_and_refuses_conflicting_retries(
-    bundle_peer: Path,
-    enveloped: bool,
-) -> None:
-    from cntrl.browser import history
-
-    target = models.Target.model_validate(
-        compiler_inputs.read_document(ROOT / 'firmware/test/target.json')
-    )
-    data = compiler.compile_show({}, {}, [], target)
-    if enveloped:
-        data = binary_format.wrap(data)
-    revision = history.Revision(
-        number=42, modified=1234567890, length=len(data), label='Before soundcheck'
-    )
-    with NativePeer([str(bundle_peer)]) as port:
-        with transport.SerialConnection(Path(port)) as connection:
-            client = transport.SetupClient(connection)
-            expected = history.import_revision(client, 'Evening', revision, data)
-            assert history.revisions(client, 'Evening') == [revision]
-            assert (
-                history.import_revision(client, 'Evening', revision, data) == expected
-            )
-            with pytest.raises(ValueError, match='history-import-conflict'):
-                history.import_revision(
-                    client,
-                    'Evening',
-                    revision.model_copy(update={'label': 'Conflicting'}),
-                    data,
-                )
-            assert client.download('Evening', 42) == expected
 
 
 def test_project_sync_reviews_all_setups_songs_selection_and_preferences(
