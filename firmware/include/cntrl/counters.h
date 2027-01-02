@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cstdint>
+#include "bounded_step.h"
 #include "checked_list.h"
 
 namespace cntrl {
@@ -53,8 +54,7 @@ public:
             if (value <= minimum || value >= maximum) reversed = !reversed;
             return {uint8_t(std::clamp(value, minimum, maximum)), reversed};
         }
-        int value = state.value + step;
-        return {uint8_t(value > maximum ? minimum : value < minimum ? maximum : value), reversed};
+        return {uint8_t(bounded_step(state.value, step, minimum, maximum, true)), reversed};
     }
     void accepted(State &state, Step step) { state.value = step.value; state.reversed = step.reversed; state.sent = true; ++revision_; }
 private:

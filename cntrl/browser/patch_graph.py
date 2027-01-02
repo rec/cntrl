@@ -21,6 +21,7 @@ from . import (
     models,
     page_settings,
     relay_outputs,
+    values,
 )
 from .compiler_errors import (
     CompilationError,
@@ -134,7 +135,12 @@ def binding_map_path(path: str) -> str:
     return path[:end] if end >= 0 else ''
 
 
-def display_template(text: str, properties: dict[str, str], path: str) -> str:
+def display_template(
+    text: str,
+    properties: dict[str, str],
+    path: str,
+    value_compiler: values.ValueCompiler,
+) -> str:
     if '\uf000' in text or any('\uf000' in v for v in properties.values()):
         raise CompilationError([f'{path}: reserved display character'])
 
@@ -147,6 +153,11 @@ def display_template(text: str, properties: dict[str, str], path: str) -> str:
             return '\uf000'
         if field.startswith('counters.'):
             return token
+        if field.startswith(('value:', 'midi:')):
+            try:
+                return value_compiler.label(field)
+            except ValueError as error:
+                raise CompilationError([f'{path}: {error}']) from error
         if field in properties:
             return properties[field]
         raise CompilationError(
@@ -280,6 +291,10 @@ class PatchCompiler:
         self.source_snapshots = source_snapshots
         self.binding_images: list[str] = []
         self.counters = dict(show.counters)
+        self.value_definitions = dict(show.values)
+        self.value_compiler = values.ValueCompiler(
+            show, target, self.value_definitions, self.counters
+        )
         self.values: list[models.ConcretePatch] = []
         self.nodes: list[bytes] = []
         self.paths: list[str] = []
@@ -440,6 +455,8 @@ class PatchCompiler:
                 models.Keyboard,
                 models.ScrollCounter,
                 models.TapTempo,
+                models.Conditional,
+                models.ValueAction,
             ),
         ):
             default_label = value.operation
@@ -643,7 +660,37 @@ class PatchCompiler:
         elif isinstance(value, models.FinishMidiFile):
             kind, flags, payload = 9, 1, b''
         elif isinstance(value, models.ProgramChange):
-            kind, payload = 1, self.program(value, index, path)
+            if isinstance(value.program, models.ValueRead):
+                kind, flags, payload = self.value_message(value, value.program, path)
+            else:
+                kind, payload = 1, self.program(value, index, path)
+        elif isinstance(value, models.ChannelProgramChange) and isinstance(
+            value.program, models.ValueRead
+        ):
+            kind, flags, payload = self.value_message(value, value.program, path)
+        elif isinstance(value, models.ControlChange) and isinstance(
+            value.value, models.ValueRead
+        ):
+            kind, flags, payload = self.value_message(value, value.value, path)
+        elif isinstance(value, models.ValueAction):
+            try:
+                flags, payload = self.value_compiler.assignment(value)
+            except ValueError as error:
+                raise CompilationError([f'{path}: {error}']) from error
+            kind = 22
+        elif isinstance(value, models.Conditional):
+            try:
+                condition = self.value_compiler.condition(value.condition)
+            except ValueError as error:
+                raise CompilationError([f'{path}.condition: {error}']) from error
+            then = self.add(value.then, path + '.then')
+            otherwise = (
+                self.add(value.else_, path + '.else')
+                if value.else_ is not None
+                else 65535
+            )
+            self.children[index] = [c for c in (then, otherwise) if c != 65535]
+            kind, payload = 24, values.CONDITIONAL.pack(then, otherwise) + condition
         elif isinstance(value, models.Sequence):
             kind = 5
             children = [
@@ -763,6 +810,40 @@ class PatchCompiler:
             struct.pack('<BBH', kind, flags, min(len(payload), 65535)) + payload
         )
         return index
+
+    def value_message(
+        self,
+        patch: models.ControlChange
+        | models.ProgramChange
+        | models.ChannelProgramChange,
+        read: models.ValueRead,
+        path: str,
+    ) -> tuple[int, int, bytes]:
+        kind = values.Source.program
+        controller = 0
+        if isinstance(patch, models.ControlChange):
+            kind = values.Source.cc7 if patch.resolution == 7 else values.Source.cc14
+            controller = patch.controller_number
+        if isinstance(patch, models.ProgramChange):
+            if any(v is not None for v in (patch.bank, patch.volume, patch.pan)):
+                raise CompilationError(
+                    [f'{path}: a dynamic program cannot specify bank, volume or pan']
+                )
+            assert patch.instrument is not None
+            instrument = routing_instrument(
+                self.show.instruments, patch.instrument, path
+            )
+            output, channel = instrument.output, instrument.channel
+        else:
+            assert patch.output is not None and patch.channel is not None
+            output, channel = patch.output, patch.channel
+        try:
+            flags, payload = self.value_compiler.message(
+                kind, output, channel, controller, read
+            )
+        except ValueError as error:
+            raise CompilationError([f'{path}: {error}']) from error
+        return 23, flags, payload
 
     def midi_playback(self, value: models.MidiPlaybackSettings, path: str) -> bytes:
         outputs = (
@@ -1040,7 +1121,12 @@ class PatchCompiler:
                 or key
             )
             label = (
-                display_template(authored_label, properties, context + '.switch_label')
+                display_template(
+                    authored_label,
+                    properties,
+                    context + '.switch_label',
+                    self.value_compiler,
+                )
                 if authored_label is not None
                 else legacy_label
             )
@@ -1123,7 +1209,12 @@ class PatchCompiler:
         visual = b''
         status = (
             fixed_text(
-                display_template(status_text, scene_properties, path + '.scene_status'),
+                display_template(
+                    status_text,
+                    scene_properties,
+                    path + '.scene_status',
+                    self.value_compiler,
+                ),
                 64,
                 self.target,
                 path + '.scene_status',
@@ -1138,19 +1229,20 @@ class PatchCompiler:
                 raise ValueError(
                     f'{path}.binding_view: at most six switches are supported'
                 )
+            display_status = self.value_compiler.label_template(view.status)
             visual = (
                 self.binding_graphics(
                     self.labels[child], value.style, view, view.detail_size
                 )
                 + self.binding_graphics(
-                    view.status,
+                    display_status,
                     display.merge_style(value.style, view.status_style),
                     view,
                     view.status_size,
                 )
                 + bytes([int(view.align == 'switch') | int(view.show_labels) << 1])
                 + fixed_text(
-                    view.status,
+                    display_status,
                     64,
                     self.target,
                     path + '.binding_view.status',
@@ -1251,6 +1343,12 @@ class PatchCompiler:
             )
             for d in '0123456789'
         ]
+        if values.LABELS.search(text):
+            samples = [
+                self.value_compiler.sample_template(t, n, flag)
+                for t, n in zip(samples, '0123456789', strict=True)
+                for flag in ('true', 'false', '?')
+            ]
         used = {c for t in samples for c in t}
 
         def vertical_bounds(size: int) -> tuple[int, int]:
@@ -1342,6 +1440,7 @@ class PatchCompiler:
                 f'{path}.instrument: unavailable output {instrument.output!r}'
             )
         program, bank = patch.program, patch.bank
+        assert not isinstance(program, models.ValueRead)
         matched = None
         if isinstance(program, str):
             try:
@@ -1586,6 +1685,10 @@ class PatchCompiler:
                 )
                 continue
             if not isinstance(value, models.Reference):
+                if isinstance(value, models.Conditional):
+                    if value.else_ is not None:
+                        pending.append((value.else_, f'{path}.else', document, chain))
+                    pending.append((value.then, f'{path}.then', document, chain))
                 value = resolve_patch_routing(value, current, path)
                 leaves.append((value, path, current))
                 continue
@@ -1731,7 +1834,11 @@ class PatchCompiler:
             route = value.output, value.channel
             if isinstance(value, models.ControlChange):
                 controller = value.controller_number
-                if controller in (6, 38) or controller >= 96:
+                if (
+                    isinstance(value.value, models.ValueRead)
+                    or controller in (6, 38)
+                    or controller >= 96
+                ):
                     return None
                 if value.resolution == 14:
                     pattern[(*route, controller)] = value.value >> 7
@@ -1739,6 +1846,8 @@ class PatchCompiler:
                 else:
                     pattern[(*route, controller)] = value.value
             elif isinstance(value, models.ChannelProgramChange):
+                if isinstance(value.program, models.ValueRead):
+                    return None
                 program_change(route, value.program - 1)
             elif isinstance(value, models.PitchBend):
                 pattern[(*route, 129)] = value.value + 8192
@@ -1752,7 +1861,9 @@ class PatchCompiler:
         return pattern or None
 
     def validate(
-        self, assignments: list[tuple[str, models.SwitchAssignment, int, int]]
+        self,
+        assignments: list[tuple[str, models.SwitchAssignment, int, int]],
+        scene_roots: list[int],
     ) -> None:
         assignments = assignments + self.binding_assignments
         leaves = [self.dependency_leaves(i) for i in range(len(self.nodes))]
@@ -1772,6 +1883,43 @@ class PatchCompiler:
                 if index is None:
                     index = context.add(value, path)
                 resolved[id(value)] = context, index
+
+        def trigger_site(value: models.Patch) -> tuple[PatchCompiler, int] | None:
+            context, index = resolved[id(value)]
+            data = context.nodes[index]
+            while data[0] in (10, 12):
+                index = struct.unpack_from('<H', data, 4)[0]
+                data = context.nodes[index]
+            if any(data[o] == values.Source.trigger for o in values.read_offsets(data)):
+                return context, index
+            return None
+
+        allowed_triggers: list[models.Patch] = []
+        requirement = 'a trigger value requires a MIDI-only CC switch'
+        for root in [*(i for i, _, _ in self.browser), *scene_roots]:
+            if any(trigger_site(v) is not None for v, _, _ in leaves[root]):
+                self.errors.append(f'{self.paths[root]}: {requirement}')
+        for key, assignment, on, off in assignments:
+            for value, path, _ in leaves[on] + ([] if off == 65535 else leaves[off]):
+                if (site := trigger_site(value)) is None:
+                    continue
+                if (
+                    assignment.button is None
+                    and assignment.trigger is not None
+                    and assignment.trigger.message == 'control-change'
+                ):
+                    if site[0] is self:
+                        allowed_triggers.append(self.values[site[1]])
+                else:
+                    self.errors.append(f'{path}: {requirement} ({key})')
+        for i, data in enumerate(self.nodes):
+            if (
+                any(data[o] == values.Source.trigger for o in values.read_offsets(data))
+                and self.values[i] not in allowed_triggers
+            ):
+                diagnostic = f'{self.paths[i]}: {requirement}'
+                if not any(d.startswith(diagnostic) for d in self.errors):
+                    self.errors.append(diagnostic)
         for on in (*self.multistates.values(), *self.inline_cycles):
             if self.nodes[on][1]:
                 continue  # Different states may run the same action.
@@ -1911,6 +2059,26 @@ class PatchCompiler:
         imported: dict[tuple[int, int], int] = {}
         reference_names: dict[tuple[int, int], str] = {}
         counter_names: dict[tuple[int, str], str] = {}
+        value_names: dict[tuple[int, str], str] = {}
+
+        def import_definition[T: (models.Counter, models.ValueDefinition)](
+            definitions: dict[str, T],
+            source: dict[str, T],
+            names: dict[tuple[int, str], str],
+            context: PatchCompiler,
+            index: int,
+        ) -> str:
+            source_name = list(source)[index]
+            identity = contexts.index(context), source_name
+            if identity not in names:
+                name = source_name
+                if name in definitions:
+                    name = f'inline_{identity[0]}_{len(definitions)}'
+                    while name in definitions:
+                        name = '_' + name
+                names[identity] = name
+                definitions[name] = source[source_name]
+            return names[identity]
 
         def reference(
             context: PatchCompiler, value: models.Reference
@@ -1928,6 +2096,41 @@ class PatchCompiler:
                 context.named[value.patch] = node
             return context, context.named[value.patch]
 
+        def import_instrument(context: PatchCompiler, source_alias: str) -> str:
+            instrument = context.instruments[source_alias]
+            profile = context.profiles[instrument.instrument, instrument.profile]
+            alias = next(
+                (
+                    a
+                    for a, i in self.instruments.items()
+                    if i == instrument
+                    and self.profiles[i.instrument, i.profile] == profile
+                ),
+                None,
+            )
+            if alias is None:
+                alias = source_alias
+                if alias in self.instruments:
+                    number = len(self.instruments)
+                    while (alias := f'inline_{number}') in self.instruments:
+                        number += 1
+                if (
+                    existing := self.profiles.get(
+                        (instrument.instrument, instrument.profile)
+                    )
+                ) is not None and existing != profile:
+                    number = 0
+                    while (
+                        instrument.instrument,
+                        name := f'inline_{number}',
+                    ) in self.profiles:
+                        number += 1
+                    profile = profile.model_copy(update={'name': name})
+                    instrument = instrument.model_copy(update={'profile': name})
+                self.profiles[instrument.instrument, instrument.profile] = profile
+                self.instruments[alias] = instrument
+            return alias
+
         def import_node(context: PatchCompiler, node: int) -> int:
             if context is self:
                 return node
@@ -1942,60 +2145,134 @@ class PatchCompiler:
             self.values.append(context.values[node])
             self.paths.append(context.paths[node])
             self.labels.append(context.labels[node])
+            self.value_compiler.uses_labels |= context.value_compiler.uses_labels
             data = bytearray(context.nodes[node])
+
+            def rebind_label(text: str) -> str:
+                def marker(match: re.Match[str]) -> str:
+                    source, field = match.groups()
+                    if source == 'midi':
+                        alias, sep, parameter = field.partition(':')
+                        if alias not in context.instruments or not sep:
+                            return match[0]
+                        renamed = import_instrument(context, alias)
+                        controls = context.value_compiler.label_controllers.get(
+                            alias, {}
+                        )
+                        if controls:
+                            self.value_compiler.label_controllers.setdefault(
+                                renamed, {}
+                            ).update(controls)
+                        return '{midi:' + renamed + ':' + parameter + '}'
+                    if field not in context.value_definitions:
+                        return match[0]
+                    name = import_definition(
+                        self.value_definitions,
+                        context.value_definitions,
+                        value_names,
+                        context,
+                        list(context.value_definitions).index(field),
+                    )
+                    return '{value:' + name + '}'
+
+                return values.LABELS.sub(marker, text)
+
+            def rebind_scope() -> models.ConcretePatch:
+                scope = context.values[node].model_dump(
+                    exclude_unset=True, exclude_none=True, by_alias=True
+                )
+                document = contexts.index(context)
+                pending = [scope]
+                while pending:
+                    item = pending.pop()
+                    if isinstance(item, list):
+                        pending.extend(item)
+                    if not isinstance(item, dict):
+                        continue
+                    for field in ('name', 'switch_label', 'scene_status', 'status'):
+                        if isinstance(label := item.get(field), str):
+                            item[field] = rebind_label(label)
+                    if item.get('operation') in (
+                        'set',
+                        'toggle',
+                        'reset',
+                    ) and isinstance(target := item.get('target'), str):
+                        item['target'] = value_names.get((document, target), target)
+                    for field, names in (
+                        ('read', value_names),
+                        ('counter', counter_names),
+                    ):
+                        if isinstance(name := item.get(field), str):
+                            item[field] = names.get((document, name), name)
+                    pending.extend(item.values())
+                result = normalize_patch(scope)
+                assert not isinstance(result, models.Derived)
+                return result
+
+            def import_label(offset: int) -> None:
+                source = data[offset : offset + 64].split(b'\0')[0].decode()
+                if '{value:' in source:
+                    data[offset : offset + 64] = fixed_text(
+                        rebind_label(source),
+                        64,
+                        self.target,
+                        context.paths[node],
+                        self.errors,
+                        unicode=True,
+                    ).ljust(64, b'\0')
+
             if data[0] in (14, 16):
-                source_name = list(context.counters)[
-                    struct.unpack_from('<H', data, 4)[0]
-                ]
-                identity = contexts.index(context), source_name
-                if identity not in counter_names:
-                    name = source_name
-                    if name in self.counters:
-                        name = f'inline_{identity[0]}_{len(self.counters)}'
-                        while name in self.counters:
-                            name = '_' + name
-                    counter_names[identity] = name
-                    self.counters[name] = context.counters[source_name]
-                name = counter_names[identity]
+                name = import_definition(
+                    self.counters,
+                    context.counters,
+                    counter_names,
+                    context,
+                    struct.unpack_from('<H', data, 4)[0],
+                )
                 self.values[destination] = context.values[node].model_copy(
                     update={'counter': name}
                 )
                 struct.pack_into('<H', data, 4, list(self.counters).index(name))
+            if data[0] == 22:
+                name = import_definition(
+                    self.value_definitions,
+                    context.value_definitions,
+                    value_names,
+                    context,
+                    struct.unpack_from('<H', data, 4)[0],
+                )
+                struct.pack_into(
+                    '<H', data, 4, list(self.value_definitions).index(name)
+                )
+            for offset in values.read_offsets(data):
+                source_kind, _, index = struct.unpack_from('<BBH', data, offset)
+                if source_kind == values.Source.named:
+                    name = import_definition(
+                        self.value_definitions,
+                        context.value_definitions,
+                        value_names,
+                        context,
+                        index,
+                    )
+                    struct.pack_into(
+                        '<H', data, offset + 2, list(self.value_definitions).index(name)
+                    )
+                elif source_kind == values.Source.counter:
+                    name = import_definition(
+                        self.counters,
+                        context.counters,
+                        counter_names,
+                        context,
+                        index,
+                    )
+                    struct.pack_into(
+                        '<H', data, offset + 2, list(self.counters).index(name)
+                    )
             if data[0] == 1:
-                source_alias, instrument = list(context.instruments.items())[
+                source_alias = list(context.instruments)[
                     struct.unpack_from('<H', data, 4)[0]
                 ]
-                profile = context.profiles[instrument.instrument, instrument.profile]
-                alias = next(
-                    (
-                        a
-                        for a, i in self.instruments.items()
-                        if i == instrument
-                        and self.profiles[i.instrument, i.profile] == profile
-                    ),
-                    None,
-                )
-                if alias is None:
-                    alias = source_alias
-                    if alias in self.instruments:
-                        number = len(self.instruments)
-                        while (alias := f'inline_{number}') in self.instruments:
-                            number += 1
-                    if (
-                        existing := self.profiles.get(
-                            (instrument.instrument, instrument.profile)
-                        )
-                    ) is not None and existing != profile:
-                        number = 0
-                        while (
-                            instrument.instrument,
-                            name := f'inline_{number}',
-                        ) in self.profiles:
-                            number += 1
-                        profile = profile.model_copy(update={'name': name})
-                        instrument = instrument.model_copy(update={'profile': name})
-                    self.profiles[instrument.instrument, instrument.profile] = profile
-                    self.instruments[alias] = instrument
+                alias = import_instrument(context, source_alias)
                 struct.pack_into('<H', data, 4, list(self.instruments).index(alias))
                 self.program_metadata[destination] = context.program_metadata[node]
             if data[0] == 6:
@@ -2027,6 +2304,8 @@ class PatchCompiler:
                     )
                 elif data[0] == 12:
                     offsets = [4]
+                elif data[0] == 24:
+                    offsets = [4, 6]
                 elif data[0] == 10:
                     offsets = [4] + [
                         224 + i * BINDING_RECORD_SIZE + j
@@ -2048,6 +2327,15 @@ class PatchCompiler:
                         offsets.append(end - (64 if data[71] & 8 else 0) - 2)
                     count, style = data[70], data[71] & 3
                     visual = 224 + count * BINDING_RECORD_SIZE
+                    if context.value_compiler.uses_labels:
+                        for i in range(count):
+                            import_label(224 + i * BINDING_RECORD_SIZE + 6)
+                        if style == 1:
+                            import_label(visual + 33)
+                            for i in range(count):
+                                import_label(visual + 97 + i * 96 + 32)
+                        if data[71] & 8:
+                            import_label(len(data) - (2 if data[71] & 4 else 0) - 64)
                     graphics_offsets = [visual] if style else []
                     if style == 1:
                         graphics_offsets += [visual + 16]
@@ -2074,10 +2362,16 @@ class PatchCompiler:
                         struct.pack_into(
                             '<H', data, offset, import_node(context, child)
                         )
-                if data[0] in (5, 12):
+                if data[0] in (5, 12, 24):
                     self.children[destination] = [
-                        struct.unpack_from('<H', data, o)[0] for o in offsets
+                        struct.unpack_from('<H', data, o)[0]
+                        for o in offsets
+                        if struct.unpack_from('<H', data, o)[0] != 65535
                     ]
+                if data[0] == 10 and (
+                    context.value_definitions or context.value_compiler.uses_labels
+                ):
+                    self.values[destination] = rebind_scope()
             self.nodes[destination] = bytes(data)
             return destination
 

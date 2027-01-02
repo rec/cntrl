@@ -7,7 +7,15 @@ from unittest.mock import Mock, call
 
 import pytest
 
-from cntrl.browser import cli, devices, project, transport
+from cntrl.browser import (
+    cli,
+    compiler,
+    compiler_inputs,
+    devices,
+    models,
+    project,
+    transport,
+)
 from cntrl.browser.binary_format import Kind
 
 
@@ -83,6 +91,31 @@ def test_assignments_reject_old_schema_before_saving_or_uploading(
     assert connection.write.call_args_list == [
         call(b'CNTRL STATUS\n'),
         call(b'CNTRL FORMAT\n'),
+    ]
+
+
+def test_values_require_support_before_the_first_write() -> None:
+    target = models.Target.model_validate(
+        compiler_inputs.read_document(
+            Path(__file__).parents[1] / 'firmware/test/target.json'
+        )
+    )
+    data = compiler.compile_show(
+        {'values': {'solo': {'initial': False}}}, {}, [], target
+    )
+    connection = Mock()
+    connection.line.side_effect = [
+        'CNTRL READY 48 0 00000000',
+        'CNTRL FORMAT 32814 1 2',
+        'CNTRL ERROR unknown',
+    ]
+    client = transport.SetupClient(connection)
+    with pytest.raises(transport.UsbReplyError, match='support for values'):
+        client.copy('Live', data, False)
+    assert connection.write.call_args_list == [
+        call(b'CNTRL STATUS\n'),
+        call(b'CNTRL FORMAT\n'),
+        call(b'CNTRL VALUES\n'),
     ]
 
 

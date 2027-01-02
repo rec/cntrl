@@ -100,7 +100,7 @@ def check_identifier(name: str, source: str) -> None:
 
 
 def check_setup_identifiers(settings: models.Setup, key: str) -> None:
-    for table in ('patches', 'patch_lists', 'instruments', 'switches'):
+    for table in ('patches', 'patch_lists', 'instruments', 'switches', 'values'):
         for name in getattr(settings, table):
             check_identifier(name, f'{key}.{table}')
 

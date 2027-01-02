@@ -318,6 +318,91 @@ def test_desktop_starter_plays_midi_and_gives_way_to_an_open_project(
         wait_for(lambda: not window.isVisible())
 
 
+def test_desktop_edits_the_same_value_as_the_cli(
+    application: QtWidgets.QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from cntrl.emulator.value_editor import ValueEditor
+
+    folder = tmp_path / 'project'
+    project.create(folder, 'Concert', 'mc6-pro')
+    project.add_setup(folder, 'Live')
+    monkeypatch.chdir(folder)
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        [
+            'cntrl',
+            '--offline',
+            'setup.current.values.saved={initial=70,minimum=0,maximum=127}',
+        ],
+    )
+    cli.main()
+    window = DesktopWindow(tmp_path / 'preferences.toml', Path(__file__).parents[1])
+    window.open_project(folder)
+
+    def edit(dialog: ValueEditor) -> int:
+        assert dialog.name.currentText() == 'saved'
+        assert dialog.initial.value() == 70
+        dialog.initial.setValue(88)
+        dialog.offline.setChecked(True)
+        return 1
+
+    monkeypatch.setattr(ValueEditor, 'exec', edit)
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, 'warning', lambda parent, title, text: pytest.fail(text)
+    )
+    try:
+        window.edit_values()
+        capsys.readouterr()
+        monkeypatch.setattr(
+            sys, 'argv', ['cntrl', '--offline', 'setup.current.values.saved.initial']
+        )
+        cli.main()
+        assert capsys.readouterr().out.strip() == '88'
+        saved = project.load(folder)
+        assert project.current_settings(folder, saved).values['saved'].maximum == 127
+
+        def connected_edit(dialog: ValueEditor) -> int:
+            assert not dialog.offline.isChecked()
+            dialog.initial.setValue(95)
+            return 1
+
+        pedal = devices.Device(port=tmp_path / 'pedal', name='Test pedal')
+        monkeypatch.setattr(devices, 'connected', lambda: [pedal])
+        monkeypatch.setattr(ValueEditor, 'exec', connected_edit)
+        reviews: list[str] = []
+
+        def decline(title: str, message: str) -> bool:
+            reviews.append(message)
+            return False
+
+        def copy(
+            root: Path,
+            port: Path,
+            confirm: Callable[[str], bool],
+            *,
+            assignment: tuple[project.Project, project.Project],
+            **kwargs: object,
+        ) -> str:
+            assert port == pedal.port
+            assert assignment[0] == saved
+            changed = project.current_settings(root, assignment[1])
+            assert changed.values['saved'].initial == 95
+            assert not confirm('Unrelated pedal edit')
+            raise ValueError('Copy cancelled')
+
+        monkeypatch.setattr(window, 'confirm', decline)
+        monkeypatch.setattr('cntrl.browser.project_copy.copy', copy)
+        window.edit_values()
+        assert reviews == ['Unrelated pedal edit']
+        assert project.load(folder) == saved
+    finally:
+        window.close()
+
+
 def test_desktop_reopens_the_selected_setup_and_embeds_its_preview(
     application: QtWidgets.QApplication,
     tmp_path: Path,

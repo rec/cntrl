@@ -26,6 +26,7 @@ from . import (
     page_settings,
     pickup,
     relay_outputs,
+    values,
 )
 from .compiler_errors import (
     CompilationError,
@@ -393,23 +394,27 @@ def compile_show(
             assignment = assignment.model_copy(
                 update={'button': button_ids[assignment.button]}
             )
-        if assignment.button in buttons:
-            errors.append(f'{path}.button: duplicate switch button {assignment.button}')
-        try:
-            button = inputs.index(assignment.button, show, target)
-        except ValueError as error:
-            errors.append(f'{path}.button: {error}')
-            continue
-        if assignment.button == target.controls.back:
-            errors.append(f'{path}.button: reserved for back navigation')
-            continue
+        button = 255
+        if assignment.button is not None:
+            if assignment.button in buttons:
+                errors.append(
+                    f'{path}.button: duplicate switch button {assignment.button}'
+                )
+            try:
+                button = inputs.index(assignment.button, show, target)
+            except ValueError as error:
+                errors.append(f'{path}.button: {error}')
+                continue
+            if assignment.button == target.controls.back:
+                errors.append(f'{path}.button: reserved for back navigation')
+                continue
+            buttons.add(assignment.button)
         slot = len(assignments)
         if slot >= 5:
             errors.append(
                 f'{path}: setup format supports at most five switch assignments'
             )
             continue
-        buttons.add(assignment.button)
         on = compiler.switch_action(assignment, path)
         off = (
             compiler.add(assignment.off, path + '.off')
@@ -474,6 +479,12 @@ def compile_show(
                 shifted_on, shifted_off, *events, *timings
             )
         name = key if assignment.name is None else assignment.name
+        try:
+            label = compiler.value_compiler.label_template(
+                assignment.switch_label or name
+            )
+        except ValueError as error:
+            raise CompilationError([f'{path}.switch_label: {error}']) from error
         switch_triggers.append(
             compiler.encode_trigger(
                 assignment.trigger, path + '.trigger', switch_triggers
@@ -485,7 +496,7 @@ def compile_show(
                 switch_mode(assignment),
                 on,
                 off,
-                fixed_text(name, 64, target, path + '.name', errors, unicode=True),
+                fixed_text(label, 64, target, path + '.name', errors, unicode=True),
                 0,
             )
         )
@@ -495,9 +506,9 @@ def compile_show(
                 values={
                     'patch_list.name': 'Switches',
                     'display_name': name,
-                    'switch.name': f'{assignment.button}: {name}'
+                    'switch.name': f'{assignment.button}: {label}'
                     if assignment.button in target.buttons
-                    else name,
+                    else label,
                     'switch.mode': assignment.mode,
                     'switch.button': assignment.button,
                     'switch.state': 'Unknown remote state',
@@ -506,7 +517,7 @@ def compile_show(
             )
         )
     compiler.named = named
-    compiler.validate(assignments + gesture_assignments)
+    compiler.validate(assignments + gesture_assignments, list(program_scenes.values()))
     for position, (index, patch_list, path) in enumerate(compiler.browser):
         patch, presentation = compiler.presentation(index)
         label = presentation.display_name or presentation.name or compiler.labels[patch]
@@ -600,7 +611,9 @@ def compile_show(
         views.append(view)
     if show.inline_patches and not errors:
         compiler.inline_references()
-    show = show.model_copy(update={'counters': compiler.counters})
+    show = show.model_copy(
+        update={'counters': compiler.counters, 'values': compiler.value_definitions}
+    )
     if show.page_settings.looper is None and any(
         isinstance(p, models.MidiRecorder) for p in compiler.values
     ):
@@ -648,6 +661,7 @@ def compile_show(
             source_snapshots=source_snapshots,
             include_artwork=scene_images is None,
             binding_images=compiler.binding_images,
+            value_compiler=compiler.value_compiler,
         )
         packed_pages = page_settings.pack(show, target)
         clock = page_settings.pack_clock(show, target)
@@ -664,6 +678,14 @@ def compile_show(
         banked_pages = banked.pack(show, named, compiler.nodes)
         relay_settings = relay_outputs.pack(show, target)
         counter_settings = counters.pack(compiler.counters, show, target)
+        value_settings = values.pack(
+            compiler.value_definitions,
+            used=(
+                any(n[0] in (22, 23, 24) for n in compiler.nodes)
+                or any(a.button is None for _, a, _, _ in assignments)
+                or compiler.value_compiler.uses_labels
+            ),
+        )
         stream_settings = midi_processing.compile_routes(
             show.midi,
             {i: p.midi for i, p in enumerate(compiler.values) if p.midi is not None},
@@ -675,7 +697,8 @@ def compile_show(
         assets.update(generated)
     records = [r + struct.pack('<3H', *references[i]) for i, r in enumerate(records)]
     switch_records = [
-        r[:-2] + struct.pack('<H', references[len(records) + i][1])
+        r[:-2]
+        + struct.pack('<H', 65535 if r[0] == 255 else references[len(records) + i][1])
         for i, r in enumerate(switch_records)
     ]
     if prepare_patch_list_programs:
@@ -788,7 +811,8 @@ def compile_show(
             stream_settings, endpoint_count=len(target.midi_endpoints)
         )
         + looper.estimate_ram(looper_settings)
-        + arpeggiator.estimate_ram(arpeggiator_settings),
+        + arpeggiator.estimate_ram(arpeggiator_settings)
+        + values.estimate_ram(compiler.value_definitions),
         crc32(setup_name_bytes),
     )
     body = b''.join(screen_records + instrument_records + patch_lists + records)
@@ -825,6 +849,7 @@ def compile_show(
         + inputs.pack(target)
         + relay_settings
         + counter_settings
+        + value_settings
         + stream_settings
         + pickup.pack(
             show.pickup,
@@ -942,7 +967,8 @@ def warn_fast_switches(
                 conflicts.setdefault(label, set()).add(f'{path}.{suffix}')
 
     for path, action, _, _ in assignments:
-        check(action.button, action, path, default)
+        if action.button is not None:
+            check(action.button, action, path, default)
 
     setup_bindings = compiler.show.bindings or {}
     visited: set[int] = set()

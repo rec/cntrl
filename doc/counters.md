@@ -21,6 +21,8 @@ button = 'A'
 on = {operation = 'scroll-counter', counter = 'volume'}
 ```
 
-Reopen the setup in the emulator. Find **Switches** with **F** and open it with **C**. Starting from 90, press **A** five times. In **MIDI and errors**, look for messages beginning `b0 07`. The last byte should read `5f`, `64`, `69`, `6e`, then `69`. Those are the hexadecimal values for 95, 100, 105, 110 and 105. The fifth press goes down because `bounce` reverses at the limit.
+Reopen the setup in the emulator. Find **Switches** with **F** and open it with **C**. Press **A** six times. In **MIDI and errors**, look for messages beginning `b0 07`. The last byte should read `5a`, `5f`, `64`, `69`, `6e`, then `69`. Those are the hexadecimal values for 90, 95, 100, 105, 110 and 105. The first press sends the initial value. The sixth press goes down because `bounce` reverses at the limit.
+
+The counter keeps its place even if another patch changes the volume. To start from the last volume CNTRL sent, [read the destination](values.md).
 
 Omit `boundary` to wrap to the other end. Use `direction = 'backward'` in the action to step the other way.

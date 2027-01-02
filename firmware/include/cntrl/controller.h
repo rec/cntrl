@@ -233,6 +233,7 @@ public:
         clear_programs(); center_ = -1; held_ = 0; reverse_ = false;
         if (configure) {
             hardware_.counters.reset();
+            hardware_.values.reset();
             hardware_.configure_midi_streams(document);
             if (!hardware_.relays.configure(document.relay_records(), document.relay_count())) hardware_.error(ui::i18n::text(ui::i18n::Message::relay_setup_failed));
             hardware_.configure_trs_ports(document.trs_modes());
@@ -293,8 +294,14 @@ public:
         }
         finish_execution();
         if (!document_.valid()) return;
-        if (counter_revision_ != hardware_.counters.revision()) {
-            counter_revision_ = hardware_.counters.revision(); render();
+        unsigned revision = hardware_.counters.revision();
+        if (document_.has_live_labels()) {
+            const auto *state = outputs_.midi_state();
+            revision += hardware_.values.revision() + (state ? state->revision() : 0);
+        }
+        if (display_revision_ != revision) {
+            display_revision_ = revision;
+            render();
         }
         for (unsigned i = 0; i < 2; ++i) {
             unsigned button = i ? 4 : 1;
@@ -354,7 +361,7 @@ public:
         clear_programs();
     }
 private:
-    unsigned counter_revision_ = 0;
+    unsigned display_revision_ = 0;
     void scroll(unsigned action, bool reverse, int pane = -1) {
         const unsigned direction = document_.scroll_direction(action);
         hardware_.transition(reverse != bool(direction & 1), document_.scroll_ms(direction >= 2), pane, direction >= 2, direction == 0);
@@ -461,7 +468,8 @@ private:
             view.three_bands = true;
             const bool sent = already_sent(unsigned(index));
             view.pending_patch = slot == 0 && !sent ? index : -1;
-            document_.page(view, unsigned(index), slot, slot == 0 && sent, &hardware_.counters);
+            document_.page(view, unsigned(index), slot, slot == 0 && sent,
+                           {&hardware_.counters, &hardware_.values, outputs_.midi_state(), hardware_.midi_outputs()});
             if (view.lines[0].text[0]) {
                 view.heading_band = true;
                 auto &heading = view.lines[0].graphics;

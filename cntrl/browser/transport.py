@@ -3,6 +3,7 @@
 import secrets
 import sys
 import time
+from collections.abc import Iterable
 from hashlib import sha256
 from pathlib import Path
 from zlib import crc32
@@ -428,6 +429,23 @@ class SetupClient:
     def __init__(self, connection: SerialConnection) -> None:
         self.connection = connection
         self._staging = False
+        self._values_supported = False
+
+    def require_setup_features(self, setups: Iterable[bytes]) -> None:
+        from .values import requires_values
+
+        if self._values_supported or not any(requires_values(d) for d in setups):
+            return
+        # Also works during recovery, when STATUS needs a readable selection.
+        try:
+            response = self.request('CNTRL VALUES')
+        except UsbReplyError as error:
+            raise UsbReplyError(
+                f'Cannot verify support for values. Update the pedal firmware. {error}'
+            ) from error
+        if response != 'CNTRL VALUES 1':
+            raise UsbReplyError(f'Unsupported values format: {response}')
+        self._values_supported = True
 
     def request(self, command: str) -> str:
         self.connection.write((command + '\n').encode('ascii'))
@@ -599,6 +617,7 @@ class SetupClient:
         if data.startswith(binary_format.MAGIC):
             binary_format.unpack(data, binary_format.Kind.setup)
         self.require_transfer(binary_format.Kind.setup)
+        self.require_setup_features([data])
         hex_name = validate_name(name).encode('ascii').hex()
         command = (
             f'CNTRL SETUP PUT {hex_name} {len(data)} {crc32(data):08x} {int(overwrite)}'
@@ -615,8 +634,9 @@ class SetupClient:
     def copy_bundle(self, data: bytes, overwrite: bool) -> None:
         from .setup_bundle import unpack
 
-        unpack(data)
+        setups = unpack(data)
         self.require_transfer(binary_format.Kind.setup, binary_format.Kind.bundle)
+        self.require_setup_features(setups.values())
         response = self.request(
             f'CNTRL BUNDLE BEGIN {len(data)} {crc32(data):08x} {int(overwrite)}'
         )

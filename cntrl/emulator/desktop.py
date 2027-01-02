@@ -23,12 +23,14 @@ from ..browser import (
     project_history,
     project_songs,
     project_sync,
+    properties,
     resolved,
     setup_bundle,
     setup_sync,
     transport,
     zip_backup,
 )
+from ..browser.assignment import case_friendly, match_name
 from ..browser.cli import Version, compile_to_file, download_setups
 from ..browser.models import ControlChange, PageRegion, Setup
 from ..browser.setup_sync_store import read_review, write_record
@@ -46,6 +48,7 @@ from .pedal_review import PedalReview, shown_value
 from .sequence_editor import SequenceDraft, SequenceEditor
 from .sound_editor import SoundDraft, SoundEditor
 from .switch_editor import SwitchDraft, SwitchEditor
+from .value_editor import ValueEditor
 
 
 class PedalCopy(BaseModel, frozen=True):
@@ -379,6 +382,10 @@ class DesktopWindow(QtWidgets.QMainWindow):
         edit_switch = QtWidgets.QPushButton('Edit Switches…')
         edit_switch.clicked.connect(self.edit_switch)
         form.addRow(edit_switch)
+        edit_values = QtWidgets.QPushButton('Edit Values…')
+        edit_values.setEnabled(settings is not None)
+        edit_values.clicked.connect(self.edit_values)
+        form.addRow(edit_values)
         edit_expression = QtWidgets.QPushButton('Assign Expression Pedal…')
         edit_expression.clicked.connect(self.edit_expression)
         form.addRow(edit_expression)
@@ -584,6 +591,56 @@ class DesktopWindow(QtWidgets.QMainWindow):
         )
         self.open_project(self.folder)
         self.record_history(self.folder, 'Set horizontal scroll duration')
+
+    def edit_values(self) -> None:
+        if self.folder is None:
+            return
+        folder = self.folder
+        try:
+            previous = project.load(folder)
+            definitions = project.current_settings(folder, previous).values
+            editor = ValueEditor(definitions, self)
+            friendly = case_friendly()
+        except (OSError, ValueError, ParseError) as error:
+            self.report(error)
+            return
+        while editor.exec():
+            try:
+                name = match_name(
+                    editor.name.currentText(), definitions, friendly, create=True
+                )
+                changed = properties.edit_setup(
+                    folder,
+                    previous,
+                    previous.current,
+                    f'values.{name}',
+                    editor.definition(),
+                )
+            except (OSError, ValueError, ParseError) as error:
+                QtWidgets.QMessageBox.warning(self, 'Edit Values', str(error))
+                continue
+            try:
+                port = None
+                if not editor.offline.isChecked() and (attached := devices.connected()):
+                    device = self.select_device(attached)
+                    if device is None:
+                        continue
+                    port = device.port
+                result = properties.save_assignment(
+                    folder,
+                    previous,
+                    changed,
+                    f'Edit setup.{previous.current}.values.{name}',
+                    port,
+                    lambda message: self.confirm('Copy to Pedal', message),
+                )
+            except (OSError, ValueError, ParseError) as error:
+                self.open_project(folder)
+                self.report(error)
+                return
+            self.open_project(folder)
+            self.statusBar().showMessage(result or f'Saved in {previous.current}')
+            return
 
     def edit_switch(self) -> None:
         if self.folder is None or self.preview is None or self.preview.closing:
@@ -1235,6 +1292,9 @@ class DesktopWindow(QtWidgets.QMainWindow):
             raise devices.DeviceSelectionError(
                 'Connect a pedal by USB and start CNTRL firmware on it.'
             )
+        return self.select_device(attached)
+
+    def select_device(self, attached: list[devices.Device]) -> devices.Device | None:
         if len(attached) == 1:
             return attached[0]
         labels = [f'{d.label} · {d.port}' for d in attached]

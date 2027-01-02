@@ -328,7 +328,7 @@ private:
             s.settings = gestures(s.record[0]);
             s.hooks = bindings_ ? (u16(s.record + binding_hooks_offset) != 65535 || u16(s.record + binding_hooks_offset + 2) != 65535 ? s.record + binding_hooks_offset : nullptr) : document_.switch_hooks(s.record[0]);
             if (s.hooks && (u16(s.hooks) != 65535 || u16(s.hooks + 2) != 65535)) hooks_enabled_ = true;
-            if (s.shifted || s.is_cycle() || midi_trigger_record(i)) hooks_enabled_ = true;
+            if (s.shifted || s.is_cycle() || (s.button_mask() && midi_trigger_record(i))) hooks_enabled_ = true;
             for (unsigned layer = 0; layer < 2; ++layer) {
                 s.on[layer].count = s.off[layer].count = 0;
                 s.on[layer].complete = s.off[layer].complete = false;
@@ -473,11 +473,17 @@ public:
                 hardware_.error(ui::i18n::text(ui::i18n::Message::switch_delivery_memory_unavailable));
                 continue;
             }
-            if (!events_.reserve(event_count_ + 1) || !state.queue.reserve(state.queued + 1)) {
+            const bool standalone = !state.button_mask();
+            if ((!standalone && !events_.reserve(event_count_ + 1)) || !state.queue.reserve(state.queued + 1)) {
                 hardware_.error(ui::i18n::text(ui::i18n::Message::switch_event_memory_unavailable));
                 continue;
             }
-            action(i, state.is_cycle() ? cycle_edge : u16(state.actions), 0);
+            const uint8_t value = packet.bytes[0] >> 4 == 11 ? packet.bytes[2] : 255;
+            const unsigned node = state.is_cycle() ? cycle_edge : u16(state.actions);
+            if (standalone) {
+                if (!queue_node(state, node, value)) continue;
+                dirty_ = true;
+            } else action(i, node, 0, value);
             consume = consume || trigger[4];
         }
         return consume;
@@ -520,8 +526,9 @@ public:
         if (styled != song_styled_ || (styled && (song.foreground != song_foreground_ || song.background != song_background_ || song.font != song_font_))) {
             song_styled_ = styled; song_foreground_ = song.foreground; song_background_ = song.background; song_font_ = song.font; dirty_ = true;
         }
-        if (counter_revision_ != hardware_.counters.revision()) {
-            counter_revision_ = hardware_.counters.revision(); dirty_ = true;
+        const unsigned value_revision = hardware_.counters.revision() + hardware_.values.revision();
+        if (value_revision_ != value_revision) {
+            value_revision_ = value_revision; dirty_ = true;
         }
         if (const auto *state = outputs_.midi_state()) {
             if (state->revision() != state_revision_) { state_revision_ = state->revision(); dirty_ = true; }
@@ -545,7 +552,7 @@ public:
             });
             if (overflow) {
                 s.gesture.reset(); clear_queue(s); s.failed = true; dirty_ = true;
-                disarmed_ |= held_ & (1u << s.record[0]);
+                disarmed_ |= held_ & s.button_mask();
                 hardware_.error(ui::i18n::text(ui::i18n::Message::switch_gesture_queue_full));
             }
             bool unavailable = false;
@@ -556,7 +563,7 @@ public:
                 if (event_count_) { clear_events(); transition_ = 0; selected_ = -1; }
                 s.executor.cancel(); s.unknown = true; s.failed = false;
                 s.active = s.requested = s.owned = false; s.presses = 0;
-                disarmed_ |= held_ & (1u << s.record[0]); dirty_ = true;
+                disarmed_ |= held_ & s.button_mask(); dirty_ = true;
                 s.gesture.reset(); clear_queue(s);
             }
             bool hook = s.hooks && (s.executor.root() == u16(s.hooks) || s.executor.root() == u16(s.hooks + 2));
@@ -575,14 +582,15 @@ public:
             if (status == PatchExecutor::Status::failed || status == PatchExecutor::Status::unknown) {
                 s.executor.cancel(); s.unknown = true; s.active = s.requested = s.owned = false; s.presses = 0;
                 s.failed = status == PatchExecutor::Status::failed;
-                disarmed_ |= held_ & (1u << s.record[0]); dirty_ = true;
+                disarmed_ |= held_ & s.button_mask(); dirty_ = true;
                 s.gesture.reset(); clear_queue(s);
             }
             if (!s.executor.busy()) {
                 bool press = s.record[1] == switch_press;
                 bool baseline = !press && s.unknown && s.requested;
                 if (s.queued || (press ? s.presses != 0 : baseline || s.requested != s.active)) {
-                    unsigned node = s.queued ? s.queue[0] : u16(s.actions + (press || (s.requested && !baseline) ? 0 : 2));
+                    unsigned node = s.queued ? s.queue[0].node : u16(s.actions + (press || (s.requested && !baseline) ? 0 : 2));
+                    const uint8_t trigger = s.queued ? s.queue[0].trigger : 255;
                     const bool transition = node == cycle_edge && s.cycle_source();
                     const bool advance_cycle = s.is_cycle() && node == cycle_edge && !transition;
                     if (transition) {
@@ -611,7 +619,7 @@ public:
                         s.running_step = uint16_t(current % u16(steps) + 1);
                         node = u16(steps + 2 * s.running_step);
                     }
-                    if (s.executor.start(*s.document, node, !press || s.settings || s.hooks || s.shifted)) {
+                    if (s.executor.start(*s.document, node, !press || s.settings || s.hooks || s.shifted, false, false, trigger)) {
                         bool captured = true;
                         if (!s.is_cycle() && node == u16(s.actions)) captured = capture(s.on[s.layer], s.executor);
                         if (!s.is_cycle() && node == u16(s.actions + 2)) captured = capture(s.off[s.layer], s.executor) && captured;
@@ -693,11 +701,13 @@ private:
         const uint8_t *hooks = nullptr;
         SwitchGestures gesture;
         const uint8_t *settings = nullptr;
-        CheckedList<uint16_t> queue;
+        struct Action { uint16_t node; uint8_t trigger; };
+        CheckedList<Action> queue;
         unsigned queued = 0;
         void dequeue() { --queued; queue.erase(queue.begin()); }
         bool requested = false, active = false, unknown = false, failed = false, owned = false, cycle_running = false;
         bool is_cycle() const { return record[1] >= switch_cycle_press; }
+        unsigned button_mask() const { return record[0] < 32 ? 1u << record[0] : 0; }
         unsigned cycle_source() const { return is_cycle() ? document->node(u16(record + 2))[1] : 0; }
         const uint8_t *cycle_steps() const { return document->node(u16(record + 2)) + 4; }
     };
@@ -725,8 +735,11 @@ private:
     Document pending_document_;
     PatchExecutor *pending_invocation_ = nullptr;
     const uint8_t *pending_source_ = nullptr;
-    unsigned pending_node_ = 0, revision_ = 0, counter_revision_ = 0;
-    struct Event { unsigned index, node, kind; bool layer; };
+    unsigned pending_node_ = 0, revision_ = 0, value_revision_ = 0;
+    Document::DisplayValues display_values() const {
+        return {&hardware_.counters, &hardware_.values, outputs_.midi_state(), hardware_.midi_outputs()};
+    }
+    struct Event { unsigned index, node, kind; bool layer; uint8_t trigger; };
     CheckedList<Event> events_;
     CheckedList<CyclePosition> cycle_positions_;
     unsigned event_count_ = 0, transition_ = 0, state_revision_ = 0;
@@ -788,8 +801,8 @@ private:
     int bank_ = -1, bank_page_ = -1;
     void clear_events() { events_.clear(); event_count_ = 0; }
     static void clear_queue(State &state) { state.queue.clear(); state.queued = 0; }
-    bool queue_node(State &state, unsigned node) {
-        if (state.queue.size() == state.queue.capacity() || !state.queue.append(uint16_t(node))) {
+    bool queue_node(State &state, unsigned node, uint8_t trigger = 255) {
+        if (state.queue.size() == state.queue.capacity() || !state.queue.append({uint16_t(node), trigger})) {
             state.failed = true; hardware_.error(ui::i18n::text(ui::i18n::Message::switch_action_queue_full)); return false;
         }
         ++state.queued; return true;
@@ -892,12 +905,12 @@ private:
     void perform(const Event &event) {
         auto &s = states_[event.index]; synchronize(s);
         if (event.kind == 0) {
-            if (!queue_node(s, event.node)) return;
+            if (!queue_node(s, event.node, event.trigger)) return;
         } else s.requested = event.kind == 1;
         dirty_ = true;
     }
-    void action(unsigned index, unsigned node, unsigned kind) {
-        Event event{index, node, kind, states_[index].input_layer};
+    void action(unsigned index, unsigned node, unsigned kind, uint8_t trigger = 255) {
+        Event event{index, node, kind, states_[index].input_layer, trigger};
         if (kind != 2) last_pressed_ = int(index);
         if (!hooks_enabled_) {
             auto &s = states_[index];
@@ -1078,7 +1091,7 @@ private:
                 style_line(status, document_, view + 16);
                 status.x = 2;
                 status.y = int16_t(hardware_.display_height() * 2 / 3 - status.graphics.line_height);
-                document_.counter_text(status.text, sizeof(status.text), view[33] ? reinterpret_cast<const char *>(view + 33) : " ", hardware_.counters, bank_, bank_page_);
+                document_.value_text(status.text, sizeof(status.text), view[33] ? reinterpret_cast<const char *>(view + 33) : " ", display_values(), bank_, bank_page_);
                 for (unsigned i = 0; i < count_; ++i) {
                     const auto &s = states_[i];
                     const uint8_t *visual = s.visual;
@@ -1125,8 +1138,10 @@ private:
         ui::Prompt prompt(hardware_);
         using Role = ControlRole;
         Pane panes[3];
+        unsigned visible = 0;
         for (unsigned i = 0; i < count_; ++i) {
             const auto &s = states_[i]; Pane view; view.graphics = document_.graphics(1);
+            if (s.record[0] == 255) continue;
             bool pending = false;
             for (unsigned e = 0; e < event_count_; ++e) if (events_[e].index == i) pending = true;
             int on = match(s.on[s.layer]), off = match(s.off[s.layer]);
@@ -1135,8 +1150,9 @@ private:
                 ? ui::i18n::text(ui::i18n::Message::pending) : s.is_cycle() ? cycle_caption(s, cycle, sizeof(cycle)) : on == 1 ? ui::i18n::text(ui::i18n::Message::on) : off == 1 ? ui::i18n::text(ui::i18n::Message::off) : on == 2 || off == 2 ? ui::i18n::text(ui::i18n::Message::partial_match)
                 : on == -1 || off == -1 ? ui::i18n::text(ui::i18n::Message::unknown_remote_state) : on == 0 ? ui::i18n::text(ui::i18n::Message::other_values)
                 : s.record[1] == 0 ? ui::i18n::text(ui::i18n::Message::completed_locally) : s.active ? ui::i18n::text(ui::i18n::Message::on) : ui::i18n::text(ui::i18n::Message::off);
-            document_.page_record(view, u16(s.record + 70), 0, false, state, &hardware_.counters);
-            unsigned pane = i % 3, group = i / 3;
+            document_.page_record(view, u16(s.record + 70), 0, false, state, display_values());
+            unsigned pane = visible % 3, group = visible / 3;
+            ++visible;
             panes[pane].graphics = view.graphics;
             for (unsigned j = 0; j < 3; ++j) {
                 panes[pane].lines[group * 3 + j] = view.lines[j];
@@ -1147,7 +1163,7 @@ private:
         if (ui::i18n::translated_ui) back.graphics.font = 253;
         back.y = int16_t(hardware_.display_height() - 12);
         std::snprintf(back.text, 64, "%s%.52s", closing_ ? ui::i18n::text(ui::i18n::Message::closing_prefix) : shifted_ ? ui::i18n::text(ui::i18n::Message::shifted_prefix) : "", prompt.add(Role::back, closing_ ? ui::i18n::text(ui::i18n::Message::abandon) : ui::i18n::text(ui::i18n::Message::back_title)).text());
-        if (!count_) ui::copy_caption(panes[1].lines[0], ui::i18n::text(ui::i18n::Message::no_switches));
+        if (!visible) ui::copy_caption(panes[1].lines[0], ui::i18n::text(ui::i18n::Message::no_switches));
         present(panes);
         dirty_ = false;
     }
@@ -1164,7 +1180,7 @@ private:
         if (song_active) outputs_.scene_panels(scene, song, setlist, document_, bindings_.data - 4);
         char status[64] = {};
         if (const char *text = bindings_.scene_status())
-            document_.counter_text(status, sizeof(status), text, hardware_.counters, -1, -1, int(tempo_));
+            document_.value_text(status, sizeof(status), text, display_values(), -1, -1, int(tempo_));
         const auto *navigation = hardware_.setup_navigation();
         const unsigned columns = (hardware_.input_count() + 1) / 2;
         for (unsigned w = 0; w < displays; ++w) {
@@ -1342,7 +1358,7 @@ private:
     }
     void switch_text(const State &state, char *text, unsigned size, const char *source) const {
         const int tempo = u16(state.record + 70) == 65534 ? int(tempo_) : -1;
-        state.document->counter_text(text, size, source, hardware_.counters, -1, -1, tempo);
+        state.document->value_text(text, size, source, display_values(), -1, -1, tempo);
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(switches_present)

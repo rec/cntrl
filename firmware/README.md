@@ -64,6 +64,30 @@ decisions. Selection-based `enter` and `exit` hooks run through the existing
 executor, with `enter.override` optionally suppressing the selecting action.
 See [switch controls](../doc/momentary-latched.md) for configuration and lifecycle.
 
+## Live values
+
+[Values](../doc/values.md) read the same MIDI snapshot through
+`MidiState::parameter_value`. A relative send waits for the destination's
+pending writes and invalidations before reading it. A switch triggered by a
+CC carries the incoming number in its event queue and invocation, so another
+message cannot replace it during a delay.
+
+The optional `CVAL` section follows the counter section. Its 16-bit count
+can be zero when a patch or display reads only existing sources. Each
+definition occupies 71 bytes, including a 64-byte name, a Boolean type flag
+and three signed 16-bit numbers for the initial value and bounds. Only
+definitions travel in the document. The runtime keys live storage by setup
+identity. On Cortex-M7 the first write reserves a table entry charged at 48
+bytes and an array of two bytes per definition, rounded up to eight bytes
+plus an eight-byte allocation header.
+
+Patch kinds 22, 23 and 24 encode local changes, dynamic MIDI messages and
+branches. A branch contains two child indices and a prefix expression up to
+eight levels deep. The executor prepares both branches and records the
+binding positions needed to skip the unused branch. During execution it
+chooses once. See [the encoder](../cntrl/browser/values.py) and
+[the firmware reader](include/cntrl/value_reader.h).
+
 ## Shared test fixtures
 
 Run `uv run scripts/regenerate_fixtures.py` to regenerate `firmware/test/show.golden`,
@@ -453,6 +477,7 @@ All three can change independently. The Git revision reported by
 | --- | --- |
 | [USB frames](include/cntrl/usb_session.h) | Both ends require version 1. The pedal returns status 3 for an unsupported version. The [host](../cntrl/browser/transport.py) also checks block size, lengths, checksums and session sequencing. |
 | [Status and capabilities](include/cntrl/documents.h) | `CNTRL STATUS` reports the setup schema. When global settings are ready, it also advertises `device_globals=1`, `language=1` and `name_and_contact=1`. The host checks individual features as needed. |
+| [Values](include/cntrl/documents.h) | For setups using `CVAL`, the host requires the reply `CNTRL VALUES 1` to `CNTRL VALUES` before transfer. This query also works during recovery with no active setup. |
 | [Uploads](../cntrl/browser/transport.py) | For wrapped documents the host asks `CNTRL FORMAT` and requires d46 (32814) and the requested kind. The current reply is `CNTRL FORMAT 32814 1 2 3` for setups, bundles and songs respectively. |
 | [Live mirror](../cntrl/emulator/mirror.py) | The pedal must identify its model, match any requested controller and report exactly d46 in `persistent_format`. |
 | [Verification after flashing](../cntrl/browser/backups.py) | `setup verify` requires `READY` with the compiler's setup version and compares the saved data against the backup. |

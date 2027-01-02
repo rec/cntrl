@@ -139,6 +139,32 @@ def test_named_setup_lifecycle_against_cpp_receiver(
         )
 
 
+def test_documented_values_transfer_to_the_native_receiver(peer: Path) -> None:
+    target = models.Target.model_validate(
+        compiler_inputs.read_document(ROOT / 'firmware/test/target.json')
+    )
+    guide = (ROOT / 'doc/values.md').read_text()
+    switches, restore, capture = (
+        block.partition('```')[0] for block in guide.split('```toml\n')[1:]
+    )
+    setup = tomlkit.parse(switches + capture).unwrap()
+    setup['instruments']['keys'].update(
+        output='din', channel=1, programs=['Piano', 'Flute']
+    )
+    setup['patch_lists'] = {'Live': {'instrument': 'keys'}}
+    with (
+        NativePeer([str(peer)]) as port,
+        transport.SerialConnection(port) as connection,
+    ):
+        client = transport.SetupClient(connection)
+        for name in ('Simple', 'Limited'):
+            if name == 'Limited':
+                setup['switches']['restore'].update(tomlkit.parse(restore).unwrap())
+            compiled = compiler.compile_show(setup, {}, [], target)
+            client.copy(name, compiled, False)
+            assert client.download(name) == compiled
+
+
 def test_cpp_receiver_rejects_corrupt_document(peer: Path) -> None:
     data = bytearray.fromhex((ROOT / 'firmware/test/show.golden').read_text())
     data[-1] ^= 1

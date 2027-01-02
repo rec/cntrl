@@ -15,6 +15,7 @@ You describe your instruments and what you want the switches to do in a text fil
 
 - [Keep your setups, instruments and songs in a project](state.md)
 - [Change sounds and switch assignments together](control-bindings.md)
+- [Remember a level and decide what to send](values.md)
 - [Step through a song in order](songs.md)
 - [Find the pedal controls, clock and MIDI tools](pages.md)
 - [Install CNTRL on a pedal](firmware.md)

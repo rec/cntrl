@@ -1,7 +1,7 @@
 """Resolve public property names against the same project the desktop uses."""
 
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import redirect_stdout
 from datetime import datetime
 from pathlib import Path
@@ -298,12 +298,9 @@ def remove_entry(
             folder, value, Section.setup, name=key, removed=[f'{collection}.{name}']
         )
         validate_setups(folder, changed)
-        result = getattr(
-            project.current_settings(
-                folder, changed.model_copy(update={'current': key})
-            ),
-            collection,
-        )
+        result = project.current_settings(
+            folder, changed.model_copy(update={'current': key})
+        ).model_dump(mode='json', include={collection})[collection]
     elif path:
         raise ProjectError('Use -= on a collection of named entries.')
     else:
@@ -414,6 +411,10 @@ def edit(
             return project.updated_state(folder, value, Section.device, removed=[field])
     elif root == 'setup':
         name = path[0]
+        if len(path) == 4 and path[1] == 'values':
+            # State stores a named definition as one entry.
+            new = {k: v for k, v in parent.items() if v is not None} | {path[3]: new}
+            path = path[:3]
         if len(path) not in (2, 3) or path[1] in ('instruments', 'patches'):
             raise ProjectError('Choose a setup field, instr or patch.')
         if len(path) == 3 and path[1] == 'pages':
@@ -426,7 +427,7 @@ def edit(
                     'This setup uses the default pages. Assign the page table and '
                     'regions together with setup.NAME = {pages={...}, regions={...}}.'
                 )
-        field = '.'.join(path[1:])
+        return edit_setup(folder, value, name, '.'.join(path[1:]), cast(JsonValue, new))
     elif root == 'instr':
         if (
             '.' in path[0]
@@ -444,10 +445,18 @@ def edit(
         return update_song_entry(
             folder, value, root, path[0], parent | {path[1]: new}, friendly
         )
-    changed = project.updated_state(
+    return project.updated_state(
         folder, value, Section(root), name=name, edits={field: cast(JsonValue, new)}
     )
-    if root == 'setup' and path[1] in (*SETUP_ENTRIES, 'layout'):
+
+
+def edit_setup(
+    folder: Path, value: project.Project, name: str, field: str, new: JsonValue
+) -> project.Project:
+    changed = project.updated_state(
+        folder, value, Section.setup, name=name, edits={field: new}
+    )
+    if field.partition('.')[0] in (*SETUP_ENTRIES, 'layout'):
         project.validate_preview(
             folder,
             changed.model_copy(update={'current': name}),
@@ -550,7 +559,29 @@ def finish(
     *,
     confirm_changes: bool = False,
 ) -> None:
-    port = destination(request)
+    result = save_assignment(
+        folder,
+        previous,
+        value,
+        message,
+        destination(request),
+        project_cli.confirm,
+        confirm_changes=confirm_changes,
+    )
+    if result:
+        print(result, file=sys.stderr)
+
+
+def save_assignment(
+    folder: Path,
+    previous: project.Project,
+    value: project.Project,
+    message: str,
+    port: Path | None,
+    confirm: Callable[[str], bool],
+    *,
+    confirm_changes: bool = False,
+) -> str | None:
 
     def record() -> None:
         try:
@@ -573,15 +604,14 @@ def finish(
         record()
 
     with redirect_stdout(sys.stderr):
-        result = project_copy.copy(
+        return project_copy.copy(
             folder,
             port,
-            project_cli.confirm,
+            confirm,
             assignment=(previous, value),
             on_saved=saved,
             confirm_changes=confirm_changes,
         )
-    print(result, file=sys.stderr)
 
 
 def view(folder: Path, value: project.Project, root: str, path: list[str]) -> object:
@@ -924,7 +954,7 @@ def explain(root: str, path: list[str]) -> None:
     )
 
 
-SETUP_ENTRIES = ('patch_lists', 'pages', 'regions')
+SETUP_ENTRIES = ('patch_lists', 'pages', 'regions', 'values')
 LIVE = ('status', 'serial', 'history', 'default_firmware', 'contact_sync')
 HELP = {
     'setup': (
@@ -932,6 +962,7 @@ HELP = {
         'reads or edits it. Use setup.NAME = {} to add a setup, setup -= NAME '
         'to remove it, or setup.current += 1 / -= 1 to move through the setups. '
         'Assign a table to setup.NAME to change several fields at once. '
+        'Use setup.NAME.values.KEY.initial to change a starting value. '
         'Durations accept units such as "250 ms".'
     ),
     'instr': 'instr.NAME.channel = 1..16 or instr.NAME.controllers.NAME = 0..127',

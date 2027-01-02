@@ -17,6 +17,7 @@ struct Peer : TestPatchHardware, cntrl::Replies, TestStorage {
     unsigned display_width() const override { return 160; }
     unsigned display_height() const override { return 128; }
     unsigned display_count() const override { return 3; }
+    unsigned switch_capacity() const override { return 5; }
     const char *control_label(cntrl::ControlRole role) const override {
         const char *labels[] = {"A", "B", "C", "D", "E", "F"}; return labels[unsigned(role)];
     }

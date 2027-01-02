@@ -1,5 +1,6 @@
 """Portable song libraries with inline selections and live setup references."""
 
+import re
 import struct
 from copy import deepcopy
 from pathlib import Path
@@ -42,6 +43,7 @@ from . import (
 )
 from .data_files import validate_name
 from .usb_frames import Kind
+from .values import LABELS
 
 
 class SongLibraryError(ValueError):
@@ -132,6 +134,8 @@ class Library(models.BindingScope, frozen=True):
     instruments: dict[str, object] = Field(default_factory=dict)
     definitions: models.Definitions | None = None
     patches: dict[str, object] = Field(default_factory=dict)
+    counters: dict[str, models.Counter] = Field(default_factory=dict)
+    values: dict[str, models.ValueDefinition] = Field(default_factory=dict)
     midi: dict[str, object] | None = None
     fonts: dict[str, str] = Field(default_factory=dict)
     tag_styles: dict[str, models.Style] = Field(default_factory=dict)
@@ -209,6 +213,8 @@ def encode(
     if (
         values_for_source
         or library.patches
+        or library.counters
+        or library.values
         or library.midi is not None
         or library.bindings
     ):
@@ -226,6 +232,8 @@ def encode(
                 include={
                     'instruments',
                     'patches',
+                    'counters',
+                    'values',
                     'midi',
                     'fonts',
                     'tag_styles',
@@ -686,6 +694,8 @@ def _decode(data: bytes) -> Library:
                 context.update(preferences)
     instruments: dict[str, object] = {}
     definitions: dict[str, object] = {}
+    counter_definitions: dict[str, object] = {}
+    value_definitions: dict[str, object] = {}
     profiles: list[object] = []
     programs: list[object] = []
     fonts: dict[str, str] = {}
@@ -696,6 +706,18 @@ def _decode(data: bytes) -> Library:
     for index, source in enumerate(sources):
         exported = tomlkit.parse(resolved.export(source)).unwrap()
         prefix = f'source-{index}-' if len(sources) > 1 else ''
+        counter_definitions.update(
+            {
+                _qualified(prefix, k, 63): v
+                for k, v in exported.get('counters', {}).items()
+            }
+        )
+        value_definitions.update(
+            {
+                _qualified(prefix, k, 63): v
+                for k, v in exported.get('values', {}).items()
+            }
+        )
         if 'midi' in exported:
             if system_routes is None:
                 system_routes = {}
@@ -738,6 +760,10 @@ def _decode(data: bytes) -> Library:
                 )['bindings']
     context['instruments'] = instruments
     context['patches'] = definitions
+    if counter_definitions:
+        context['counters'] = counter_definitions
+    if value_definitions:
+        context['values'] = value_definitions
     context['fonts'] = fonts
     context['tag_styles'] = tags
     if system_routes is not None:
@@ -1045,6 +1071,13 @@ def _rebind(
     fonts: dict[str, str],
     declared_tags: set[str],
 ) -> dict[str, object]:
+    def label(match: re.Match[str]) -> str:
+        source, field = match.groups()
+        if source == 'value':
+            return '{value:' + _qualified(prefix, field, 63) + '}'
+        alias, separator, parameter = field.partition(':')
+        return '{midi:' + _qualified(prefix, alias, 31) + separator + parameter + '}'
+
     result = deepcopy(value)
     work = [result]
     while work:
@@ -1053,15 +1086,60 @@ def _rebind(
             item['midi'] = _rebind_routes(routes, prefix)
         if 'parent' in item:
             item['parent'] = _qualified(prefix, str(item['parent']), 63)
+        if isinstance(read := item.get('read'), str) and read not in (
+            'destination',
+            'trigger',
+        ):
+            item['read'] = _qualified(prefix, read, 63)
+        if isinstance(counter := item.get('counter'), str):
+            item['counter'] = _qualified(prefix, counter, 63)
+        if item.get('operation') in ('set', 'toggle', 'reset') and isinstance(
+            target := item.get('target'), str
+        ):
+            item['target'] = _qualified(prefix, target, 63)
         if 'instrument' in item and (
             item.get('type') == 'program-change' or 'parent' in item
         ):
             item['instrument'] = _qualified(prefix, str(item['instrument']), 31)
         elif 'patch' in item and not item.get('document'):
             item['patch'] = _qualified(prefix, str(item['patch']), 63)
+        for field in ('name', 'switch_label', 'scene_status', 'status'):
+            if isinstance(caption := item.get(field), str):
+                item[field] = LABELS.sub(label, caption)
         children = item.get('patches', [])
         if isinstance(children, list):
             work.extend(c for c in children if isinstance(c, dict))
+        for field in (
+            'then',
+            'else',
+            'value',
+            'program',
+            'condition',
+            'left',
+            'equal',
+            'below',
+            'above',
+            'at_most',
+            'at_least',
+            'known',
+            'not',
+            'on',
+            'off',
+            'cleanup',
+            'binding_view',
+            'enter',
+            'exit',
+            'action',
+            'shifted',
+        ):
+            if isinstance(child := item.get(field), dict):
+                work.append(child)
+        for field in ('all', 'any', 'steps'):
+            if isinstance(children := item.get(field), list):
+                work.extend(c for c in children if isinstance(c, dict))
+        for field in ('bindings', 'scene', 'gestures'):
+            if isinstance(children := item.get(field), dict):
+                work.extend(c for c in children.values() if isinstance(c, dict))
         tags = item.get('tags')
         if isinstance(tags, list):
             item['tags'] = [
@@ -1124,6 +1202,9 @@ def references(library: Library) -> list[str]:
         children = item.get('patches', [])
         if isinstance(children, list):
             work.extend(children)
+        for branch in ('then', 'else'):
+            if branch in item:
+                work.append(item[branch])
     return sorted(result)
 
 
@@ -1185,6 +1266,7 @@ def upload(client: transport.SetupClient, data: bytes, overwrite: bool) -> None:
     decode(data)
     data = binary_format.wrap(data, binary_format.Kind.songs)
     client.require_transfer(binary_format.Kind.songs)
+    client.require_setup_features(captured_setups(data))
     client.ok(f'CNTRL SONGS BEGIN {len(data)} {crc32(data):08x} {int(overwrite)}')
     for offset in range(0, len(data), client.connection.usb_block_size):
         client.send_data(

@@ -331,10 +331,134 @@ class MidiStream(Presentation, frozen=True):
     enabled: Annotated[bool, Field(strict=True)]
 
 
+class ValueDefinition(BaseModel, frozen=True):
+    initial: (
+        Annotated[bool, Field(strict=True)]
+        | Annotated[int, Field(strict=True, ge=-32768, le=32767)]
+    )
+    minimum: Annotated[int, Field(strict=True, ge=-32768, le=32767)] | None = None
+    maximum: Annotated[int, Field(strict=True, ge=-32768, le=32767)] | None = None
+
+    @model_validator(mode='after')
+    def limits(self) -> 'ValueDefinition':
+        if isinstance(self.initial, bool):
+            if self.minimum is not None or self.maximum is not None:
+                raise ValueError('flags do not have integer bounds')
+        elif (
+            self.minimum is None
+            or self.maximum is None
+            or not self.minimum <= self.initial <= self.maximum
+        ):
+            raise ValueError('integer values require minimum <= initial <= maximum')
+        return self
+
+    model_config = ConfigDict(extra='forbid')
+
+
+class ValueRead(BaseModel, frozen=True):
+    read: Annotated[str, Field(strict=True, min_length=1)] | None = None
+    counter: Annotated[str, Field(strict=True, min_length=1)] | None = None
+    instrument: Annotated[str, Field(strict=True, min_length=1)] | None = None
+    output: Annotated[str, Field(strict=True, min_length=1)] | None = None
+    channel: Annotated[int, Field(strict=True, ge=1, le=16)] | None = None
+    controller: Annotated[int, Field(strict=True, ge=0, le=127)] | StrictStr | None = (
+        None
+    )
+    program: Annotated[bool, Field(strict=True)] | None = None
+    resolution: Literal[7, 14] = 7
+    add: Annotated[int, Field(strict=True, ge=-32768, le=32767)] | None = None
+    minimum: Annotated[int, Field(strict=True, ge=-32768, le=32767)] | None = None
+    maximum: Annotated[int, Field(strict=True, ge=-32768, le=32767)] | None = None
+    unknown: (
+        Annotated[bool, Field(strict=True)]
+        | Annotated[int, Field(strict=True, ge=-32768, le=32767)]
+        | None
+    ) = None
+    boundary: Literal['clamp', 'wrap'] = 'clamp'
+
+    @model_validator(mode='after')
+    def source(self) -> 'ValueRead':
+        midi = self.controller is not None or self.program is not None
+        if sum((self.read is not None, self.counter is not None, midi)) != 1:
+            raise ValueError('a value read requires exactly one source')
+        if self.controller is not None and self.program is not None:
+            raise ValueError('a MIDI read selects one controller or the program')
+        if self.program is False:
+            raise ValueError('set program to true to read the MIDI program')
+        if not midi and any(
+            v is not None for v in (self.instrument, self.output, self.channel)
+        ):
+            raise ValueError('a MIDI route requires a controller or program')
+        if self.resolution == 14 and self.controller is None:
+            raise ValueError('14-bit resolution requires a MIDI controller')
+        if self.add is None and (
+            self.minimum is not None
+            or self.maximum is not None
+            or self.boundary == 'wrap'
+        ):
+            raise ValueError('step limits and boundary require add')
+        if (
+            self.minimum is not None
+            and self.maximum is not None
+            and self.minimum > self.maximum
+        ):
+            raise ValueError('minimum exceeds maximum')
+        return self
+
+    model_config = ConfigDict(extra='forbid')
+
+
+ValueOperand = (
+    Annotated[bool, Field(strict=True)]
+    | Annotated[int, Field(strict=True, ge=-32768, le=32767)]
+    | ValueRead
+)
+
+
+class Condition(BaseModel, frozen=True):
+    left: ValueOperand | None = None
+    equal: ValueOperand | None = None
+    below: ValueOperand | None = None
+    above: ValueOperand | None = None
+    at_most: ValueOperand | None = None
+    at_least: ValueOperand | None = None
+    known: ValueOperand | None = None
+    not_: Annotated['Condition | ValueOperand | None', Field(alias='not')] = None
+    all: (
+        Annotated[list['Condition | ValueOperand'], Field(min_length=1, max_length=255)]
+        | None
+    ) = None
+    any: (
+        Annotated[list['Condition | ValueOperand'], Field(min_length=1, max_length=255)]
+        | None
+    ) = None
+
+    @model_validator(mode='after')
+    def predicate(self) -> 'Condition':
+        comparisons = ('equal', 'below', 'above', 'at_most', 'at_least')
+        if (
+            sum(
+                getattr(self, k) is not None
+                for k in (*comparisons, 'known', 'not_', 'all', 'any')
+            )
+            != 1
+        ):
+            raise ValueError('a condition requires exactly one predicate')
+        if (self.left is not None) != any(
+            getattr(self, k) is not None for k in comparisons
+        ):
+            raise ValueError('comparisons require a left operand')
+        return self
+
+    model_config = ConfigDict(
+        extra='forbid', populate_by_name=True, serialize_by_alias=True
+    )
+
+
 class ProgramChange(Presentation, frozen=True):
     type: Literal['program-change']
     instrument: str | None = None
-    program: Annotated[int, Field(strict=True, ge=1, le=128)] | StrictStr
+    program: Annotated[int, Field(strict=True, ge=1, le=128)] | StrictStr | ValueRead
     volume: Annotated[int, Field(strict=True, ge=0, le=127)] | None = None
     pan: Annotated[int, Field(strict=True, ge=-64, le=63)] | None = None
     bank: Annotated[int, Field(strict=True, ge=0)] | None = None
@@ -353,12 +477,12 @@ class ControlChange(ChannelMessage, frozen=True):
     type: Literal['control-change']
     instrument: str | None = None
     controller: Annotated[int, Field(strict=True, ge=0, le=127)] | StrictStr
-    value: Annotated[int, Field(strict=True, ge=0, le=16383)] = 0
+    value: Annotated[int, Field(strict=True, ge=0, le=16383)] | ValueRead = 0
     resolution: Literal[7, 14] = Field(default=7, exclude_if=lambda v: v == 7)
 
     @model_validator(mode='after')
     def native_resolution(self) -> 'ControlChange':
-        if self.resolution == 7 and self.value > 127:
+        if self.resolution == 7 and isinstance(self.value, int) and self.value > 127:
             raise ValueError('7-bit CC value exceeds 127')
         if (
             self.resolution == 14
@@ -406,7 +530,7 @@ class SysEx(OutputMessage, frozen=True):
 
 class ChannelProgramChange(ChannelMessage, frozen=True):
     type: Literal['program-change']
-    program: Annotated[int, Field(strict=True, ge=1, le=128)]
+    program: Annotated[int, Field(strict=True, ge=1, le=128)] | ValueRead
 
 
 def program_address(value: object) -> str:
@@ -487,6 +611,29 @@ class ScrollCounter(Presentation, frozen=True):
     operation: Literal['scroll-counter']
     counter: str
     direction: Literal['forward', 'backward'] = 'forward'
+
+
+class ValueAction(Presentation, frozen=True):
+    operation: Literal['set', 'toggle', 'reset']
+    target: Annotated[str, Field(strict=True, min_length=1)]
+    value: ValueOperand | None = None
+
+    @model_validator(mode='after')
+    def assignment(self) -> 'ValueAction':
+        if (self.operation == 'set') != (self.value is not None):
+            raise ValueError('set requires a value and toggle and reset forbid one')
+        return self
+
+
+class Conditional(Presentation, frozen=True):
+    operation: Literal['if']
+    condition: Condition | ValueOperand
+    then: 'Patch'
+    else_: Annotated['Patch | None', Field(alias='else')] = None
+
+    model_config = ConfigDict(
+        extra='forbid', populate_by_name=True, serialize_by_alias=True
+    )
 
 
 class CounterMessage(ChannelMessage, frozen=True):
@@ -761,7 +908,9 @@ ConcretePatch = (
         | MidiStream
         | Relay
         | Keyboard
-        | ScrollCounter,
+        | ScrollCounter
+        | ValueAction
+        | Conditional,
         Field(discriminator='operation'),
     ]
     | Annotated[
@@ -1046,7 +1195,21 @@ class SwitchBinding(BaseModel, frozen=True):
 
 
 class SwitchAssignment(SwitchBinding, frozen=True):
-    button: Annotated[str, Field(min_length=1, max_length=31)]
+    button: Annotated[str, Field(min_length=1, max_length=31)] | None = None
+
+    @model_validator(mode='after')
+    def button_or_trigger(self) -> 'SwitchAssignment':
+        if self.button is None and (
+            self.trigger is None
+            or self.mode != 'press'
+            or self.enter is not None
+            or self.exit is not None
+        ):
+            raise ValueError(
+                'a switch without a button requires a MIDI trigger, press mode '
+                'and no hooks'
+            )
+        return self
 
 
 class TargetPulse(BaseModel, frozen=True):
@@ -1571,6 +1734,8 @@ class Setup(BindingScope, frozen=True):
             if v.output is None or v.channel is None:
                 raise ValueError('loop neutral values require output and channel')
             if isinstance(v, ControlChange):
+                if isinstance(v.value, ValueRead):
+                    raise ValueError('loop neutral values require literal values')
                 controller = v.controller_number
                 if controller in NON_NEUTRAL_CONTROLS:
                     raise ValueError('loop neutral values require continuous controls')
@@ -1704,6 +1869,7 @@ class Setup(BindingScope, frozen=True):
     tag_styles: dict[str, Style] = Field(default_factory=dict)
     parameters: dict[str, Parameter] = Field(default_factory=dict)
     counters: dict[str, Counter] = Field(default_factory=dict)
+    values: dict[str, ValueDefinition] = Field(default_factory=dict)
     switches: dict[str, object] = Field(default_factory=dict)
     multistates: dict[
         str, Annotated[list[Patch], Field(min_length=2)] | StateTransitions

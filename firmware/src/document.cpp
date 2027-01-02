@@ -1,6 +1,264 @@
 #include <cntrl/document.h>
+#include <cntrl/value_reader.h>
 
 namespace cntrl {
+namespace {
+enum class ReadType { invalid, integer, boolean };
+
+bool value_address_valid(unsigned kind, unsigned channel, unsigned controller) {
+    if (channel < 1 || channel > 16) return false;
+    if (kind == midi_cc7) return controller < 128;
+    if (kind == midi_cc14) return controller && controller < 32 && controller != 6;
+    return kind == midi_program && !controller;
+}
+
+bool decode_midi_label(const char *text, uint8_t (&address)[4]) {
+    if (std::strncmp(text, "{midi:", 6)) return false;
+    for (unsigned i = 0; i < 8; ++i) {
+        char ch = text[6 + i];
+        unsigned digit = ch >= '0' && ch <= '9' ? unsigned(ch - '0')
+            : ch >= 'a' && ch <= 'f' ? unsigned(ch - 'a') + 10 : 16;
+        if (digit >= 16) return false;
+        address[i / 2] = uint8_t((i % 2 ? unsigned(address[i / 2]) * 16 : 0) + digit);
+    }
+    return text[14] == '}' && address[0] < midi::max_routes
+        && value_address_valid(address[3], address[1], address[2]);
+}
+
+template<class CheckOutput>
+ReadType operand_valid(const uint8_t *p, const uint8_t *end, const uint8_t *records, unsigned value_count,
+                       const uint8_t *counters, unsigned counter_count, CheckOutput output,
+                       unsigned destination = 0, const ValueRange *target = nullptr, bool wrap_allowed = false) {
+    constexpr unsigned range = minimum_value | maximum_value;
+    constexpr unsigned arithmetic = add_value | range | wrap_value;
+    if (end - p < int(value_read_size) || p[0] > destination_value || (p[1] & ~(arithmetic | fallback_value))
+        || p[46] || p[47]) return ReadType::invalid;
+    const unsigned kind = p[0], flags = p[1], index = u16(p + 2);
+    const bool boolean = kind == literal_boolean
+        || (kind == named_value && index < value_count && records[index * value_definition_size + 64]);
+    if ((kind == literal_boolean && index > 1) || (kind == named_value && index >= value_count)
+        || (kind == counter_value && index >= counter_count) || (kind >= midi_cc7 && index)
+        || (kind == destination_value && !destination) || (boolean && (flags & arithmetic))
+        || (!(flags & add_value) && (flags & (range | wrap_value))) || ((flags & wrap_value) && !wrap_allowed)) return ReadType::invalid;
+    for (unsigned i = 0; i < 4; ++i)
+        if (!(flags & (1u << i)) && u16(p + 4 + i * 2)) return ReadType::invalid;
+    if (kind >= midi_cc7 && kind <= midi_program) {
+        if (!text_valid(p + 12, 32) || !output(p + 12)
+            || !value_address_valid(kind, p[44], p[45])) return ReadType::invalid;
+    } else {
+        for (unsigned i = 12; i < 46; ++i) if (p[i]) return ReadType::invalid;
+    }
+    ValueRange domain{INT16_MIN, INT16_MAX};
+    switch (kind == destination_value ? destination : kind) {
+    case literal_boolean: domain = {0, 1}; break;
+    case named_value: {
+        const auto *record = records + index * value_definition_size;
+        domain = {Values::minimum(record), Values::maximum(record)};
+        break;
+    }
+    case counter_value: {
+        const auto *record = counters + index * 104;
+        const int shift = record[96] >> 4 == 12;
+        domain = {record[99] + shift, record[100] + shift};
+        break;
+    }
+    case midi_cc7: case trigger_value: domain = {0, 127}; break;
+    case midi_cc14: domain = {0, 16383}; break;
+    case midi_program: domain = {1, 128}; break;
+    default: break;
+    }
+    if (flags & fallback_value) {
+        const int fallback = Values::number(p + 10);
+        if (fallback < domain.minimum || fallback > domain.maximum) return ReadType::invalid;
+    }
+    if (flags & add_value) {
+        const auto limits = target ? *target : domain;
+        const int low = flags & minimum_value ? Values::number(p + 6) : limits.minimum;
+        const int high = flags & maximum_value ? Values::number(p + 8) : limits.maximum;
+        if (low < limits.minimum || high > limits.maximum || low > high) return ReadType::invalid;
+    }
+    return boolean ? ReadType::boolean : ReadType::integer;
+}
+
+template<class ReadOperand>
+bool condition_valid(const uint8_t *&p, const uint8_t *end, unsigned depth, ReadOperand operand) {
+    if (p == end || depth >= 8) return false;
+    const unsigned op = *p++;
+    if (op <= 6) {
+        const auto left = operand(p, end);
+        if (left == ReadType::invalid) return false;
+        p += value_read_size;
+        if (op < 2) return op == 1 || left == ReadType::boolean;
+        const auto right = operand(p, end);
+        if (right != left || (op > 2 && left != ReadType::integer)) return false;
+        p += value_read_size;
+        return true;
+    }
+    if (op == 7) return condition_valid(p, end, depth + 1, operand);
+    if (op > 9 || p == end) return false;
+    const unsigned count = *p++;
+    if (!count) return false;
+    for (unsigned i = 0; i < count; ++i)
+        if (!condition_valid(p, end, depth + 1, operand)) return false;
+    return true;
+}
+
+#ifdef CNTRL_FLASH_ROUTINE
+CNTRL_FLASH_ROUTINE(document_trigger_contexts)
+#endif
+bool trigger_contexts_valid(const uint8_t *graph, unsigned browser_count, CheckedArray<uint8_t> &reads,
+                            const uint8_t *gestures, const uint8_t *hooks, const uint8_t *shifted,
+                            const PatchListPrograms &programs) {
+    if (reads.empty()) return true;
+    constexpr uint8_t reads_trigger = 1, with_event = 2, without_event = 4;
+    const unsigned count = reads.size(), switches = u16(graph + 10), named = u16(graph + 14);
+    const auto *browser = graph + 16 + count * 4;
+    const auto *assignments = browser + browser_count * 2;
+    const auto *names = assignments + switches * 72;
+    const auto *triggers = names + named * 66;
+    const bool have_triggers = triggers != graph + u32(graph + 16);
+    auto node = [&](unsigned index) { return graph + u32(graph + 16 + index * 4); };
+    CheckedArray<uint16_t> pending;
+    if (!pending.reserve(count)) return false;
+    for (uint8_t context : {without_event, with_event}) {
+        auto push = [&](unsigned index) {
+            if (index == 65535) return true;
+            if (index >= count || (context == without_event && (reads[index] & reads_trigger))) return false;
+            if (reads[index] & context) return true;
+            reads[index] |= context;
+            return pending.append(uint16_t(index)) != nullptr;
+        };
+        auto actions = [&](const uint8_t *indices, unsigned size) {
+            for (unsigned i = 0; i < size; ++i)
+                if (!push(u16(indices + i * 2))) return false;
+            return true;
+        };
+        for (unsigned i = 0; i < switches; ++i) {
+            const auto *record = assignments + i * 72;
+            const auto *trigger = have_triggers ? triggers + 4 + i * 5 : nullptr;
+            const bool incoming_cc = record[0] == 255 && trigger && trigger[0] != 255 && trigger[1] >> 4 == 11;
+            if (context == (incoming_cc ? with_event : without_event) && !actions(record + 2, 2)) return false;
+        }
+        if (context == without_event) {
+            if (!actions(browser, browser_count)) return false;
+            if (programs.size()) {
+                auto program = programs.first();
+                for (unsigned i = 0; i < programs.size(); ++i, program = program.next())
+                    if (!push(program.node())) return false;
+            }
+            for (unsigned i = 0; i < switches; ++i) {
+                if (gestures && !actions(gestures + i * gesture_record_size, gesture_event_count)) return false;
+                if (hooks && !actions(hooks + i * 5, 2)) return false;
+                if (shifted && !actions(shifted + i * shifted_action_size, 2 + gesture_event_count)) return false;
+            }
+            // Scene selection and the controls installed by a patch have their own
+            // invocations. They cannot inherit the initial switch's MIDI event.
+            for (unsigned i = 0; i < count; ++i) {
+                const auto *n = node(i), *p = n + 4;
+                if (n[0] != 10) continue;
+                if ((p[67] & 16) && !push(i)) return false;
+                if ((p[67] & 64) && !push(u16(p + u16(n + 2) - 2
+                    - ((p[67] & 4) ? 2 : 0) - ((p[67] & 8) ? 64 : 0)))) return false;
+                for (unsigned j = 0; j < p[66]; ++j) {
+                    const auto *record = p + 220 + j * binding_record_size;
+                    if (!actions(record + 2, 2) || !actions(record + 72, gesture_event_count)
+                        || !actions(record + binding_hooks_offset, 2)
+                        || !actions(record + binding_shifted_offset, 2 + gesture_event_count)) return false;
+                }
+            }
+        }
+        while (!pending.empty()) {
+            const auto *n = node(pending.back()), *p = n + 4;
+            pending.resize(pending.size() - 1);
+            if (n[0] == 5 && !actions(p + 2, u16(p))) return false;
+            if ((n[0] == 10 || n[0] == 12) && !push(u16(p))) return false;
+            if (n[0] == 24 && !actions(p, 2)) return false;
+            if (n[0] == 6 && u16(p) == 65535) {
+                for (unsigned i = 0; i < named; ++i) {
+                    const auto *name = names + i * 66;
+                    if (std::strcmp(reinterpret_cast<const char *>(p + 2), reinterpret_cast<const char *>(name))) continue;
+                    if (!push(u16(name + 64))) return false;
+                    break;
+                }
+            }
+        }
+    }
+    for (unsigned i = 0; i < count; ++i)
+        if ((reads[i] & reads_trigger) && !(reads[i] & with_event)) return false;
+    return true;
+}
+}
+
+#ifdef CNTRL_FLASH_ROUTINE
+CNTRL_FLASH_ROUTINE(document_value_field)
+#endif
+void Document::value_field(char *text, unsigned size, uint8_t kind, unsigned index,
+                           const uint8_t *midi_address, const DisplayValues &values) const {
+    uint8_t read[value_read_size] = {};
+    read[0] = kind;
+    binary::write16(read + 2, uint16_t(index));
+    if (midi_address) {
+        const auto *output = values.outputs.route(midi_address[0]);
+        if (!output || !output->output) { std::snprintf(text, size, "?"); return; }
+        std::snprintf(reinterpret_cast<char *>(read + 12), 32, "%s", output->name);
+        read[44] = midi_address[1]; read[45] = midi_address[2];
+    }
+    const auto result = read_value(read, *this, values.named, values.counters, values.midi_state, values.outputs);
+    if (result == midi::Parameter::unknown) std::snprintf(text, size, "?");
+    else if (kind == named_value && value(index)[64]) std::snprintf(text, size, "%s", result ? "true" : "false");
+    else std::snprintf(text, size, "%ld", static_cast<long>(result));
+}
+
+void Document::counter_field(char *text, unsigned size, unsigned index, const DisplayValues &values) const {
+    value_field(text, size, counter_value, index, nullptr, values);
+}
+
+#ifdef CNTRL_FLASH_ROUTINE
+CNTRL_FLASH_ROUTINE(document_value_text)
+#endif
+void Document::value_text(char *text, unsigned size, const char *source, const DisplayValues &values,
+                          int bank, int page, int tempo) const {
+    unsigned used = 0;
+    auto append = [&](const char *replacement) {
+        while (*replacement && used + 1 < size) text[used++] = *replacement++;
+    };
+    while (*source && used + 1 < size) {
+        char number[16];
+        if (tempo >= 0 && !std::strncmp(source, "\xef\x80\x80", 3)) {
+            if (tempo) std::snprintf(number, sizeof(number), "%d", tempo);
+            append(tempo ? number : "--"); source += 3;
+            continue;
+        }
+        if ((bank >= 0 && !std::strncmp(source, "{bank:03d}", 10))
+            || (page >= 0 && !std::strncmp(source, "{page}", 6))) {
+            const bool is_bank = source[1] == 'b';
+            std::snprintf(number, sizeof(number), is_bank ? "%03d" : "%d", (is_bank ? bank : page) + 1);
+            append(number); source += is_bank ? 10 : 6;
+            continue;
+        }
+        uint8_t address[4];
+        if (decode_midi_label(source, address)) {
+            value_field(number, sizeof(number), address[3], 0, address, values);
+            append(number); source += 15;
+            continue;
+        }
+        const bool named = !std::strncmp(source, "{value:", 7);
+        const bool counter_field = !std::strncmp(source, "{counters.", 10);
+        bool substituted = false;
+        if (named || counter_field) {
+            const char *name = source + (named ? 7 : 10);
+            const char *end = std::strchr(name, '}');
+            if (end) for (unsigned i = 0; i < (named ? value_count() : counters()); ++i) {
+                const auto *record = reinterpret_cast<const char *>(named ? value(i) : counter(i));
+                if (std::strlen(record) != unsigned(end - name) || std::strncmp(record, name, end - name)) continue;
+                value_field(number, sizeof(number), named ? named_value : counter_value, i, nullptr, values);
+                append(number); source = end + 1; substituted = true; break;
+            }
+        }
+        if (!substituted) text[used++] = *source++;
+    }
+    if (size) text[used] = 0;
+}
 
 #ifdef CNTRL_FLASH_ROUTINE
 CNTRL_FLASH_ROUTINE(document_load)
@@ -217,21 +475,41 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
         names += 6 + relay_count * 33;
     }
     unsigned counter_count = 0;
+    const uint8_t *counter_records = nullptr;
     if (names + 4 <= length && !std::memcmp(bytes + names, "CCNT", 4)) {
         if (length - names < 6) return false;
-        counter_count = u16(bytes + names + 4);
+        counter_count = u16(bytes + names + 4); counter_records = bytes + names + 6;
         if (!counter_count || counter_count > (length - names - 6) / 104) return false;
         for (unsigned i = 0; i < counter_count; ++i) {
-            const uint8_t *p = bytes + names + 6 + i * 104;
+            const uint8_t *p = counter_records + i * 104;
             if (!label_valid(p, 64) || !text_valid(p + 64, 32)
                 || !output_valid(effective_ports, p + 64, hardware, output_routes, flags)
                 || (p[96] >> 4 != 11 && p[96] >> 4 != 12) || p[97] > 127
                 || (p[96] >> 4 == 12 && p[97]) || p[99] > p[98] || p[98] > p[100]
                 || p[100] > 127 || !u16(p + 101) || u16(p + 101) == 32768 || p[103] > 1) return false;
             for (unsigned j = 0; j < i; ++j)
-                if (!std::strcmp(reinterpret_cast<const char *>(p), reinterpret_cast<const char *>(bytes + names + 6 + j * 104))) return false;
+                if (!std::strcmp(reinterpret_cast<const char *>(p), reinterpret_cast<const char *>(counter_records + j * 104))) return false;
         }
         names += 6 + counter_count * 104;
+    }
+    unsigned value_count = 0;
+    const uint8_t *value_records = nullptr;
+    if (names + 4 <= length && !std::memcmp(bytes + names, "CVAL", 4)) {
+        if (length - names < 6) return false;
+        value_count = u16(bytes + names + 4); value_records = bytes + names + 6;
+        if (value_count > (length - names - 6) / value_definition_size) return false;
+        for (unsigned i = 0; i < value_count; ++i) {
+            const auto *p = value_records + i * value_definition_size;
+            const int initial = Values::initial(p);
+            const int minimum = Values::minimum(p), maximum = Values::maximum(p);
+            const auto *name = reinterpret_cast<const char *>(p);
+            if (!label_valid(p, 64) || !std::strcmp(name, "destination") || !std::strcmp(name, "trigger")
+                || p[64] > 1 || minimum > initial || initial > maximum
+                || (p[64] && (minimum != 0 || maximum != 1))) return false;
+            for (unsigned j = 0; j < i; ++j)
+                if (!std::strcmp(name, reinterpret_cast<const char *>(value_records + j * value_definition_size))) return false;
+        }
+        names += 6 + value_count * value_definition_size;
     }
     unsigned streams = 0;
     if (names + 4 <= length && !std::memcmp(bytes + names, "CSTR", 4)) {
@@ -346,7 +624,10 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
         end += size;
     }
     unsigned graph = end;
-    if (!graph_valid(bytes, length, graph, ni, np, meta, nb, hardware, output_routes, input_routes, inputs, relay_records, relay_count, counter_count,looper != 0,effective_ports,flags)) return false;
+    CheckedArray<uint8_t> trigger_reads;
+    if (!graph_valid(bytes, length, graph, ni, np, meta, nb, hardware, output_routes, input_routes, inputs,
+                     relay_records, relay_count, counter_records, counter_count, looper != 0,
+                     value_records, value_count, effective_ports, flags, trigger_reads)) return false;
     if (program_scenes) {
         const auto *section = bytes + program_scenes;
         const unsigned node_count = u16(bytes + graph + 8);
@@ -402,7 +683,7 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
     if (has_hooks) {
         for (unsigned b = 0; b < 5; ++b) {
             const uint8_t *p = bytes + hooks + 4 + b * 5;
-            bool switch_assigned = b < switch_count;
+            bool switch_assigned = b < switch_count && bytes[switch_start + b * 72] != 255;
             for (unsigned j = 0; j < 2; ++j)
                 if (u16(p + j * 2) != 65535 && (!switch_assigned || u16(p + j * 2) >= u16(bytes + graph + 8))) return false;
             if (p[4] > 1 || (p[4] && u16(p) == 65535)) return false;
@@ -411,7 +692,8 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
     if (bytes[19] & 0x40) {
         for (unsigned b = 0; b < 5; ++b) {
             const uint8_t *p = bytes + gestures + b * gesture_record_size;
-            bool gesture_assigned = b < switch_count && bytes[switch_start + b * 72 + 1] == 0;
+            bool gesture_assigned = b < switch_count && bytes[switch_start + b * 72] != 255
+                && bytes[switch_start + b * 72 + 1] == 0;
             if (!gestures_valid(p, u16(bytes + graph + 8), gesture_assigned)) return false;
         }
     }
@@ -421,7 +703,7 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
             const uint8_t *record = b < switch_count ? bytes + switch_start + b * 72 : nullptr;
             bool configured = u16(p) != 65535;
             unsigned count = u16(bytes + graph + 8);
-            if (configured && (!record || record[1] >= switch_cycle_press || u16(p) >= count
+            if (configured && (!record || record[0] == 255 || record[1] >= switch_cycle_press || u16(p) >= count
                 || (record[1] == 0 ? u16(p + 2) != 65535 : u16(p + 2) >= count))) return false;
             if (!configured && u16(p + 2) != 65535) return false;
             if (!gestures_valid(p + 4, count, configured && record && record[1] == 0)) return false;
@@ -433,7 +715,10 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
     unsigned nt = u16(bytes + end + 8), page_bytes = u16(bytes + end + 10);
     unsigned page_start = styles + ns * 16, texts = page_start + page_bytes;
     if (!pages || texts > length) return false;
-    for (unsigned i = 0; i < switch_count; ++i) if (u16(bytes + switch_start + i * 72 + 70) >= pages) return false;
+    for (unsigned i = 0; i < switch_count; ++i) {
+        const auto *record = bytes + switch_start + i * 72;
+        if (record[0] == 255 ? u16(record + 70) != 65535 : u16(record + 70) >= pages) return false;
+    }
     unsigned contact_style = 0;
     for (unsigned i = 0; i < ns; ++i) {
         const auto *style = bytes + styles + i * 16;
@@ -444,14 +729,16 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
         if (!graphics_valid(style, hardware, false, contact_style ? contact_style_flag : 0)) return false;
     }
     unsigned cursor = page_start;
+    bool live_labels = false;
     for (unsigned i = 0; i < pages; ++i) {
         if (cursor >= texts || bytes[cursor] > max_lines) return false;
         unsigned count = bytes[cursor++];
         if (cursor + count * 8 > texts) return false;
         for (unsigned j = 0; j < count; ++j, cursor += 8) {
             const uint8_t *p = bytes + cursor;
-            if ((p[0] > 7 && (p[0] < 16 || p[0] > 25) && p[0] != 255)
+            if ((p[0] > 7 && (p[0] < 16 || p[0] > 26) && p[0] != 255)
                 || p[1] > 1 || u16(p + 2) >= ns || u16(p + 6) >= nt) return false;
+            live_labels |= p[0] == 26;
             if (contact_style == unsigned(u16(p + 2)) + 1) return false;
             const uint8_t *g = bytes + styles + u16(p + 2) * 16;
             if (u16(p + 4) < g[2] || u16(p + 4) >= hardware.display_width() - g[2]) return false;
@@ -463,6 +750,34 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
         unsigned size = u16(bytes + cursor); cursor += 2;
         if (!size || size > 64 || cursor + size > length || !label_valid(bytes + cursor, size)) return false;
         cursor += size;
+    }
+    if (live_labels) {
+        for (unsigned page = page_start; page < texts;) {
+            unsigned count = bytes[page++];
+            for (unsigned i = 0; i < count; ++i, page += 8) {
+                if (bytes[page] != 26) continue;
+                unsigned index = u16(bytes + page + 6), position = texts;
+                while (index--) position += 2 + u16(bytes + position);
+                const auto *label = reinterpret_cast<const char *>(bytes + position + 2);
+                uint8_t address[4];
+                if (decode_midi_label(label, address) && !label[15]) {
+                    if (!(output_routes & (1u << address[0]))
+                        || !output_mask_valid(1u << address[0], effective_ports, flags, hardware)) return false;
+                } else {
+                    if (std::strncmp(label, "{value:", 7)) return false;
+                    const char *name = label + 7, *end = std::strchr(name, '}');
+                    if (!end || end[1]) return false;
+                    bool found = false;
+                    for (unsigned j = 0; j < value_count; ++j) {
+                        const auto *record = reinterpret_cast<const char *>(value_records + j * value_definition_size);
+                        if (std::strlen(record) == unsigned(end - name) && !std::strncmp(record, name, end - name)) {
+                            found = true; break;
+                        }
+                    }
+                    if (!found) return false;
+                }
+            }
+        }
     }
     const unsigned source_length = u32(bytes + end + 12);
     if (source_length > length - cursor) return false;
@@ -547,6 +862,9 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
     if (next != np) return false;
     auto patch_list_programs = PatchListPrograms::from_setup(serialized, serialized_length, persistent.offset + length);
     if (!patch_list_programs.valid(ni, u16(bytes + graph + 8), pages)) return false;
+    if (!trigger_contexts_valid(bytes + graph, np, trigger_reads,
+        bytes[19] & 0x40 ? bytes + gestures : nullptr, has_hooks ? bytes + hooks + 4 : nullptr,
+        has_shifted ? bytes + shifted + 4 : nullptr, patch_list_programs)) return false;
     data_ = serialized; length_ = serialized_length; core_ = persistent.offset;
     core_length_ = length; opaque_ = persistent.opaque;
     instruments_ = ni; patch_lists_ = nc; patches_ = np;
@@ -556,6 +874,7 @@ bool Document::load(const uint8_t *bytes, unsigned length, const Hardware &hardw
     graph_ = graph + core_; streams_ = streams ? streams + core_ : 0;
     pickup_ = pickup ? pickup + core_ : 0; looper_ = looper ? looper + core_ : 0;
     loop_reset_ = loop_reset ? loop_reset + core_ : 0;
+    live_labels_ = live_labels;
     globals_ = globals; explicit_fields_ = explicit_fields;
     global_mask_offset_ = persistent.auxiliary_record_offset;
     return true;
@@ -605,22 +924,28 @@ CNTRL_FLASH_ROUTINE(document_graph_valid)
 bool Document::graph_valid(const uint8_t *bytes, unsigned document_length, unsigned start,
                         unsigned instruments, unsigned browser_count, unsigned metadata,
                         unsigned mappings, const Hardware &hardware, unsigned output_routes, unsigned input_routes, unsigned input_count,
-                        const uint8_t *relay_records, unsigned relay_count, unsigned counter_count, bool looper,
-                        const uint8_t *ports, uint8_t flags) {
+                        const uint8_t *relay_records, unsigned relay_count,
+                        const uint8_t *counter_records, unsigned counter_count, bool looper,
+                        const uint8_t *value_records, unsigned value_count,
+                        const uint8_t *ports, uint8_t flags, CheckedArray<uint8_t> &trigger_reads) {
     if (start > document_length || document_length - start < 16 || std::memcmp(bytes + start, "CPAT", 4)) return false;
     const uint8_t *g = bytes + start;
     unsigned size = u32(g + 4), count = u16(g + 8), switches = u16(g + 10), named = u16(g + 14);
     unsigned browser = 16 + count * 4, assignments = browser + browser_count * 2;
     unsigned names = assignments + switches * 72, first = names + named * 66;
-    if (size > document_length - start || size < first || u16(g + 12) != browser_count
-        || switches > 5 || switches > hardware.switch_capacity()) return false;
+    if (size > document_length - start || size < first || u16(g + 12) != browser_count || switches > 5) return false;
     for (unsigned i = 0; i < browser_count; ++i) if (u16(g + browser + i * 2) >= count) return false;
-    unsigned buttons = 0;
+    unsigned buttons = 0, physical_switches = 0;
     for (unsigned i = 0; i < switches; ++i) {
         const uint8_t *s = g + assignments + i * 72;
-        if (s[0] >= input_count || s[0] == hardware.control_input(ControlRole::back) || (buttons & (1u << s[0]))
-            || !label_valid(s + 6, 64) || !switch_actions_valid(g, size, count, s)) return false;
-        buttons |= 1u << s[0];
+        if (!label_valid(s + 6, 64) || !switch_actions_valid(g, size, count, s)) return false;
+        if (s[0] == 255) {
+            if (s[1] != switch_press || u16(s + 70) != 65535) return false;
+        } else {
+            if (s[0] >= input_count || s[0] == hardware.control_input(ControlRole::back) || (buttons & (1u << s[0]))
+                || ++physical_switches > hardware.switch_capacity()) return false;
+            buttons |= 1u << s[0];
+        }
     }
     for (unsigned i = 0; i < named; ++i) {
         const uint8_t *n = g + names + i * 66;
@@ -631,15 +956,19 @@ bool Document::graph_valid(const uint8_t *bytes, unsigned document_length, unsig
     if (count && u32(g + 16) != first) {
         const unsigned length = 4 + switches * 5;
         if (!switches || size - first < length || std::memcmp(g + first, "CTRG", 4)) return false;
-        for (unsigned i = 0; i < switches; ++i)
-            if (!trigger_valid(g + first + 4 + i * 5, g[assignments + i * 72 + 1], input_routes)) return false;
+        for (unsigned i = 0; i < switches; ++i) {
+            const auto *trigger = g + first + 4 + i * 5, *record = g + assignments + i * 72;
+            if (!trigger_valid(trigger, record[1], input_routes) || (record[0] == 255 && trigger[0] == 255)) return false;
+        }
         first += length;
-    }
+    } else if (physical_switches != switches) return false;
+    auto output = [&](const uint8_t *name) { return output_valid(ports, name, hardware, output_routes, flags); };
     for (unsigned i = 0; i < count; ++i) {
         unsigned offset = u32(g + 16 + i * 4);
         if (offset != first || offset > size || size - offset < 4) return false;
         const uint8_t *n = g + offset, *p = n + 4;
         unsigned length = u16(n + 2);
+        bool needs_trigger = false;
         if (length > size - offset - 4) return false;
         first = offset + 4 + length;
         switch (n[0]) {
@@ -821,6 +1150,37 @@ bool Document::graph_valid(const uint8_t *bytes, unsigned document_length, unsig
                 if (p[j] && (p[j] < 4 || p[j] > 115 || (j > 2 && (!p[j - 1] || p[j] <= p[j - 1])))) return false;
             }
             break;
+        case 22: {
+            if (n[1] > 2 || length != (n[1] ? 2 : 2 + value_read_size) || u16(p) >= value_count) return false;
+            const auto *target = value_records + u16(p) * value_definition_size;
+            const auto type = target[64] ? ReadType::boolean : ReadType::integer;
+            const ValueRange limits{Values::minimum(target), Values::maximum(target)};
+            if (n[1] == 1 && type != ReadType::boolean) return false;
+            if (!n[1] && operand_valid(p + 2, p + length, value_records, value_count,
+                                       counter_records, counter_count, output, 0, &limits, true) != type) return false;
+            needs_trigger = !n[1] && p[2] == trigger_value;
+            break;
+        }
+        case 23: {
+            const ValueRange limits = n[1] == 0 ? ValueRange{0, 127} : n[1] == 1 ? ValueRange{0, 16383} : ValueRange{1, 128};
+            if (n[1] > 2 || length != 34 + value_read_size || !text_valid(p, 32) || !output(p)
+                || !value_address_valid(n[1] + midi_cc7, p[32], p[33])
+                || operand_valid(p + 34, p + length, value_records, value_count,
+                                 counter_records, counter_count, output, n[1] + midi_cc7, &limits) != ReadType::integer) return false;
+            needs_trigger = p[34] == trigger_value;
+            break;
+        }
+        case 24: {
+            if (n[1] || length < 5 || u16(p) >= count || (u16(p + 2) != 65535 && u16(p + 2) >= count)) return false;
+            const uint8_t *condition = p + 4, *end = p + length;
+            auto operand = [&](const uint8_t *read, const uint8_t *limit) {
+                const auto type = operand_valid(read, limit, value_records, value_count, counter_records, counter_count, output);
+                needs_trigger |= type != ReadType::invalid && read[0] == trigger_value;
+                return type;
+            };
+            if (!condition_valid(condition, end, 0, operand) || condition != end) return false;
+            break;
+        }
         case 19:
             if (n[1] || length != 67 || (p[0] != 0 && p[0] != 2) || u16(p + 65) >= i
                 || (p[0] ? !text_valid(p + 1, 64) : p[1] != 0)) return false;
@@ -844,6 +1204,10 @@ bool Document::graph_valid(const uint8_t *bytes, unsigned document_length, unsig
             }
             break;
         default: return false;
+        }
+        if (needs_trigger) {
+            if (trigger_reads.empty() && !trigger_reads.resize(count)) return false;
+            trigger_reads[i] = 1;
         }
     }
     if (first != size) return false;

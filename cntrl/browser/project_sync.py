@@ -57,17 +57,26 @@ def catalogue(client: transport.SetupClient) -> list[str]:
 
 def song_changes(host: songs.Library, pedal: songs.Library) -> list[Change]:
     changes = []
-    for field in ('songs', 'setlists', 'patches', 'instruments', 'fonts', 'tag_styles'):
+    for field in (
+        'songs',
+        'setlists',
+        'patches',
+        'instruments',
+        'fonts',
+        'tag_styles',
+        'values',
+        'counters',
+    ):
         local, remote = (
             getattr(library, field)
             if field in ('patches', 'instruments', 'fonts')
             else {
-                name: style.model_dump(
+                name: definition.model_dump(
                     mode='json', exclude_none=True, exclude_defaults=True
                 )
-                for name, style in library.tag_styles.items()
+                for name, definition in getattr(library, field).items()
             }
-            if field == 'tag_styles'
+            if field in ('tag_styles', 'values', 'counters')
             else {
                 item.name: item.model_dump(
                     mode='json', exclude_none=True, exclude_defaults=True

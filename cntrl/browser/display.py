@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from tomlkit.exceptions import ParseError
 
 from ..fonts.catalogue import UI_FONTS
-from . import formatting, graphics, models
+from . import formatting, graphics, models, values
 
 
 class DisplayPatch(BaseModel, frozen=True):
@@ -38,6 +38,7 @@ def compile_display(
     source_snapshots: dict[Path, bytes] | None = None,
     include_artwork: bool = True,
     binding_images: list[str] | None = None,
+    value_compiler: values.ValueCompiler | None = None,
 ) -> tuple[list[bytes], list[list[int]], bytes]:
     if show.fill_in_styles and show.seed is None:
         # Persist the one-time choice so downloaded configurations recompile to
@@ -63,7 +64,17 @@ def compile_display(
     )
     named_fields = {k for p in patches for k in p.values if k.startswith('names.')}
     counter_fields = {f'counters.{n}' for n in show.counters}
-    overlap = set(show.parameters) & (set(FIELDS) | named_fields | counter_fields)
+    if value_compiler is None:
+        value_compiler = values.ValueCompiler(show, target, show.values, show.counters)
+    value_fields = {
+        n: value_compiler.label(n)
+        for p in show.patch_views.values()
+        for n in p.fields
+        if n.startswith(('value:', 'midi:'))
+    }
+    overlap = set(show.parameters) & (
+        set(FIELDS) | named_fields | counter_fields | set(value_fields)
+    )
     if overlap:
         raise ValueError(f'duplicate field definitions: {sorted(overlap)}')
     for name, page in show.patch_views.items():
@@ -77,6 +88,7 @@ def compile_display(
             - named_fields
             - set(show.parameters)
             - counter_fields
+            - set(value_fields)
         )
         if unknown:
             raise ValueError(f'patch_views.{name}: unknown fields {sorted(unknown)}')
@@ -96,8 +108,8 @@ def compile_display(
         raise ValueError('\n'.join(errors))
     base = show.style
     requests: list[tuple[int, str, models.Style, int, int, int]] = []
-    counter_names: dict[int, str] = {}
-    counter_texts: dict[int, list[str]] = {}
+    dynamic_names: dict[int, str] = {}
+    dynamic_texts: dict[int, list[str]] = {}
     instances: list[list[int]] = []
     contexts: list[str] = []
     paired_lines: list[list[int]] = []
@@ -133,6 +145,7 @@ def compile_display(
                     not n.startswith('switch.')
                     and n not in show.parameters
                     and n not in counter_fields
+                    and n not in value_fields
                     and FIELDS.get(n) not in range(16, 22)
                     for n in page.fields
                 )
@@ -150,12 +163,30 @@ def compile_display(
             lines: list[int] = []
             for name in page.fields:
                 parameter = show.parameters.get(name)
-                code = 24 if name in counter_fields else FIELDS.get(name, CONSTANT)
+                switch_text = (
+                    patch.values.get('switch.name') if name == 'switch.name' else None
+                )
+                dynamic_switch = isinstance(switch_text, str) and values.LABELS.search(
+                    switch_text
+                )
+                code = (
+                    24
+                    if name in counter_fields
+                    else 26
+                    if name in value_fields or dynamic_switch
+                    else FIELDS.get(name, CONSTANT)
+                )
                 if code == 0 and patch.live_list_name:
                     code = 25
                 value = (
-                    show.counters[name[9:]].initial
+                    value_compiler.sample_template(switch_text, '0', '?')
+                    if dynamic_switch and isinstance(switch_text, str)
+                    else show.counters[name[9:]].initial
                     if code == 24
+                    else show.values[name[6:]].initial
+                    if code == 26 and name.startswith('value:')
+                    else '?'
+                    if code == 26
                     else parameter.value
                     if parameter
                     else ', '.join(patch.effective_tags)
@@ -199,11 +230,34 @@ def compile_display(
                 contexts.append(f'{patch.context}, field {name}')
                 lines.append(len(requests))
                 if code == 24:
-                    counter_names[len(requests)] = name[9:]
+                    dynamic_names[len(requests)] = name[9:]
                     counter = show.counters[name[9:]]
-                    counter_texts[len(requests)] = [
+                    dynamic_texts[len(requests)] = [
                         str(i) for i in range(counter.minimum, counter.maximum + 1)
                     ]
+                elif code == 26:
+                    if dynamic_switch and isinstance(switch_text, str):
+                        dynamic_names[len(requests)] = switch_text
+                        dynamic_texts[len(requests)] = [
+                            value_compiler.sample_template(switch_text, n, f)
+                            for n in '0123456789'
+                            for f in ('true', 'false', '?')
+                        ]
+                    elif name.startswith('value:'):
+                        dynamic_names[len(requests)] = value_fields[name]
+                        definition = show.values[name[6:]]
+                        minimum, maximum = values.definition_range(definition)
+                        dynamic_texts[len(requests)] = (
+                            ['true', 'false']
+                            if isinstance(definition.initial, bool)
+                            else [str(minimum), str(maximum), '?']
+                        )
+                    else:
+                        dynamic_names[len(requests)] = value_fields[name]
+                        dynamic_texts[len(requests)] = [
+                            '?',
+                            '16383' if name.endswith(':14') else '128',
+                        ]
                 requests.append(
                     (
                         code,
@@ -235,7 +289,7 @@ def compile_display(
     choices = [
         graphics.font_choice(
             name,
-            counter_texts.get(i, list(SWITCH_STATES) if c == 22 else [t]),
+            dynamic_texts.get(i, list(SWITCH_STATES) if c == 22 else [t]),
             target,
             p,
             n,
@@ -306,7 +360,7 @@ def compile_display(
             styles.append(key)
         left, width = graphics.bounds(text, metrics)
         x = pad + (target.display_width - 2 * pad - width) // 2 - left
-        encoded = counter_names.get(index, text).encode('utf-8') + b'\0'
+        encoded = dynamic_names.get(index, text).encode('utf-8') + b'\0'
         if encoded not in texts:
             texts.append(encoded)
         records.append(
@@ -387,10 +441,12 @@ def compile_display(
             for n, w in models.SwitchAssignment.model_validate(v)
             .model_dump(exclude_none=True)
             .items()
-            if n in ('name', 'style')
+            if n in ('name', 'switch_label', 'style')
         }
         for k, v in show.switches.items()
     }
+    if value_compiler.label_controllers:
+        source['value_label_controllers'] = value_compiler.label_controllers
     source['patch_metadata'] = patch_metadata or {}
     if show.fonts:
         source['fonts'] = show.fonts
@@ -705,7 +761,7 @@ def read_source(data: bytes, offset: int) -> dict[str, object]:
 
 MAX_LINES = 16
 CONSTANT = 255
-DYNAMIC_FIELDS = (2, 3, 4, 5, 16, 17, 18, 19, 20, 21, 22, 23, 24)
+DYNAMIC_FIELDS = (2, 3, 4, 5, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26)
 DISPLAY_NAMES = ('next', 'sent', 'undo')
 LINE = struct.Struct('<BBHHH')
 HEADER = struct.Struct('<4sHHHHI')

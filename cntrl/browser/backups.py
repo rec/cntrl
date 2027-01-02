@@ -1054,6 +1054,13 @@ def restore_setups(
         client.require_transfer(
             *kinds, features=tuple(features), recovery=not active_ready
         )
+        client.require_setup_features(
+            [
+                *combined.values(),
+                *songs.captured_setups(library),
+                *(songs.captured_setups(undo) if undo else []),
+            ]
+        )
         for key, data in fonts.items():
             client.copy_font(key, data)
         for p in _glob(folder / 'movies', '*.cnsa'):

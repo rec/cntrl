@@ -369,6 +369,10 @@ public:
     cntrl::midi::Bridge::Delivery patch_delivery(unsigned owner) const override { return bridge_.delivery(owner); }
     void cancel_patch(unsigned owner) override { bridge_.cancel_owner(owner); }
     const cntrl::midi::MidiState *midi_state() const override { return &cntrl::midi::Sink::state(); }
+    bool can_read_output(const char *name) const override {
+        const auto *output = midi_outputs().find(name);
+        return output && bridge_.ready_for_patch_read(output->route);
+    }
     bool play_midi_file(unsigned owner, const cntrl::midi::PlayMidiFilePatch &settings) override {
         return midi_files.play(owner, settings);
     }

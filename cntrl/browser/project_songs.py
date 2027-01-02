@@ -9,7 +9,7 @@ from zlib import crc32
 from pydantic import JsonValue
 
 from ..file_lock import writer_lock
-from . import data_files, device_globals, models, project, songs
+from . import data_files, device_globals, models, project, songs, values
 from .setup_sync_store import digest, replace, save_asset
 from .state import Layer, Section
 
@@ -122,10 +122,23 @@ def resolve(folder: Path, value: project.Project) -> songs.Library:
             raise songs.SongLibraryError(
                 'The setup and songs use different definitions.'
             )
+        needed_values, needed_counters = values.sources(patches)
         library = library.model_copy(
             update={
                 'patches': combine(library.patches, patches),
                 'definitions': library.definitions or settings.definitions,
+                'values': combine(
+                    library.values,
+                    {k: v for k, v in settings.values.items() if k in needed_values},
+                ),
+                'counters': combine(
+                    library.counters,
+                    {
+                        k: v
+                        for k, v in settings.counters.items()
+                        if k in needed_counters
+                    },
+                ),
             }
         )
     return library
@@ -229,11 +242,11 @@ def prepare(folder: Path, target: models.Target, storage: Path) -> bytes | None:
     assets: dict[int, bytes] = {}
     movies: dict[int, bytes] = {}
     library = encode(folder, resolve(folder, value), target, assets, movies)
-    for kind, extension, values in [
+    for kind, extension, files in [
         ('fonts', 'cfont', assets),
         ('movies', 'cnsa', movies),
     ]:
-        for key, data in values.items():
+        for key, data in files.items():
             path = storage / 'cntrl' / kind / f'{key:08x}.{extension}'
             if not path.exists():
                 save_asset(path, data)
@@ -248,7 +261,7 @@ def journal(library: bytes) -> bytes:
     return prefix + struct.pack('<I', crc32(prefix)) + library + b'DONE'
 
 
-def combine(original: dict[str, object], added: dict[str, object]) -> dict[str, object]:
+def combine[T](original: dict[str, T], added: dict[str, T]) -> dict[str, T]:
     for name in original.keys() & added.keys():
         if original[name] != added[name]:
             raise songs.SongLibraryError(

@@ -224,6 +224,7 @@ def deploy_setups(
             binary_format.Kind.setup, binary_format.Kind.bundle, status=status
         )
         compiled = bundle.setups
+        client.require_setup_features(compiled.values())
         existing = {e.name.lower(): e.name for e in client.catalogue()}
         errors = [
             f'{n}: setup exists; use --overwrite/-o'

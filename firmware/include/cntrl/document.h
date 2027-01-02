@@ -24,6 +24,7 @@ constexpr unsigned gesture_event_count = 12;
 constexpr unsigned gesture_debounce_offset = gesture_event_count * 2;
 constexpr unsigned gesture_record_size = gesture_debounce_offset + 8;
 constexpr unsigned shifted_action_size = 4 + gesture_record_size;
+constexpr unsigned value_definition_size = 71;
 constexpr unsigned binding_hooks_offset = 72 + gesture_record_size;
 constexpr unsigned binding_shifted_offset = binding_hooks_offset + 5;
 constexpr unsigned binding_record_size = binding_shifted_offset + shifted_action_size;
@@ -81,6 +82,12 @@ inline bool label_valid(const uint8_t *p, unsigned length) {
 
 class Document {
 public:
+    struct DisplayValues {
+        const Counters *counters;
+        const Values *named;
+        const midi::MidiState *midi_state;
+        midi::Outputs outputs;
+    };
     bool load(const uint8_t *bytes, unsigned length, const Hardware &hardware);
     bool load(const uint8_t *bytes, unsigned length, const Hardware &hardware, const GlobalSettings::Values *globals);
     bool valid() const { return data_ != nullptr; }
@@ -192,6 +199,8 @@ public:
     const uint8_t *data() const { return data_; }
     unsigned core_offset() const { return core_; }
     unsigned core_length() const { return core_length_; }
+    uint32_t setup_identity() const { return u32(data_ + core_ + 20); }
+    bool has_live_labels() const { return live_labels_; }
     uint32_t artwork_generation() const { return artwork_ ? u32(data_ + core_ + 20) : 0; }
     const uint8_t *contact_style() const { return contact_style_ ? data_ + styles_ + (contact_style_ - 1) * 16 : nullptr; }
     const uint8_t *artwork_section() const { return artwork_ ? data_ + artwork_ : nullptr; }
@@ -240,6 +249,11 @@ public:
     const uint8_t *counter_section() const { return relay_section() + (relay_count() ? 6 + relay_count() * 33 : 0); }
     unsigned counters() const { return !std::memcmp(counter_section(), "CCNT", 4) ? u16(counter_section() + 4) : 0; }
     const uint8_t *counter(unsigned index) const { return counter_section() + 6 + index * 104; }
+    unsigned value_count() const {
+        const auto *section = value_section();
+        return std::memcmp(section, "CVAL", 4) ? 0 : u16(section + 4);
+    }
+    const uint8_t *value(unsigned index) const { return value_section() + 6 + index * value_definition_size; }
     unsigned page_ram2() const { return u32(data_ + metadata() + scrolling_offset + 8); }
     uint32_t names_signature() const { return u32(data_ + metadata() + scrolling_offset + 12); }
     uint8_t brightness() const { return uint8_t(setting(0, data_[core_ + 18])); }
@@ -289,7 +303,8 @@ public:
         return u16(p) != 65535 ? p : nullptr;
     }
     const uint8_t *pickup_section() const {
-        const uint8_t *end = counter_section() + (counters() ? 6 + counters() * 104 : 0);
+        const uint8_t *end = value_section();
+        if (!std::memcmp(end, "CVAL", 4)) end += 6 + u16(end + 4) * value_definition_size;
         if (!std::memcmp(end, "CSTR", 4)) end += u32(end + 4);
         return end;
     }
@@ -380,54 +395,20 @@ public:
         }
         return true;
     }
-    void page(Pane &view, unsigned index, unsigned slot, bool already_sent, const Counters *values = nullptr) const {
+    void page(Pane &view, unsigned index, unsigned slot, bool already_sent, const DisplayValues &values = {}) const {
         unsigned page = u16(patch(index) + 76 + slot * 2);
         if (page == learned_patch_page) learned_patch_view(view, index, slot, already_sent);
         else page_record(view, page, index, already_sent, "", values);
     }
-#ifdef CNTRL_FLASH_ROUTINE
-    CNTRL_FLASH_ROUTINE(document_counter_text)
-#endif
-    void counter_text(char *text, unsigned size, const char *source, const Counters &values, int bank = -1, int page = -1, int tempo = -1) const {
-        unsigned used = 0;
-        while (*source && used + 1 < size) {
-            if (tempo >= 0 && !std::strncmp(source, "\xef\x80\x80", 3)) {
-                char number[12] = "--";
-                if (tempo) std::snprintf(number, sizeof(number), "%d", tempo);
-                for (const char *p = number; *p && used + 1 < size; ++p) text[used++] = *p;
-                source += 3;
-                continue;
-            }
-            bool substituted = false;
-            if ((bank >= 0 && !std::strncmp(source, "{bank:03d}", 10)) || (page >= 0 && !std::strncmp(source, "{page}", 6))) {
-                const bool is_bank = source[1] == 'b';
-                char number[12]; std::snprintf(number, sizeof(number), is_bank ? "%03d" : "%d", (is_bank ? bank : page) + 1);
-                for (const char *p = number; *p && used + 1 < size; ++p) text[used++] = *p;
-                source += is_bank ? 10 : 6; substituted = true;
-            }
-            if (!std::strncmp(source, "{counters.", 10)) {
-                const char *end = std::strchr(source + 10, '}');
-                if (end) for (unsigned i = 0; i < counters(); ++i) {
-                    const uint8_t *c = counter(i);
-                    if (std::strlen(reinterpret_cast<const char *>(c)) != unsigned(end - source - 10)
-                        || std::strncmp(reinterpret_cast<const char *>(c), source + 10, end - source - 10)) continue;
-                    char number[8];
-                    std::snprintf(number, sizeof(number), "%u", values.value(u32(data_ + core_ + 20), i, c[98]) + (c[96] >> 4 == 12));
-                    for (const char *p = number; *p && used + 1 < size; ++p) text[used++] = *p;
-                    source = end + 1; substituted = true; break;
-                }
-            }
-            if (!substituted) text[used++] = *source++;
-        }
-        if (size) text[used] = 0;
-    }
+    void value_text(char *text, unsigned size, const char *source, const DisplayValues &values,
+                    int bank = -1, int page = -1, int tempo = -1) const;
     static ScreenGraphics read_graphics(const uint8_t *p) {
         return {p[0], p[1], p[2], 0, u16(p + 4), u16(p + 6), u16(p + 8), u16(p + 10), u32(p + 12)};
     }
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(document_page_record)
 #endif
-    void page_record(Pane &view, unsigned page, unsigned index, bool already_sent, const char *state = "", const Counters *values = nullptr) const {
+    void page_record(Pane &view, unsigned page, unsigned index, bool already_sent, const char *state = "", const DisplayValues &values = {}) const {
         const uint8_t *p = data_ + pages_;
         while (page--) p += 1 + p[0] * 8;
         unsigned count = *p++;
@@ -442,7 +423,7 @@ public:
                 }
             }
             line.x = u16(p + 4);
-            line.centered = (p[0] >= 2 && p[0] <= 5) || (p[0] >= 16 && p[0] <= 24);
+            line.centered = (p[0] >= 2 && p[0] <= 5) || (p[0] >= 16 && p[0] <= 26);
             line.stippled = already_sent && p[1];
             if (p[0] == 22) std::snprintf(line.text, sizeof(line.text), "%s", state);
             else field_text(line.text, sizeof(line.text), p[0], index, u16(p + 6), values);
@@ -499,6 +480,10 @@ private:
     const uint8_t *endpoint_section() const {
         return movie_section() + 8 + 4 * (movies(false) + movies(true));
     }
+    const uint8_t *value_section() const {
+        const uint8_t *section = counter_section();
+        return std::memcmp(section, "CCNT", 4) ? section : section + 6 + u16(section + 4) * 104;
+    }
     static bool gestures_valid(const uint8_t *p, unsigned count, bool assigned);
     static void read_clock(PageSettings &settings, const uint8_t *p) {
         for (unsigned i = PageSettings::clock_outputs; i < PageSettings::count; ++i, p += 2) settings.words[i] = u16(p);
@@ -508,8 +493,10 @@ private:
     static bool graph_valid(const uint8_t *bytes, unsigned document_length, unsigned start,
                             unsigned instruments, unsigned browser_count, unsigned metadata,
                             unsigned mappings, const Hardware &hardware, unsigned output_routes, unsigned input_routes, unsigned input_count,
-                            const uint8_t *relay_records, unsigned relay_count, unsigned counter_count, bool looper,
-                            const uint8_t *ports, uint8_t flags);
+                            const uint8_t *relay_records, unsigned relay_count,
+                            const uint8_t *counter_records, unsigned counter_count, bool looper,
+                            const uint8_t *value_records, unsigned value_count,
+                            const uint8_t *ports, uint8_t flags, CheckedArray<uint8_t> &trigger_reads);
     static bool output_valid(const uint8_t *modes, const uint8_t *output, const Hardware &hardware, unsigned allowed = 0xffff, uint8_t flags = 255) {
         auto name = reinterpret_cast<const char *>(output);
         auto *route = hardware.midi_outputs().find(name);
@@ -541,7 +528,7 @@ private:
 #ifdef CNTRL_FLASH_ROUTINE
     CNTRL_FLASH_ROUTINE(document_field_text)
 #endif
-    void field_text(char *text, unsigned size, unsigned code, unsigned index, unsigned literal, const Counters *values) const {
+    void field_text(char *text, unsigned size, unsigned code, unsigned index, unsigned literal, const DisplayValues &values) const {
         const uint8_t *p = patch(index);
         const uint8_t *source = data_ + texts_;
         while (literal--) source += 2 + u16(source);
@@ -550,9 +537,12 @@ private:
             for (unsigned i = 0; i < counters(); ++i) {
                 const uint8_t *c = counter(i);
                 if (std::strcmp(reinterpret_cast<const char *>(c), reinterpret_cast<const char *>(source))) continue;
-                unsigned value = values ? values->value(u32(data_ + core_ + 20), i, c[98]) : c[98];
-                std::snprintf(text, size, "%u", value + (c[96] >> 4 == 12)); return;
+                counter_field(text, size, i, values); return;
             }
+            return;
+        }
+        if (code == 26) {
+            value_text(text, size, reinterpret_cast<const char *>(source), values);
             return;
         }
         if (u16(p) == 65535 && code >= 2 && code <= 6) return;
@@ -579,10 +569,13 @@ private:
         }
         std::snprintf(text, size, "%s", reinterpret_cast<const char *>(source));
     }
+    void value_field(char *text, unsigned size, uint8_t kind, unsigned index,
+                     const uint8_t *midi_address, const DisplayValues &values) const;
+    void counter_field(char *text, unsigned size, unsigned index, const DisplayValues &values) const;
     const uint8_t *data_ = nullptr;
     unsigned length_ = 0, instruments_ = 0, patch_lists_ = 0, patches_ = 0;
     unsigned core_ = 0, core_length_ = 0;
-    bool opaque_ = false;
+    bool opaque_ = false, live_labels_ = false;
     uint16_t contact_style_ = 0;
     static constexpr unsigned contact_style_flag = 0x80;
     unsigned styles_ = 0, pages_ = 0, texts_ = 0, artwork_ = 0;

@@ -493,6 +493,48 @@ def send_selected_patch(session: backend.Session) -> None:
     session.advance(650_000)
 
 
+def test_live_values_and_conditions_appear_next_to_midi(
+    backend_files: BackendFiles, tmp_path: Path
+) -> None:
+    source = control_setup(70)
+    volume = {'output': 'din', 'channel': 1, 'controller': 7}
+    source['values'] = {'saved': {'initial': 80, 'minimum': 0, 'maximum': 127}}
+    source['patches'] = {
+        'control': {
+            'patches': [
+                dict(volume, value=70),
+                dict(volume, value={'read': 'destination', 'add': 5}),
+                {'operation': 'set', 'target': 'saved', 'value': volume},
+                {
+                    'operation': 'if',
+                    'condition': {'left': {'read': 'saved'}, 'below': 100},
+                    'then': dict(volume, value={'read': 'saved'}),
+                    'else': dict(volume, value=100),
+                },
+            ]
+        }
+    }
+    setup = tmp_path / 'setup.bin'
+    write_bundle({'Live': source}, backend_files.target, setup)
+    before = setup.read_bytes()
+    with backend.Session(
+        backend_files.layout,
+        backend_files.target,
+        backend_files.executable,
+        tmp_path / 'storage',
+        setup,
+    ) as session:
+        send_selected_patch(session)
+        assert [e.data for e in session.messages if e.kind == 'midi'] == [
+            bytes((0xB0, 7, v)) for v in (70, 75, 75)
+        ]
+        trace = [e.message for e in session.messages if e.kind == 'value']
+        assert any('din ch 1 CC 7 = 70' in s for s in trace)
+        assert any('set saved = 75' in s for s in trace)
+        assert any(s.endswith('then') for s in trace)
+    assert setup.read_bytes() == before
+
+
 def test_font_replacement_changes_rendering_without_recompiling(
     backend_files: BackendFiles, tmp_path: Path
 ) -> None:

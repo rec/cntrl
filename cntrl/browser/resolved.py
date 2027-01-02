@@ -30,6 +30,7 @@ from . import (
     page_settings,
     pickup,
     relay_outputs,
+    values,
 )
 from .compiler_wire import (
     BINDING_HOOKS_OFFSET,
@@ -83,6 +84,7 @@ def refresh_memory(data: bytes, fonts: dict[int, bytes], *, target: Target) -> b
         + len(input_labels(data)) * inputs.RECORD.size
     )
     cursor = counters.section_end(data, relay_outputs.section_end(data, cursor))
+    cursor = values.section_end(data, cursor)
     end = midi_processing.section_end(data, cursor)
     streams = data[cursor:end]
     cursor = loop_reset.section_end(data, pickup.section_end(data, end))
@@ -104,6 +106,7 @@ def refresh_memory(data: bytes, fonts: dict[int, bytes], *, target: Target) -> b
         + midi_processing.estimate_ram(streams, endpoint_count=len(endpoints))
         + looper.estimate_ram(loop)
         + arpeggiator.estimate_ram(arp)
+        + values.estimate_ram(settings.values)
         + banked.estimate_ram(settings.pages, max(len(data) + 28, len(saved)))
     )
     address = metadata + METADATA.size - 8
@@ -367,6 +370,7 @@ def _sections(data: bytes) -> tuple[int, int, int]:
     cursor += inputs.HEADER.size + len(labels) * inputs.RECORD.size
     cursor = relay_outputs.section_end(data, cursor)
     cursor = counters.section_end(data, cursor)
+    cursor = values.section_end(data, cursor)
     cursor = midi_processing.section_end(data, cursor)
     cursor = pickup.section_end(data, cursor)
     cursor = loop_reset.section_end(data, cursor)
@@ -473,6 +477,7 @@ def arm_memory(data: bytes) -> dict[str, int]:
         input_offset + inputs.HEADER.size + len(input_labels(data)) * inputs.RECORD.size
     )
     cursor = counters.section_end(data, relay_outputs.section_end(data, cursor))
+    cursor = values.section_end(data, cursor)
     cursor = loop_reset.section_end(
         data, pickup.section_end(data, midi_processing.section_end(data, cursor))
     )
@@ -485,8 +490,8 @@ def arm_memory(data: bytes) -> dict[str, int]:
         end = section.section_end(data, cursor)
         if end != cursor:
             settings = data[cursor:end]
-            values = section.CONFIG.unpack_from(settings)
-            channels, selected_inputs = values[2:4] if name == 'looper' else values[5:7]
+            config = section.CONFIG.unpack_from(settings)
+            channels, selected_inputs = config[2:4] if name == 'looper' else config[5:7]
             contexts = channels.bit_count() * sum(
                 1 if e.transport == 'physical' else 16
                 for e in endpoints
@@ -575,6 +580,9 @@ def _decode(data: bytes) -> dict[str, object]:
     source.pop('patch_tags', None)
     source.pop('artwork_sources', None)
     authored_switches = cast(dict[str, object], source.pop('switches', {}))
+    label_controllers = cast(
+        dict[str, object], source.pop('value_label_controllers', {})
+    )
     local_names = cast(dict[str, list[str]], source.pop('instrument_patches', {}))
     list_options = cast(
         dict[str, dict[str, object]], source.pop('patch_list_options', {})
@@ -764,8 +772,9 @@ def _decode(data: bytes) -> dict[str, object]:
     if relays := relay_outputs.unpack(data, relay_offset):
         result['relays'] = relays
     counter_offset = relay_outputs.section_end(data, relay_offset)
+    value_offset = counters.section_end(data, counter_offset)
     pickup_offset = midi_processing.section_end(
-        data, counters.section_end(data, counter_offset)
+        data, values.section_end(data, value_offset)
     )
     looper_offset = pickup.section_end(data, pickup_offset)
     if pickup_offset != looper_offset:
@@ -787,18 +796,25 @@ def _decode(data: bytes) -> dict[str, object]:
         result['counters'] = {
             k: v.model_dump(exclude_none=True) for k, v in definitions.items()
         }
+    if named_values := values.unpack(data, value_offset):
+        result['values'] = {
+            k: v.model_dump(exclude_none=True) for k, v in named_values.items()
+        }
     instruments: dict[str, dict[str, object]] = {}
     profiles: list[dict[str, object]] = []
     for i in range(ni):
         address = 76 + i * 68
         identity = meta + METADATA.size + i * 64
         instrument, profile = _text(data, identity, 32), _text(data, identity + 32, 32)
-        instruments[_text(data, address, 32)] = {
+        alias = _text(data, address, 32)
+        instruments[alias] = {
             'instrument': instrument,
             'profile': profile,
             'channel': data[address + 64] + 1,
             'output': _text(data, address + 32, 32),
         }
+        if alias in label_controllers:
+            instruments[alias]['controllers'] = label_controllers[alias]
         banks: dict[str, object] = {}
         for j in range(nb):
             index, bank, msb, lsb = struct.unpack_from(
@@ -844,7 +860,7 @@ def _decode(data: bytes) -> dict[str, object]:
     for i in range(nc):
         address = 76 + ni * 68 + i * 68
         start, count = struct.unpack_from('<HH', data, address + 64)
-        values: list[dict[str, object]] = []
+        entries: list[dict[str, object]] = []
         recipe = automatic.get(i)
         for position in range(start, start + count):
             root = roots[position]
@@ -862,14 +878,14 @@ def _decode(data: bytes) -> dict[str, object]:
             ):
                 cache = 76 + ni * 68 + nc * 68 + position * 82
                 value['display_name'] = _text(data, cache + 12, 64)
-            values.append(value)
+            entries.append(value)
         name = _text(data, address, 64)
         if recipe is not None:
             patch_lists[name] = recipe | list_options.get(name, {})
         elif name in list_options:
-            patch_lists[name] = list_options[name] | {'patches': values}
+            patch_lists[name] = list_options[name] | {'patches': entries}
         else:
-            patch_lists[name] = values
+            patch_lists[name] = entries
     result['patch_lists'] = patch_lists
     switches: dict[str, object] = {}
     keys = list(authored_switches)
@@ -884,7 +900,7 @@ def _decode(data: bytes) -> dict[str, object]:
         value = {
             k: v
             for k, v in cast(dict[str, object], original).items()
-            if k in ('name', 'style')
+            if k in ('name', 'switch_label', 'style')
         }
         if has_triggers:
             route, status, number, expected, consume = struct.unpack_from(
@@ -909,7 +925,12 @@ def _decode(data: bytes) -> dict[str, object]:
                 if consume:
                     trigger['consume'] = True
                 value['trigger'] = trigger
-        value['button'] = labels[button]
+        if button != 255:
+            value['button'] = labels[button]
+        elif 'trigger' not in value:
+            raise binary_format.DocumentFormatError(
+                'MIDI-only switch requires a trigger'
+            )
         value.update(
             switch_actions(
                 mode,
@@ -1123,7 +1144,62 @@ def _patch(
         # Export the actual program when an edit changes its program address
         # or clears an inherited setting (TOML has no null override).
     value = {k: v for k, v in properties.items() if not k.startswith('_')}
-    if kind == 20:
+    if kind in (22, 23, 24):
+        counter_offset, value_offset = values.definition_offsets(
+            data, _sections(data)[2]
+        )
+        definitions = values.unpack(data, value_offset)
+        counter_names = list(counters.unpack(data, counter_offset))
+        end = cursor + size
+        if kind == 22:
+            if flags > 2 or size != 2 + (values.READ.size if flags == 0 else 0):
+                raise binary_format.DocumentFormatError('invalid named value action')
+            target = struct.unpack_from('<H', data, cursor)[0]
+            if target >= len(definitions):
+                raise binary_format.DocumentFormatError(
+                    'unknown named value action target'
+                )
+            value.update(
+                operation=('set', 'toggle', 'reset')[flags],
+                target=list(definitions)[target],
+            )
+            if flags == 0:
+                value['value'] = values.decode_operand(
+                    data, cursor + 2, definitions, counter_names
+                )
+        elif kind == 23:
+            if flags > 2 or size != values.DESTINATION.size + values.READ.size:
+                raise binary_format.DocumentFormatError('invalid MIDI value action')
+            output, channel, controller = values.DESTINATION.unpack_from(data, cursor)
+            parameter = values.decode_operand(
+                data, cursor + values.DESTINATION.size, definitions, counter_names
+            )
+            value.update(output=values.text_field(output), channel=channel)
+            if flags == 2:
+                value.update(type='program-change', program=parameter)
+            else:
+                value.update(
+                    type='control-change', controller=controller, value=parameter
+                )
+                if flags == 1:
+                    value['resolution'] = 14
+        else:
+            if flags or size <= values.CONDITIONAL.size:
+                raise binary_format.DocumentFormatError('invalid conditional action')
+            then, otherwise = values.CONDITIONAL.unpack_from(data, cursor)
+            predicate = values.decode_condition(
+                data, cursor + values.CONDITIONAL.size, end, definitions, counter_names
+            )
+            value.update(
+                operation='if',
+                condition=predicate,
+                then=_patch(data, offset, then, metadata, ancestors | {index}, labels),
+            )
+            if otherwise != 65535:
+                value['else'] = _patch(
+                    data, offset, otherwise, metadata, ancestors | {index}, labels
+                )
+    elif kind == 20:
         if flags or size != 8 or data[cursor] > 1:
             raise binary_format.DocumentFormatError('invalid keyboard action')
         value.update(

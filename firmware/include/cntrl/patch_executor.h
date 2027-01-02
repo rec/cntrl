@@ -3,6 +3,7 @@
 #include "document.h"
 #include "midi_file.h"
 #include "checked_array.h"
+#include "value_reader.h"
 
 namespace cntrl {
 namespace midi { class MidiFiles; }
@@ -25,6 +26,7 @@ struct PatchOutputs {
     virtual midi::Bridge::Delivery patch_delivery(unsigned owner) const = 0;
     virtual void cancel_patch(unsigned owner) = 0;
     virtual const midi::MidiState *midi_state() const { return nullptr; }
+    virtual bool can_read_output(const char *) const { return true; }
     virtual unsigned display_tempo() const { return 0; }
     virtual bool state(unsigned operation, uint32_t value) = 0;
     virtual bool banked(const Document &, unsigned) { return false; }
@@ -105,9 +107,13 @@ public:
         return outputs_.state(patch.operation, patch.value);
     }
 
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_start)
+#endif
     bool start(const Document &document, unsigned node, bool persistent = false, bool selection = false,
-               bool leave_scene = false) {
+               bool leave_scene = false, uint8_t trigger = 255) {
         if (!resume(document, node, 0, 0, persistent)) return false;
+        trigger_ = trigger;
         leaving_scene_ = leave_scene || selection;
         if (selection && !outputs_.select_midi_streams(document_, root_))
             return fail(ui::i18n::Message::cannot_select_midi_streams);
@@ -122,6 +128,9 @@ public:
             return fail(ui::i18n::Message::cannot_select_midi_streams);
         return true;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_describe)
+#endif
     bool describe(const Document &document, unsigned node) {
         if (busy() || !document.valid()) return false;
         reset();
@@ -141,6 +150,9 @@ public:
     }
     // Reconstruct the traversal without replaying completed effects. The caller
     // consumes its durable continuation before this method dispatches anything.
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_resume)
+#endif
     bool resume(const Document &document, unsigned node, unsigned completed, uint32_t fingerprint,
                 bool persistent = false, bool bindings_only = false) {
         if (busy()) return false;
@@ -155,16 +167,25 @@ public:
         if (!document_.valid()) return fail(ui::i18n::Message::invalid_patch_root);
         hash(checksum(document_.data(), document_.length()));
         if (!push(&document_, node)) return false;
-        unsigned leaves = 0;
+        unsigned linear_leaves = 0, examined_bindings = 0;
+        bool branch_seen = false;
         while (depth_) {
             const uint8_t *n = next_leaf(true);
             if (!n) { if (status_ == Status::failed) return false; break; }
+            while (!branch_seen && examined_bindings < binding_count_)
+                branch_seen = !bindings_[examined_bindings++].document;
             if (persistent && (n[0] == 4 || n[0] == 10 || n[0] == 12 || n[0] == 17 || (n[0] == 3 && (n[4] == 9 || n[4] == 10 || n[4] == 13))))
                 return fail(ui::i18n::Message::persistent_switch_context);
+            // A firmware visit saves a count of completed leaves. That count
+            // is reproducible only before any branch could change the path.
+            if (n[0] == 4 && branch_seen)
+                return fail(ui::i18n::Message::invalid_executable_patch,
+                            "A firmware visit must occur before any conditional patch in the sequence");
             if (!collect(n, *frames_[depth_ - 1].document)) return false;
-            ++leaves; advance_leaf();
+            if (!branch_seen) ++linear_leaves;
+            advance_leaf();
         }
-        if (completed > leaves || (fingerprint && fingerprint != fingerprint_))
+        if (completed > linear_leaves || (fingerprint && fingerprint != fingerprint_))
             return fail(ui::i18n::Message::patch_sources_changed);
         outputs_.validation_context(*this, false); validating_ = false;
         if (!push(&document_, root_)) return false;
@@ -221,6 +242,12 @@ public:
         const char *output = nullptr;
         const uint8_t *bytes = nullptr; unsigned length = 0;
         switch (n[0]) {
+        case 22:
+            write_value(*frames_[depth_ - 1].document, n[1], p);
+            return;
+        case 23:
+            send_value(*frames_[depth_ - 1].document, n[1], p);
+            return;
         case 20: {
             KeyboardKeys keys;
             keys.modifiers = p[1]; std::memcpy(keys.keys, p + 2, 6);
@@ -245,9 +272,9 @@ public:
             if (!outputs_.available(output)) { fail(ui::i18n::Message::midi_output_unavailable); return; }
             auto *state = hardware_.counters.state(u32(document.data() + document.core_offset() + 20), u16(p));
             if (!state) { fail(ui::i18n::Message::counter_memory_unavailable); return; }
-            int value = state->value + (p[35] == 1 ? 1 : p[35] == 2 ? -1 : 0);
             const int minimum = definition[99], maximum = definition[100];
-            if (p[35]) value = p[36] ? (value > maximum ? minimum : value < minimum ? maximum : value) : std::clamp(value, minimum, maximum);
+            const int value = p[35] ? bounded_step(state->value, p[35] == 1 ? 1 : -1, minimum, maximum, p[36])
+                                    : state->value;
             program_[0] = (definition[96] & 0xf0) | (p[34] - 1);
             length = definition[96] >> 4 == 12 ? 2 : 3;
             program_[1] = length == 2 ? uint8_t(value) : definition[97]; program_[2] = uint8_t(value);
@@ -372,12 +399,19 @@ private:
     bool describing_ = false;
     bool retain_counters_ = false;
     bool retained_owner_ = false;
+    uint8_t trigger_ = 255;
+    bool ambiguous_preview_ = false;
 
     void reset() {
         leaving_scene_ = false;
         bindings_only_ = false;
+        trigger_ = 255;
+        ambiguous_preview_ = false;
         cancel(); error_ = ui::i18n::Message(ui::i18n::message_count); root_ = completed_ = resource_count_ = binding_count_ = binding_cursor_ = 0; started_ = false; state_complete_ = true;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_finish)
+#endif
     void finish(Status status) {
         status_ = status;
         if (validating_) {
@@ -394,13 +428,16 @@ private:
             counter_pins_.clear();
         }
     }
-    bool fail(ui::i18n::Message message) {
+    bool fail(ui::i18n::Message message, const char *detail = nullptr) {
         if (file_waiting_) outputs_.cancel_midi_file(owner_);
         file_waiting_ = false;
         if (waiting_) outputs_.cancel_patch(owner_);
-        waiting_ = false; error_ = message; hardware_.error(ui::i18n::text(message));
+        waiting_ = false; error_ = message; hardware_.error(detail ? detail : ui::i18n::text(message));
         finish(Status::failed); return false;
     }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_push)
+#endif
     bool push(const Document *document, unsigned node) {
         if (node >= document->nodes()) return fail(ui::i18n::Message::invalid_patch_node);
         for (unsigned i = 0; i < depth_; ++i)
@@ -414,6 +451,9 @@ private:
         return true;
     }
     void hash(uint32_t value) { fingerprint_ = (fingerprint_ ^ value) * 16777619u; }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_next_leaf)
+#endif
     const uint8_t *next_leaf(bool validating) {
         while (depth_) {
             Frame &f = frames_[depth_ - 1];
@@ -431,6 +471,8 @@ private:
                 if (f.child == 2 || bindings_only_) { --depth_; continue; }
                 ++f.child;
                 if (!push(document, u16(p))) return nullptr;
+            } else if (n[0] == 24 && !describing_) {
+                if (!visit_condition(f, p, validating)) return nullptr;
             } else if (n[0] == 5) {
                 unsigned count = u16(p);
                 if (f.child == count) { --depth_; continue; }
@@ -451,8 +493,11 @@ private:
                 if (node < 0) { fail(ui::i18n::Message::referenced_patch_missing); return nullptr; }
                 if (!push(document, unsigned(node))) return nullptr;
             } else {
-                if (validating && !describing_ && n[0] == 3 && !outputs_.preview_state(p[0], u32(p + 1))) {
-                    fail(ui::i18n::Message::invalid_application_operation); return nullptr;
+                if (validating && !describing_ && n[0] == 3) {
+                    if (!outputs_.preview_state(p[0], u32(p + 1))) {
+                        fail(ui::i18n::Message::invalid_application_operation); return nullptr;
+                    }
+                    if (p[0] >= 3 && p[0] <= 6) record_preview_move();
                 }
                 return n;
             }
@@ -473,11 +518,227 @@ private:
             const Binding &binding = bindings_[binding_cursor_++];
             document = binding.document; node = binding.node; return true;
         }
+        if (ambiguous_preview_)
+            return fail(ui::i18n::Message::invalid_selected_patch_binding,
+                        "Browser selection depends on conditional navigation. Reference a named patch instead.");
         if (!outputs_.selection(operation, document, node)) return fail(ui::i18n::Message::no_patch_selected);
+        if (operation == 8 && node != 65535) record_preview_move();
         if (binding_count_ == bindings_.size() && !bindings_.resize(binding_count_ + 1)) return fail(ui::i18n::Message::patch_binding_memory_exhausted);
         bindings_[binding_count_++] = {document, node, operation};
         if (node != 65535) hash(checksum(document->data(), document->length()));
         return true;
+    }
+    // Validation has one browser cursor. A navigation move made while
+    // preparing a branch is safe until validation leaves that branch.
+    void record_preview_move() {
+        for (unsigned i = 0; i < depth_; ++i) {
+            const auto &frame = frames_[i];
+            if (frame.document->node(frame.node)[0] == 24)
+                bindings_[frame.child >> 2].operation = 1;
+        }
+    }
+    // Reserve both branches in traversal order. The marker stores the first
+    // binding after each branch so execution can skip the one it does not take.
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_visit_condition)
+#endif
+    bool visit_condition(Frame &frame, const uint8_t *payload, bool validating) {
+        const auto *document = frame.document;
+        if (validating) {
+            if (!frame.child) {
+                if (binding_count_ == bindings_.size() && !bindings_.resize(binding_count_ + 1))
+                    return fail(ui::i18n::Message::patch_binding_memory_exhausted);
+                frame.child = (binding_count_ << 2) | 1;
+                bindings_[binding_count_++] = {nullptr, 0, 0};
+                return push(document, u16(payload));
+            }
+            auto &marker = bindings_[frame.child >> 2];
+            ambiguous_preview_ |= marker.operation != 0;
+            if ((frame.child & 3) == 1) {
+                marker.node = binding_count_;
+                ++frame.child;
+                if (u16(payload + 2) != 65535) return push(document, u16(payload + 2));
+            }
+            marker.operation = binding_count_;
+        } else if (!frame.child) {
+            if (binding_cursor_ >= binding_count_ || bindings_[binding_cursor_].document)
+                return fail(ui::i18n::Message::invalid_selected_patch_binding);
+            const auto marker = binding_cursor_++;
+            frame.child = (marker << 2) | 3;
+            const auto *expression = payload + 4;
+            const uint8_t *missing = nullptr;
+            const int result = condition(*document, expression, missing);
+            hardware_.value_event(*document, frame.node, nullptr, result);
+            if (result == midi::Parameter::unknown) report_missing(*document, missing);
+            else {
+                if (!result) binding_cursor_ = bindings_[marker].node;
+                const auto node = u16(payload + (result ? 0 : 2));
+                if (node != 65535) return push(document, node);
+            }
+            binding_cursor_ = bindings_[marker].operation;
+        } else binding_cursor_ = bindings_[frame.child >> 2].operation;
+        --depth_;
+        return true;
+    }
+
+    int source_value(const Document &document, const uint8_t *read, const ValueDestination *destination = nullptr) const {
+        return read_value_source(read, document, &hardware_.values, &hardware_.counters,
+            outputs_.midi_state(), hardware_.midi_outputs(),
+            trigger_ == 255 ? midi::Parameter::unknown : trigger_, destination);
+    }
+
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_condition)
+#endif
+    int condition(const Document &document, const uint8_t *&expression, const uint8_t *&missing, bool evaluate = true) {
+        const auto operation = *expression++;
+        if (operation <= 6) {
+            auto operand = [&]() {
+                const auto *read = expression;
+                expression += value_read_size;
+                if (!evaluate) return 0;
+                const auto raw = source_value(document, read);
+                hardware_.value_event(document, frames_[depth_ - 1].node, read, raw);
+                const auto range = value_range(read, document);
+                bool limited = false;
+                const auto result = adjust_value(read, raw, range.minimum, range.maximum, limited);
+                if (operation != 1 && result == midi::Parameter::unknown) missing = read;
+                return result;
+            };
+            const int left = operand();
+            if (operation == 0) return left;
+            if (operation == 1) return left != midi::Parameter::unknown;
+            const int right = operand();
+            if (left == midi::Parameter::unknown || right == midi::Parameter::unknown) return midi::Parameter::unknown;
+            switch (operation) {
+            case 2: return left == right;
+            case 3: return left < right;
+            case 4: return left > right;
+            case 5: return left <= right;
+            default: return left >= right;
+            }
+        }
+        if (operation == 7) {
+            const auto result = condition(document, expression, missing, evaluate);
+            return result == midi::Parameter::unknown ? result : !result;
+        }
+        const unsigned count = *expression++;
+        const int deciding = operation == 9;
+        bool decided = false, unknown = false;
+        for (unsigned i = 0; i < count; ++i) {
+            const auto result = condition(document, expression, missing, evaluate && !decided);
+            decided |= result == deciding;
+            unknown |= result == midi::Parameter::unknown;
+        }
+        return decided ? deciding : unknown ? midi::Parameter::unknown : !deciding;
+    }
+
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_report_missing_value)
+#endif
+    void report_missing(const Document &document, const uint8_t *read, const ValueDestination *destination = nullptr) {
+        char source[80] = {};
+        const char *output = reinterpret_cast<const char *>(read + 12);
+        switch (read[0]) {
+        case named_value: std::snprintf(source, sizeof(source), "%s", reinterpret_cast<const char *>(document.value(u16(read + 2)))); break;
+        case counter_value: std::snprintf(source, sizeof(source), "%s", reinterpret_cast<const char *>(document.counter(u16(read + 2)))); break;
+        case trigger_value: std::snprintf(source, sizeof(source), "MIDI trigger"); break;
+        case destination_value:
+            if (!destination) std::snprintf(source, sizeof(source), "MIDI destination");
+            else if (destination->parameter.kind == midi::Parameter::program)
+                std::snprintf(source, sizeof(source), "%s channel %u program", destination->output, destination->parameter.channel + 1u);
+            else std::snprintf(source, sizeof(source), "%s channel %u CC %u", destination->output,
+                               destination->parameter.channel + 1u, unsigned(destination->parameter.address));
+            break;
+        case midi_program: std::snprintf(source, sizeof(source), "%s channel %u program", output, unsigned(read[44])); break;
+        default: std::snprintf(source, sizeof(source), "%s channel %u CC %u", output, unsigned(read[44]), unsigned(read[45])); break;
+        }
+        char message[128];
+        std::snprintf(message, sizeof(message), "Patch %u skipped: unknown value (%s)", frames_[depth_ - 1].node, source);
+        hardware_.error(message);
+    }
+
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_write_value)
+#endif
+    void write_value(const Document &document, unsigned operation, const uint8_t *payload) {
+        const unsigned index = u16(payload);
+        const auto *definition = document.value(index);
+        const int initial = Values::initial(definition);
+        const auto setup = document.setup_identity();
+        int value = initial;
+        if (operation == 1) value = !hardware_.values.read(setup, index, initial);
+        if (!operation) {
+            const auto *read = payload + 2;
+            const auto raw = source_value(document, read);
+            hardware_.value_event(document, frames_[depth_ - 1].node, read, raw);
+            bool limited = false;
+            value = adjust_value(read, raw, Values::minimum(definition), Values::maximum(definition), limited);
+            if (value == midi::Parameter::unknown) {
+                report_missing(document, read);
+                complete_leaf();
+                return;
+            }
+        }
+        if (value < Values::minimum(definition) || value > Values::maximum(definition)) {
+            fail(ui::i18n::Message::invalid_executable_patch);
+            return;
+        }
+        if (!hardware_.values.write(setup, index, value)) {
+            fail(ui::i18n::Message::patch_memory_unavailable);
+            return;
+        }
+        hardware_.value_event(document, frames_[depth_ - 1].node, nullptr, value);
+        started_ = true;
+        complete_leaf();
+    }
+
+    static ValueDestination midi_destination(unsigned flags, const uint8_t *payload) {
+        return {reinterpret_cast<const char *>(payload),
+            {uint8_t(flags == 0 ? midi::Parameter::cc7 : flags == 1 ? midi::Parameter::cc14 : midi::Parameter::program),
+             uint8_t(payload[32] - 1), payload[33]}};
+    }
+    unsigned value_message(const midi::Parameter &parameter) {
+        unsigned size = 0;
+        for (unsigned i = 0; i < parameter.messages(); ++i) {
+            uint8_t bytes[3];
+            const auto length = parameter.message(i, bytes);
+            std::memcpy(program_ + size, bytes, length);
+            size += length;
+        }
+        return size;
+    }
+#ifdef CNTRL_FLASH_ROUTINE
+    CNTRL_FLASH_ROUTINE(patch_send_value)
+#endif
+    void send_value(const Document &document, unsigned flags, const uint8_t *payload) {
+        auto destination = midi_destination(flags, payload);
+        const auto *read = payload + 34;
+        const unsigned node = frames_[depth_ - 1].node;
+        if (!outputs_.available(destination.output)) {
+            fail(ui::i18n::Message::midi_output_unavailable);
+            return;
+        }
+        if (read[0] == destination_value && !outputs_.can_read_output(destination.output)) return;
+        const auto raw = source_value(document, read, &destination);
+        auto &parameter = destination.parameter;
+        bool limited = false;
+        parameter.value = adjust_value(read, raw, parameter.minimum(), parameter.maximum(), limited);
+        if (limited || parameter.value == midi::Parameter::unknown) {
+            hardware_.value_event(document, node, read, raw);
+            if (!limited) report_missing(document, read, &destination);
+            complete_leaf();
+            return;
+        }
+        if (parameter.value < parameter.minimum() || parameter.value > parameter.maximum()) {
+            fail(ui::i18n::Message::invalid_executable_patch);
+            return;
+        }
+        if (outputs_.send_patch(owner_, destination.output, program_, value_message(parameter))) {
+            hardware_.value_event(document, node, read, raw);
+            waiting_ = started_ = true;
+            waiting_output_ = destination.output;
+        }
     }
     void dispatch_stock(uint8_t buttons) {
         if (!leaving()) return;
@@ -509,7 +770,7 @@ private:
         return describing_ || outputs_.prepare_message(*this, output, bytes, length)
             || fail(ui::i18n::Message::midi_state_memory_unavailable);
     }
-    bool program_resources(const char *output, unsigned channel, uint8_t program) {
+    bool program_resources(const char *output, unsigned channel, int program) {
         int msb = -1, lsb = -1;
         for (unsigned i = 0; i < resource_count_; ++i) {
             auto &value = resources_[i];
@@ -568,6 +829,21 @@ private:
                 if ((control == 6 || control == 38 || control >= 96) && status >> 4 == 11) state_complete_ = false;
                 if (!resource(output, status & 15, control, expected)) return false;
             }
+        } else if (node[0] == 22 || node[0] == 24) {
+            state_complete_ = false;
+            if (node[0] == 22 && !describing_ && !hardware_.values.prepare(document))
+                return fail(ui::i18n::Message::patch_memory_unavailable);
+        } else if (node[0] == 23) {
+            state_complete_ = false;
+            auto destination = midi_destination(node[1], p);
+            auto &parameter = destination.parameter;
+            parameter.value = parameter.maximum();
+            if (!prepare_message(destination.output, program_, value_message(parameter))) return false;
+            if (parameter.kind == midi::Parameter::program)
+                return program_resources(destination.output, parameter.channel, -1);
+            return resource(destination.output, parameter.channel, parameter.address)
+                && (parameter.kind != midi::Parameter::cc14
+                    || resource(destination.output, parameter.channel, parameter.address + 32));
         } else if (node[0] == 14 || node[0] == 16) {
             if (describing_) { state_complete_ = false; return true; }
             const uint8_t *definition = document.counter(u16(p));

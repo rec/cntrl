@@ -180,6 +180,30 @@ def test_project_song_library_compiles_for_preview_and_pedal(tmp_path: Path) -> 
     assert library.setlists[0].songs == ['First Light']
 
 
+def test_project_song_preserves_values_used_by_linked_patches(tmp_path: Path) -> None:
+    project.create(tmp_path, 'Rehearsal', 'mc6-pro')
+    project.add_setup(tmp_path, 'default')
+    state = project.load(tmp_path)
+    source = tmp_path / state.setup['default'].configs[0]
+    with source.open('a') as file:
+        file.write(
+            '\n[values.saved]\ninitial = 80\nminimum = 0\nmaximum = 127\n'
+            '\n[values.unused]\ninitial = false\n'
+            '\n[patches.remember]\noperation = "set"\ntarget = "saved"\nvalue = 70\n'
+        )
+    target = backups.read_target(controller_directory('mc6-pro') / 'target.toml')
+    project_songs.add_song(tmp_path, 'Solo', ['remember'], target)
+    library = project_songs.load(tmp_path)
+    assert list(library.values) == ['saved']
+    restored = songs.decode(project_songs.encode(tmp_path, library, target))
+    assert restored.values == library.values
+    assert restored.patches['remember'] == {
+        'operation': 'set',
+        'target': 'saved',
+        'value': 70,
+    }
+
+
 def test_project_reviews_file_edits_before_promoting_changes(tmp_path: Path) -> None:
     source = tmp_path / 'show.toml'
     source.write_text('[scrolling]\nhorizontal_duration = "75 ms" # rehearsal\n')

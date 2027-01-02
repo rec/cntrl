@@ -4,18 +4,11 @@ from . import models
 
 
 def encode(value: models.OutputMessage) -> bytes:
-    if isinstance(value, models.ControlChange) and value.resolution == 14:
-        assert value.channel is not None
-        return bytes(
-            (
-                0xB0 | (value.channel - 1),
-                value.controller_number,
-                value.value >> 7,
-                0xB0 | (value.channel - 1),
-                value.controller_number + 32,
-                value.value & 127,
-            )
-        )
+    if isinstance(value, models.ControlChange):
+        if isinstance(value.value, models.ValueRead):
+            raise ValueError('encode requires a literal MIDI value')
+        if value.resolution == 14:
+            return _fine_control_change(value, value.value)
     if isinstance(value, (models.Nrpn, models.Rpn)):
         assert value.channel is not None
         registered = isinstance(value, models.Rpn)
@@ -37,6 +30,8 @@ def encode(value: models.OutputMessage) -> bytes:
             raise ValueError('MIDI channel must be resolved before encoding')
         status |= value.channel - 1
     if isinstance(value, models.ChannelProgramChange):
+        if isinstance(value.program, models.ValueRead):
+            raise ValueError('encode requires a literal program number')
         return bytes((status, value.program - 1))
     if isinstance(value, models.SongPositionPointer):
         return bytes((status, value.position & 127, value.position >> 7))
@@ -44,6 +39,15 @@ def encode(value: models.OutputMessage) -> bytes:
         bend = value.value + 8192
         return bytes((status, bend & 127, bend >> 7))
     return bytes((status, *(getattr(value, f) for f in fields)))
+
+
+def _fine_control_change(value: models.ControlChange, number: int) -> bytes:
+    assert value.channel is not None
+    status = 0xB0 | (value.channel - 1)
+    controller = value.controller_number
+    return bytes(
+        (status, controller, number >> 7, status, controller + 32, number & 127)
+    )
 
 
 def decode(message: bytes) -> dict[str, object]:

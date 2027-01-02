@@ -128,6 +128,7 @@ export async function startDemo(config) {
         break;
       case 3:
       case 10:
+      case 18:
         log(decoder.decode(frame.subarray(1)));
         break;
       case 8:

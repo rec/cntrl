@@ -482,6 +482,9 @@ public:
             if (b.delivery == Delivery::pending) mask |= 1u << b.route;
         return mask;
     }
+    bool ready_for_patch_read(unsigned route) const {
+        return route < destinations() && !((busy_outputs() | invalidated_) & (1u << route));
+    }
     enum class Delivery { idle, pending, complete, cancelled };
     bool prepare_owner(unsigned owner) {
         if (find_owner(owner)) return true;

@@ -51,7 +51,9 @@ class RequestRejected(EmulatorError):
 
 
 class OutputEvent(BaseModel, frozen=True):
-    kind: Literal['midi', 'error', 'relay', 'keyboard', 'firmware', 'memon-note']
+    kind: Literal[
+        'midi', 'error', 'relay', 'keyboard', 'firmware', 'memon-note', 'value'
+    ]
     endpoint: str = ''
     data: bytes = b''
     time_us: int = 0
@@ -446,6 +448,10 @@ class Session:
                         data=payload[10:],
                         time_us=timestamp,
                     )
+                )
+            elif payload[0] == 18:
+                self.messages.append(
+                    OutputEvent(kind='value', message=payload[1:].decode())
                 )
             elif payload[0] == 3:
                 self.messages.append(

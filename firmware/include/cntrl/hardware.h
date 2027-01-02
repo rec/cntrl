@@ -9,6 +9,7 @@
 #include "memory.h"
 #include "relay_outputs.h"
 #include "counters.h"
+#include "values.h"
 #include "keyboard.h"
 
 namespace cntrl {
@@ -121,6 +122,7 @@ class ExpressionPedals;
 struct Hardware : RelayDriver {
     RelayOutputs relays{*this};
     Counters counters;
+    Values values;
     virtual ~Hardware() = default;
     virtual unsigned memory_capacity() const { return 0; }
     virtual unsigned memory_runtime() const { return 0; }
@@ -199,6 +201,7 @@ struct Hardware : RelayDriver {
     virtual const char *language_tag(unsigned) const { return "en"; }
     virtual const char *language_name(unsigned) const { return "English"; }
     virtual void error(const char *message) = 0;
+    virtual void value_event(const Document &, unsigned, const uint8_t *, int) {}
 };
 
 struct Storage {

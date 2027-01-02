@@ -45,7 +45,7 @@ void run(cntrl::PatchExecutor &executor, Board &board, const cntrl::Document &do
 }
 
 std::string displayed(const cntrl::Document &document, const Board &board, unsigned line) {
-    cntrl::Pane pane; document.page(pane, 0, 0, false, &board.counters);
+    cntrl::Pane pane; document.page(pane, 0, 0, false, {&board.counters, nullptr, nullptr, {}});
     return pane.lines[line].text;
 }
 

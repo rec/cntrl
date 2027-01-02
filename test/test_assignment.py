@@ -54,6 +54,29 @@ def test_select(show: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]) ->
     assert project.load(show).current == 'Live'
 
 
+def test_named_values_keep_definition_bounds_and_other_entries(
+    show: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invoke(
+        monkeypatch,
+        'setup.current.values.Saved',
+        '=',
+        '{initial=80,minimum=0,maximum=127}',
+    )
+    invoke(monkeypatch, 'setup.current.values.solo={initial=false}')
+    invoke(monkeypatch, 'setup.current.values.saved.initial=95')
+    settings = project.current_settings(show, project.load(show))
+    assert settings.values['Saved'].initial == 95
+    assert settings.values['Saved'].maximum == 127
+    assert settings.values['solo'].initial is False
+    before = project.state_file(show).read_bytes()
+    with pytest.raises(SystemExit):
+        invoke(monkeypatch, 'setup.current.values.Saved.initial=128')
+    assert project.state_file(show).read_bytes() == before
+    invoke(monkeypatch, 'setup.current.values-=solo')
+    assert list(project.current_settings(show, project.load(show)).values) == ['Saved']
+
+
 def test_create_edit_and_remove_setup(
     show: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

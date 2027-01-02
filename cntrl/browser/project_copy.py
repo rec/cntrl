@@ -341,6 +341,12 @@ def copy(
                 status=status,
             )
             prepared = prepare(folder, value, target)
+            client.require_setup_features(
+                [
+                    *prepared.image.setups.values(),
+                    *songs.captured_setups(prepared.image.library),
+                ]
+            )
             before = Image.read(client)
             undo = songs.download(client, undo=True)
             names = list(prepared.image.setups)

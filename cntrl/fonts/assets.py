@@ -217,6 +217,8 @@ class Preparation:
                 if code in NUMERIC_FIELDS
                 else ['true', 'false']
                 if code == 18
+                else [*NUMBERS, '?', 'true', 'false']
+                if code == 26
                 else list(SWITCH_STATES)
                 if code == 22
                 else []
@@ -408,6 +410,8 @@ class Preparation:
             if code in NUMERIC_FIELDS
             else ['true', 'false']
             if code == 18
+            else [*NUMBERS, '?', 'true', 'false']
+            if code == 26
             else list(SWITCH_STATES)
             if code == 22
             else []

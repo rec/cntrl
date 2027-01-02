@@ -1,0 +1,144 @@
+fill_in_styles = false
+
+[instruments.keys]
+output = 'din'
+channel = 1
+controllers = {volume = 7}
+programs = ['Piano', 'Flute']
+
+[instruments.alias]
+output = 'din'
+channel = 1
+controllers = {level = 7}
+
+[patch_lists]
+Keys = {instrument = 'keys'}
+
+[values.saved]
+initial = 80
+minimum = 0
+maximum = 127
+
+[values.solo]
+initial = false
+
+[values.part]
+initial = 1
+minimum = 1
+maximum = 2
+
+[counters.lead]
+type = 'control-change'
+output = 'din'
+channel = 1
+controller = 7
+initial = 95
+minimum = 50
+maximum = 110
+step = 5
+
+[patches.louder]
+instrument = 'keys'
+controller = 'volume'
+value = {read = 'destination', add = 5, maximum = 110}
+
+[patches.quieter]
+instrument = 'alias'
+controller = 'level'
+value = {read = 'destination', add = -5, minimum = 20}
+
+[patches.fallback]
+instrument = 'keys'
+controller = 'volume'
+value = {read = 'destination', add = 5, unknown = 70}
+
+[patches.remember]
+operation = 'set'
+target = 'saved'
+value = {instrument = 'alias', controller = 'level'}
+
+[patches.restore]
+operation = 'if'
+condition = {left = {read = 'saved'}, below = 100}
+then = {instrument = 'keys', controller = 'volume', value = {read = 'saved'}}
+else = {instrument = 'keys', controller = 'volume', value = 100}
+
+[patches.catch_up]
+operation = 'if'
+condition = {
+    left = {instrument = 'keys', controller = 'volume'},
+    below = {counter = 'lead'},
+}
+then = {instrument = 'keys', controller = 'volume', value = {counter = 'lead'}}
+
+[patches.unknown]
+operation = 'if'
+condition = {not = {left = {instrument = 'keys', controller = 'volume'}, equal = 0}}
+then = {operation = 'toggle', target = 'solo'}
+else = {operation = 'toggle', target = 'solo'}
+
+[patches.known]
+operation = 'if'
+condition = {known = {instrument = 'keys', controller = 'volume'}}
+then = {operation = 'toggle', target = 'solo'}
+else = {operation = 'reset', target = 'solo'}
+
+[patches.delayed_choice]
+operation = 'if'
+condition = {left = {instrument = 'keys', controller = 'volume'}, below = 100}
+then = {patches = [
+    {type = 'delay', duration = '20 ms'},
+    {operation = 'set', target = 'saved', value = {instrument = 'keys', controller = 'volume'}},
+]}
+else = {operation = 'set', target = 'saved', value = 0}
+
+[patches.unknown_or_true]
+operation = 'if'
+condition = {any = [
+    {left = {instrument = 'keys', controller = 'volume'}, below = 100},
+    {left = true, equal = true},
+]}
+then = {operation = 'toggle', target = 'solo'}
+
+[patches.part]
+patches = [
+    {operation = 'set', target = 'part', value = {read = 'part', add = 1, boundary = 'wrap'}},
+    {instrument = 'keys', program = {read = 'part'}},
+]
+
+[patches.pair]
+controller = 1
+instrument = 'keys'
+resolution = 14
+value = {read = 'destination', add = 5}
+
+[patches.current_program]
+instrument = 'keys'
+program = {instrument = 'keys', program = true}
+
+[patches.conditional_navigation]
+operation = 'if'
+condition = {left = true, equal = true}
+then = {operation = 'next-patch'}
+
+[patches.ambiguous_selection]
+patches = ['conditional_navigation', {operation = 'activate-selection'}]
+
+[patches.capture]
+patches = [
+    {type = 'delay', duration = '20 ms'},
+    {operation = 'set', target = 'saved', value = {read = 'trigger'}},
+]
+
+[switches.capture]
+trigger = {input = 'din', channel = 1, message = 'control-change', number = 11, consume = true}
+on = 'capture'
+
+[switches.physical]
+button = 'B'
+on = {operation = 'toggle', target = 'solo'}
+exit = {operation = 'set', target = 'part', value = 2}
+
+[switches.second]
+button = 'D'
+on = {operation = 'toggle', target = 'solo'}

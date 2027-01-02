@@ -347,6 +347,61 @@ public:
     midi::Bridge::Delivery patch_delivery(unsigned owner) const override { return bridge.delivery(owner); }
     void cancel_patch(unsigned owner) override { bridge.cancel_owner(owner); }
     const midi::MidiState *midi_state() const override { return &midi::Sink::state(); }
+    bool can_read_output(const char *name) const override {
+        const auto *output = midi_outputs().find(name);
+        return output && bridge.ready_for_patch_read(output->route);
+    }
+    void value_event(const Document &document, unsigned index, const uint8_t *source, int result) override {
+        const auto *node = document.node(index);
+        std::string message = "Patch " + std::to_string(index);
+        for (unsigned i = 0; i < document.named_patches(); ++i) {
+            const auto *patch = document.named_patch(i);
+            if (u16(patch + 64) == index) {
+                message = reinterpret_cast<const char *>(patch);
+                break;
+            }
+        }
+        message += " · ";
+        const bool unknown = result == midi::Parameter::unknown;
+        if (!source && node[0] == 24) {
+            message += unknown ? "condition unknown, skipped"
+                : result ? "then" : u16(node + 6) == 65535 ? "condition false, skipped" : "else";
+        } else {
+            const auto number = source ? u16(source + 2) : u16(node + 4);
+            bool flag = false;
+            switch (source ? source[0] : named_value) {
+            case literal_integer: case literal_boolean: return;
+            case named_value:
+                message += source ? "read " : "set ";
+                message += reinterpret_cast<const char *>(document.value(number));
+                flag = document.value(number)[64];
+                break;
+            case counter_value:
+                message += "counter ";
+                message += reinterpret_cast<const char *>(document.counter(number));
+                break;
+            case trigger_value: message += "incoming CC"; break;
+            default: {
+                const bool destination = source[0] == destination_value;
+                const auto *address = destination ? node + 4 : source + 12;
+                const unsigned kind = destination ? node[1] + midi_cc7 : source[0];
+                message += reinterpret_cast<const char *>(address);
+                message += " ch " + std::to_string(address[32]);
+                if (kind == midi_program) message += " program";
+                else {
+                    message += " CC " + std::to_string(address[33]);
+                    if (kind == midi_cc14) message += " (14-bit)";
+                }
+                break;
+            }
+            }
+            message += " = ";
+            message += unknown ? "?" : flag ? (result ? "true" : "false") : std::to_string(result);
+        }
+        std::vector<uint8_t> event{18};
+        event.insert(event.end(),message.begin(),message.end());
+        frame(event);
+    }
     bool state(unsigned operation,uint32_t value) override { return app->state(operation,value,*this); }
     bool banked(const Document &document,unsigned node) override { return app->activate_banked(document,node); }
     bool preview_state(unsigned operation,uint32_t value) override { return app->controller().preview_state(operation,value); }

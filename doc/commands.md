@@ -61,6 +61,7 @@ directly.
 | `cntrl setup -= NAME` | Remove a setup from the State. |
 | `cntrl setup.NAME` | Show a setup’s effective settings. Append a field to read or edit it, or use `current` in place of the name. |
 | `cntrl setup.current.switch.BUTTON` | Read or assign a switch’s patch or list of patches. |
+| `cntrl setup.current.values.saved.initial = 85` | Change the starting number for a [named value](values.md). Read all definitions with `cntrl setup.current.values`. |
 | `cntrl setup.NAME.patch_lists.LIST = '[...]'` | Define a named patch list. A selector such as `'{instrument = "keys"}'` builds a list from an instrument. |
 | `cntrl setup.NAME = '{pages = {...}, regions = {...}}'` | Define pages and their placement in one edit. Use individual `pages.PAGE` or `regions.REGION` fields for changes that leave the layout valid. |
 | `cntrl instr` | Show shared instruments. Use `instr.NAME.FIELD` to read or edit one setting. |
